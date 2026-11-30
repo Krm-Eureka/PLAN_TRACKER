@@ -14,6 +14,10 @@ import {
   buildDefaultQuickReply,
   buildHelpReply,
   buildProjectQuickReply,
+  buildProjectSearchResults,
+  searchIssueProjects,
+  ISSUE_SEARCH_PENDING,
+  type IssueProjectOption,
   buildMyTasksCarousel,
   buildIssueCreatedReply,
   replyLineMessage,
@@ -23,12 +27,13 @@ import {
 
 const PENDING_PROJECT_TTL_MS = 10 * 60 * 1000;
 
-async function getVisibleActiveProjects(ctx: SessionContext) {
+async function getVisibleIssueProjects(ctx: SessionContext) {
   const allProjects = await prisma.project.findMany({
     select: {
       id: true,
       project_code: true,
       project_name: true,
+      client_name: true,
       manager_id: true,
       department: true,
       status: true,
@@ -41,16 +46,106 @@ async function getVisibleActiveProjects(ctx: SessionContext) {
     allProjects as unknown as Record<string, unknown>[]
   );
 
+  // Include both active and Done projects (warranty/service repairs), excluding Cancelled & NONE
   return visible
     .filter((p) => {
+      const code = String(p.project_code || "").trim();
       const s = String(p.status || "");
-      return !isDoneStatus(s) && !isCancelStatus(s);
+      return code !== "" && code.toUpperCase() !== "NONE" && !isCancelStatus(s);
+    })
+    .sort((a, b) => {
+      const aDone = isDoneStatus(String(a.status || "")) ? 1 : 0;
+      const bDone = isDoneStatus(String(b.status || "")) ? 1 : 0;
+      return aDone - bDone;
     })
     .map((p) => ({
       id: String(p.id),
       project_code: String(p.project_code || ""),
       project_name: String(p.project_name || ""),
+      client_name: p.client_name ? String(p.client_name) : null,
+      manager_id: p.manager_id ? String(p.manager_id) : "",
+      isDone: isDoneStatus(String(p.status || "")),
     }));
+}
+
+type VisibleIssueProject = Awaited<ReturnType<typeof getVisibleIssueProjects>>[number];
+
+/**
+ * โปรเจกต์ที่น่าจะเกี่ยวกับผู้ใช้ (ใช้เป็นปุ่มลัด แทนการโชว์โปรเจกต์ทั้งหมด)
+ * ลำดับ: มีงานค้างที่ได้รับมอบหมาย > เป็นผู้รับผิดชอบหลัก > เคยแจ้งปัญหาล่าสุด
+ */
+async function getSuggestedIssueProjects(
+  ctx: SessionContext,
+  visible: VisibleIssueProject[],
+  limit = 8
+): Promise<IssueProjectOption[]> {
+  const [myTasks, myIssues] = await Promise.all([
+    prisma.task.findMany({
+      where: { assignee_id: { contains: ctx.id } },
+      select: { project_id: true, assignee_id: true, status: true },
+      orderBy: { updated_at: "desc" },
+      take: 200,
+    }),
+    prisma.projectIssue.findMany({
+      where: { reported_by_id: ctx.id },
+      select: { project_id: true },
+      orderBy: { created_at: "desc" },
+      take: 20,
+    }),
+  ]);
+
+  const ordered: string[] = [];
+  const push = (id?: string | null) => {
+    if (id && !ordered.includes(id)) ordered.push(id);
+  };
+  myTasks
+    .filter(
+      (t) =>
+        (t.assignee_id || "").split(",").map((x) => x.trim()).includes(ctx.id) &&
+        !isDoneStatus(t.status) &&
+        !isCancelStatus(t.status)
+    )
+    .forEach((t) => push(t.project_id));
+  visible.filter((p) => p.manager_id === ctx.id && !p.isDone).forEach((p) => push(p.id));
+  myIssues.forEach((i) => push(i.project_id));
+
+  const byId = new Map(visible.map((p) => [p.id, p]));
+  return ordered
+    .map((id) => byId.get(id))
+    .filter((p): p is VisibleIssueProject => Boolean(p))
+    .slice(0, limit);
+}
+
+async function setPending(lineAccountId: string, value: string | null) {
+  await prisma.lineAccount.update({
+    where: { id: lineAccountId },
+    data: {
+      pending_project_id: value,
+      pending_expires_at: value ? new Date(Date.now() + PENDING_PROJECT_TTL_MS) : null,
+    },
+  });
+}
+
+async function replyProjectPicked(
+  lineAccountId: string,
+  picked: IssueProjectOption,
+  replyToken?: string
+) {
+  await setPending(lineAccountId, picked.id);
+  await replyLineMessage(replyToken, [
+    {
+      type: "text",
+      text: `เลือกโปรเจกต์ ${picked.project_code} (${picked.project_name}) แล้ว\nพิมพ์หรือกดไมโครโฟนพูดรายละเอียดปัญหาส่งมาได้เลยครับ (หรือกด 'ยกเลิก')`,
+      quickReply: {
+        items: [
+          {
+            type: "action",
+            action: { type: "message", label: "ยกเลิก", text: "ยกเลิก" },
+          },
+        ],
+      },
+    },
+  ]);
 }
 
 async function handleLinkCode(
@@ -137,9 +232,26 @@ async function handleMyTasks(ctx: SessionContext, replyToken?: string) {
   await replyLineMessage(replyToken, [buildMyTasksCarousel(activeTasks)]);
 }
 
-async function handleStartIssue(ctx: SessionContext, replyToken?: string) {
-  const projects = await getVisibleActiveProjects(ctx);
-  await replyLineMessage(replyToken, [buildProjectQuickReply(projects)]);
+async function handleStartIssue(
+  ctx: SessionContext,
+  lineAccountId: string,
+  replyToken?: string
+) {
+  const visible = await getVisibleIssueProjects(ctx);
+  if (visible.length === 0) {
+    await replyLineMessage(replyToken, [
+      {
+        type: "text",
+        text: "ไม่พบโปรเจกต์ในขอบเขตสิทธิ์ของคุณครับ",
+        quickReply: buildDefaultQuickReply(),
+      },
+    ]);
+    return;
+  }
+  const suggested = await getSuggestedIssueProjects(ctx, visible);
+  // จำไว้ว่ากำลังรอให้พิมพ์ค้นหาโปรเจกต์ (กด 'ยกเลิก' ได้)
+  await setPending(lineAccountId, ISSUE_SEARCH_PENDING);
+  await replyLineMessage(replyToken, [buildProjectQuickReply(suggested)]);
 }
 
 async function handleLineEvent(event: LineWebhookEvent) {
@@ -197,12 +309,12 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (action === "start_issue") {
-      await handleStartIssue(ctx, event.replyToken);
+      await handleStartIssue(ctx, lineAccount.id, event.replyToken);
       return;
     }
 
     if (action === "pick_issue_project" && params.projectId) {
-      const visibleProjects = await getVisibleActiveProjects(ctx);
+      const visibleProjects = await getVisibleIssueProjects(ctx);
       const picked = visibleProjects.find((p) => p.id === params.projectId);
       if (!picked) {
         await replyLineMessage(event.replyToken, [
@@ -214,28 +326,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         return;
       }
 
-      await prisma.lineAccount.update({
-        where: { id: lineAccount.id },
-        data: {
-          pending_project_id: picked.id,
-          pending_expires_at: new Date(Date.now() + PENDING_PROJECT_TTL_MS),
-        },
-      });
-
-      await replyLineMessage(event.replyToken, [
-        {
-          type: "text",
-          text: `เลือกโปรเจกต์ ${picked.project_code} (${picked.project_name}) แล้ว\nพิมพ์หรือกดไมโครโฟนพูดรายละเอียดปัญหาส่งมาได้เลยครับ (หรือกด 'ยกเลิก')`,
-          quickReply: {
-            items: [
-              {
-                type: "action",
-                action: { type: "message", label: "ยกเลิก", text: "ยกเลิก" },
-              },
-            ],
-          },
-        },
-      ]);
+      await replyProjectPicked(lineAccount.id, picked, event.replyToken);
       return;
     }
 
@@ -316,13 +407,13 @@ async function handleLineEvent(event: LineWebhookEvent) {
           },
         });
       }
-      const projects = await getVisibleActiveProjects(ctx);
+      const projects = await getSuggestedIssueProjects(ctx, await getVisibleIssueProjects(ctx));
       await replyLineMessage(event.replyToken, [
         {
           type: "text",
           text: hadPending
             ? "ยกเลิกการแจ้งปัญหาแล้วครับ"
-            : "ไม่ได้อยู่ในขั้นตอนแจ้งปัญหาครับ เลือกคำสั่งด้านล่างได้เลย",
+            : "ไม่มีรายการที่ค้างอยู่ครับ เลือกคำสั่งด้านล่างได้เลย",
           quickReply: buildDefaultQuickReply(projects),
         },
       ]);
@@ -341,7 +432,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (["แจ้งปัญหา", "report", "issue", "report issue"].includes(lower)) {
-      await handleStartIssue(ctx, event.replyToken);
+      await handleStartIssue(ctx, lineAccount.id, event.replyToken);
       return;
     }
 
@@ -352,13 +443,13 @@ async function handleLineEvent(event: LineWebhookEvent) {
           data: { pending_project_id: null, pending_expires_at: null },
         });
       }
-      const projects = await getVisibleActiveProjects(ctx);
+      const projects = await getSuggestedIssueProjects(ctx, await getVisibleIssueProjects(ctx));
       await replyLineMessage(event.replyToken, [buildHelpReply(projects)]);
       return;
     }
 
     // Check 1: Single-line / voice input starting with a valid visible Project Code
-    const visibleProjects = await getVisibleActiveProjects(ctx);
+    const visibleProjects = await getVisibleIssueProjects(ctx);
     const parsed = parseProjectIssueInput(text);
     if (parsed) {
       const matchedProject = visibleProjects.find(
@@ -395,9 +486,36 @@ async function handleLineEvent(event: LineWebhookEvent) {
       }
     }
 
+    const pendingActive =
+      Boolean(lineAccount.pending_project_id) &&
+      Boolean(lineAccount.pending_expires_at && lineAccount.pending_expires_at > new Date());
+    const isSearching =
+      pendingActive && lineAccount.pending_project_id === ISSUE_SEARCH_PENDING;
+
+    // พิมพ์รหัสโปรเจกต์อย่างเดียว (เช่น "26LA004") → เลือกโปรเจกต์นั้นเลย
+    // ยกเว้นตอนเลือกโปรเจกต์แล้วและกำลังรอรายละเอียด (ข้อความนี้คือรายละเอียดปัญหา)
+    const exactCode = visibleProjects.find((p) => p.project_code.toLowerCase() === lower);
+    if (exactCode && (!pendingActive || isSearching)) {
+      await replyProjectPicked(lineAccount.id, exactCode, event.replyToken);
+      return;
+    }
+
+    // กำลังค้นหาโปรเจกต์: ใช้ข้อความเป็นคำค้น
+    if (isSearching) {
+      const matches = searchIssueProjects(visibleProjects, text);
+      if (matches.length === 1) {
+        await replyProjectPicked(lineAccount.id, matches[0], event.replyToken);
+        return;
+      }
+      await setPending(lineAccount.id, ISSUE_SEARCH_PENDING); // ต่ออายุการค้นหา
+      await replyLineMessage(event.replyToken, [buildProjectSearchResults(text, matches)]);
+      return;
+    }
+
     // Check 2: User previously picked a project via Quick Reply/Postback
     if (
       lineAccount.pending_project_id &&
+      lineAccount.pending_project_id !== ISSUE_SEARCH_PENDING &&
       lineAccount.pending_expires_at &&
       lineAccount.pending_expires_at > new Date()
     ) {
@@ -430,7 +548,8 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     // Fallback: Show help & project Quick Reply buttons
-    await replyLineMessage(event.replyToken, [buildHelpReply(visibleProjects)]);
+    const suggested = await getSuggestedIssueProjects(ctx, visibleProjects);
+    await replyLineMessage(event.replyToken, [buildHelpReply(suggested)]);
   }
 }
 

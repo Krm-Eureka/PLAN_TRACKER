@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions } from "@/lib/permissions";
 import { logActivity } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -122,6 +123,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         custom_columns: custom_columns !== undefined ? custom_columns : existingProject.custom_columns
       }
     });
+
+    // สถานะ/progress ของโปรเจกต์ตาม task เสมอ (ยกเว้น On Hold / Cancelled ที่ตั้งเอง)
+    // กันฟอร์มที่เปิดค้างไว้ส่งสถานะเก่ามาทับ
+    await updateProjectAndParentTasks(existingProject.id);
 
     revalidatePath("/projects");
 

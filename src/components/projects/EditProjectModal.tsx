@@ -283,6 +283,9 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
                 <option value="Done">Done</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
+              <p className="mt-1 text-xs text-slate-400">
+                ถ้ามี task ระบบจะตั้งสถานะตามความคืบหน้าให้เอง (ตั้งเองได้เฉพาะ On Hold / Cancelled)
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>

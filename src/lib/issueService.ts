@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/logger";
 import {
+  canEditProject,
   filterProjectsByDepartment,
   type SessionContext,
 } from "@/lib/permissions";
@@ -223,6 +224,18 @@ export async function updateProjectIssueStatus(params: {
       ok: false,
       status: 403,
       message: "Forbidden: You do not have access to this project's issues.",
+    };
+  }
+
+  // เปลี่ยนสถานะได้เฉพาะคนแจ้ง หรือผู้ที่มีสิทธิ์แก้ไขโปรเจกต์นี้
+  const isReporter = Boolean(
+    params.ctx.id && found.reported_by_id && found.reported_by_id === params.ctx.id
+  );
+  if (!isReporter && !(await canEditProject(params.ctx, found.project))) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Forbidden: Only the reporter or project editors can change issue status.",
     };
   }
 

@@ -10,6 +10,8 @@ import {
   buildProjectQuickReply,
   buildIssueCreatedReply,
   buildLineSessionContext,
+  searchIssueProjects,
+  buildProjectSearchResults,
 } from "../line";
 
 describe("verifyLineSignature", () => {
@@ -143,5 +145,38 @@ describe("LINE message builders", () => {
     });
     expect(ctx.isAdmin).toBe(true);
     expect(ctx.department).toBe("IT");
+  });
+});
+
+describe("searchIssueProjects", () => {
+  const projects = [
+    { id: "1", project_code: "26LA004", project_name: "ASRS for Gravure Printing Cylinders", client_name: "CPPC" },
+    { id: "2", project_code: "26LA003", project_name: "Addition PTTOR - AGV Mapping", client_name: "PTTOR" },
+    { id: "3", project_code: "26S032", project_name: "Visteon map rebuild", client_name: "VISTEON" },
+    { id: "4", project_code: "26LA0041", project_name: "Other", client_name: null },
+  ];
+
+  it("ranks exact code first, then code prefix", () => {
+    const res = searchIssueProjects(projects, "26la004");
+    expect(res.map((p) => p.id)).toEqual(["1", "4"]);
+  });
+
+  it("matches name or client, all words required", () => {
+    expect(searchIssueProjects(projects, "asrs").map((p) => p.id)).toEqual(["1"]);
+    expect(searchIssueProjects(projects, "pttor agv").map((p) => p.id)).toEqual(["2"]);
+    expect(searchIssueProjects(projects, "visteon")[0].id).toBe("3");
+    expect(searchIssueProjects(projects, "map")).toHaveLength(2);
+    expect(searchIssueProjects(projects, "nothing-here")).toEqual([]);
+  });
+
+  it("limits result buttons to cancel + 12 and says how many were found", () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      id: `p${i}`,
+      project_code: `26X${String(i).padStart(3, "0")}`,
+      project_name: "Line",
+    }));
+    const msg = buildProjectSearchResults("26X", many);
+    expect(msg.quickReply?.items).toHaveLength(13);
+    expect(msg.type === "text" && msg.text).toContain("40");
   });
 });

@@ -49,6 +49,10 @@ vi.mock("@/lib/permissions", () => ({
   filterProjectsByDepartment: vi.fn(async (ctx: any, projects: any[]) =>
     ctx.department === "AS" || ctx.isAdmin ? projects : []
   ),
+  // จำลอง: เฉพาะผู้รับผิดชอบหลัก (manager) หรือ admin แก้โปรเจกต์ได้
+  canEditProject: vi.fn(async (ctx: any, project: any) =>
+    ctx.isAdmin || ctx.id === project.manager_id
+  ),
 }));
 
 import {
@@ -178,6 +182,7 @@ describe("updateProjectIssueStatus", () => {
       project_id: "proj-1",
       status: "Open",
       resolved_at: null,
+      reported_by_id: "u-as-1",
       project: mockProject,
     });
 
@@ -192,5 +197,47 @@ describe("updateProjectIssueStatus", () => {
       expect(res.issue.status).toBe("Resolved");
       expect(res.issue.resolved_at).toBeInstanceOf(Date);
     }
+  });
+
+  it("forbids a viewer who is neither reporter nor project editor", async () => {
+    mockFindIssueFirst.mockResolvedValueOnce({
+      id: "iss-2",
+      issue_code: "ISS-261127-0002",
+      project_id: "proj-1",
+      status: "Open",
+      resolved_at: null,
+      reported_by_id: "u-someone-else",
+      project: mockProject,
+    });
+
+    const res = await updateProjectIssueStatus({
+      ctx: asUserCtx,
+      issueIdOrCode: "iss-2",
+      newStatus: "Closed",
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(403);
+    expect(mockUpdateIssue).not.toHaveBeenCalled();
+  });
+
+  it("allows the project's main responsible person to change status", async () => {
+    mockFindIssueFirst.mockResolvedValueOnce({
+      id: "iss-3",
+      issue_code: "ISS-261127-0003",
+      project_id: "proj-1",
+      status: "Open",
+      resolved_at: null,
+      reported_by_id: "u-someone-else",
+      project: mockProject,
+    });
+
+    const res = await updateProjectIssueStatus({
+      ctx: { ...asUserCtx, id: "u-mgr" },
+      issueIdOrCode: "iss-3",
+      newStatus: "In Progress",
+    });
+
+    expect(res.ok).toBe(true);
   });
 });

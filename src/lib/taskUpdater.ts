@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { calculateProjectProgress } from "@/utils/status";
-import { isCancelStatus, isDoneStatus, isHoldStatus } from "@/constants/status";
+import { calculateProjectProgress, deriveProjectStatus } from "@/utils/status";
 import type { TaskData } from "@/interfaces";
 
 export async function updateProjectAndParentTasks(projectId: string) {
@@ -66,20 +65,7 @@ export async function updateProjectAndParentTasks(projectId: string) {
     });
 
     if (project) {
-      const currentStatus = project.status || '';
-      let newStatus = currentStatus;
-
-      // On Hold / Cancelled ตั้งโดยคน ไม่เปลี่ยนให้อัตโนมัติ
-      if (!isHoldStatus(currentStatus) && !isCancelStatus(currentStatus)) {
-        if (projectProgress === 100) {
-          newStatus = 'Done';
-        } else if (projectProgress > 0) {
-          // เริ่มทำงานแล้ว: Planning/To Do/Done → In Progress
-          newStatus = 'In Progress';
-        } else if (isDoneStatus(currentStatus)) {
-          newStatus = 'In Progress';
-        }
-      }
+      const newStatus = deriveProjectStatus(project.status, projectProgress, true);
 
       await prisma.project.update({
         where: { id: project.id },

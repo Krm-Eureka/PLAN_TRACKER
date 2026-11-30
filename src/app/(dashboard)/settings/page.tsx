@@ -6,6 +6,7 @@ import { getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineConnectCard, type LineLinkStatus } from "@/components/settings/LineConnectCard";
+import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
 
 const SCOPE_LABEL: Record<RbacScope, string> = {
   GLOBAL: "ทั้งองค์กร",
@@ -63,6 +64,7 @@ export default async function SettingsPage() {
 
   const perms = await getRolePermissions(ctx);
   const canSeeRoles = perms.userManageScope === "GLOBAL";
+  const canResyncProjects = perms.projectEditScope === "GLOBAL";
 
   const [me, departments, roles, roleCounts, lineStatusPair] = await Promise.all([
     prisma.user.findUnique({ where: { email: ctx.email.toLowerCase() } }),
@@ -163,6 +165,22 @@ export default async function SettingsPage() {
       </div>
 
       {me && <LineConnectCard initialStatus={initialLineStatus} />}
+
+      {canResyncProjects && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldCheck className="w-5 h-5 text-emerald-600" /> ดูแลข้อมูลโปรเจกต์
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-3 text-sm text-slate-500">
+              ใช้เมื่อสถานะโปรเจกต์ไม่ตรงกับความคืบหน้าของ task (เช่น task เสร็จครบแต่ยังขึ้น In Progress)
+            </p>
+            <ResyncProjectStatusButton />
+          </CardContent>
+        </Card>
+      )}
 
       {canSeeRoles && (
         <Card>

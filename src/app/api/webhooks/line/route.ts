@@ -1,3 +1,4 @@
+import { projectCodeKey } from "@/utils/projectCode";
 import { NextRequest, NextResponse } from "next/server";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -468,8 +469,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     const parsed = parseProjectIssueInput(text);
     if (parsed) {
       const matchedProject = visibleProjects.find(
-        (p) =>
-          p.project_code.toLowerCase() === parsed.candidateCode.toLowerCase()
+        (p) => projectCodeKey(p.project_code) === projectCodeKey(parsed.candidateCode)
       );
       if (matchedProject) {
         const created = await createProjectIssue({
@@ -509,7 +509,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
 
     // พิมพ์รหัสโปรเจกต์อย่างเดียว (เช่น "26LA004") → เลือกโปรเจกต์นั้นเลย
     // ยกเว้นตอนเลือกโปรเจกต์แล้วและกำลังรอรายละเอียด (ข้อความนี้คือรายละเอียดปัญหา)
-    const exactCode = visibleProjects.find((p) => p.project_code.toLowerCase() === lower);
+    const exactCode = visibleProjects.find((p) => projectCodeKey(p.project_code) === projectCodeKey(text));
     if (exactCode && (!pendingActive || isSearching)) {
       await replyProjectPicked(lineAccount.id, exactCode, event.replyToken);
       return;

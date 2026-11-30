@@ -1,3 +1,4 @@
+import { projectCodeKey } from "@/utils/projectCode";
 import { formatDateTime } from "@/utils/date";
 import crypto from "crypto";
 import axios from "axios";
@@ -240,10 +241,11 @@ export function searchIssueProjects<T extends IssueProjectOption>(
   const scored: { p: T; score: number; idx: number }[] = [];
   projects.forEach((p, idx) => {
     const code = (p.project_code || "").toLowerCase();
-    const hay = `${code} ${(p.project_name || "").toLowerCase()} ${(p.client_name || "").toLowerCase()}`;
-    if (!tokens.every((t) => hay.includes(t))) return;
+    const codeKey = projectCodeKey(p.project_code || "");
+    const hay = `${code} ${codeKey.toLowerCase()} ${(p.project_name || "").toLowerCase()} ${(p.client_name || "").toLowerCase()}`;
+    if (!tokens.every((t) => hay.includes(t) || codeKey === projectCodeKey(t))) return;
     let score = 3;
-    if (code === q) score = 0;
+    if (code === q || codeKey === projectCodeKey(q)) score = 0;
     else if (code.startsWith(q)) score = 1;
     else if (code.includes(q)) score = 2;
     scored.push({ p, score, idx });

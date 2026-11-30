@@ -180,3 +180,22 @@ describe("searchIssueProjects", () => {
     expect(msg.type === "text" && msg.text).toContain("40");
   });
 });
+
+describe("typed project code variants", () => {
+  it("parses a code with extra zeros, mixed case and ' - '", () => {
+    expect(parseProjectIssueInput("26La0000004  - ทดสอบระบบ")).toEqual({
+      candidateCode: "26La0000004",
+      description: "ทดสอบระบบ",
+    });
+  });
+});
+
+describe("searchIssueProjects with typed variants", () => {
+  it("finds a project when the code has extra zeros or different case", () => {
+    const projects = [
+      { id: "1", project_code: "26LA004", project_name: "ASRS", client_name: "" },
+      { id: "2", project_code: "26LA005", project_name: "AGV", client_name: "" },
+    ];
+    expect(searchIssueProjects(projects, "26La0000004").map((p) => p.id)).toEqual(["1"]);
+  });
+});

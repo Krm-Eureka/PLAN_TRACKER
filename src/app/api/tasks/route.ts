@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { serializeTask } from "@/lib/serialize";
 import { parseJson, taskCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, filterByDepartment, canEditProject } from "@/lib/permissions";
@@ -76,7 +77,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       status: "success",
-      data: paginated,
+      data: paginated.map((t) => serializeTask(t as Record<string, unknown>)),
       meta: { total, page, limit, totalPages }
     });
   } catch (error: unknown) {

@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { serializeIssue } from "@/lib/serialize";
 import { parseJson, issueCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
       orderBy: { created_at: "desc" },
     });
 
-    return NextResponse.json({ status: "success", data: issues });
+    return NextResponse.json({ status: "success", data: issues.map((i) => serializeIssue(i as Record<string, unknown>)) });
   } catch (error: unknown) {
     console.error("GET /api/issues error:", error);
     return NextResponse.json(

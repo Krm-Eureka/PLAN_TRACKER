@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { serializeTask } from "@/lib/serialize";
 import { NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -40,7 +41,9 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ status: "success", tasks: myTasks });
+    const data = myTasks.map((t) => serializeTask(t as Record<string, unknown>));
+    // data = รูปแบบมาตรฐาน; tasks คงไว้ให้หน้าเว็บเดิม
+    return NextResponse.json({ status: "success", data, tasks: data });
   } catch (error: unknown) {
     const err = error as Error;
     console.error("GET /api/tasks/me error:", err);

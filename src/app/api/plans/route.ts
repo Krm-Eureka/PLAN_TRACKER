@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { serializePlan } from "@/lib/serialize";
 import { parseJson, planPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canEditTaskById, getRolePermissions, getProjectAccess } from "@/lib/permissions";
@@ -207,7 +208,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({ status: "success", data: enrichedPlans });
+    return NextResponse.json({ status: "success", data: enrichedPlans.map((p) => serializePlan(p as Record<string, unknown>)) });
   } catch (error: unknown) {
     const err = error as Error;
     console.error("API error fetching plans:", err);

@@ -13,6 +13,7 @@ import { useEffect } from 'react'
 
 import { formatDateYYYYMMDD } from '@/utils/date'
 import { DateInput } from "@/components/ui/DateInput";
+import { ProjectCodeInput } from "@/components/projects/ProjectCodeInput";
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -84,7 +85,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     e.preventDefault()
 
     if (!formData.project_code || !formData.project_name) {
-      showToast.error("Missing fields", "Project Code and Name are required.")
+      showToast.error("Missing fields", "กรอกรหัสโปรเจกต์ (ปี + ประเภท + เลขที่) และชื่อโปรเจกต์ให้ครบ")
       return
     }
 
@@ -147,14 +148,9 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Project Code <span className="text-red-500">*</span></label>
-              <input
-                name="project_code"
-                type="text"
-                required
+              <ProjectCodeInput
                 value={formData.project_code}
-                onChange={handleChange}
-                placeholder="e.g. PRJ-001"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors uppercase"
+                onChange={(code) => setFormData((f) => ({ ...f, project_code: code }))}
               />
             </div>
             <div>

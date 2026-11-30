@@ -5,6 +5,7 @@ import { v7 as uuidv7 } from "uuid";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { normalizeNewProjectCode } from "@/utils/projectCode";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -16,10 +17,19 @@ export async function POST(req: NextRequest) {
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
     const body = await req.json();
-    const { project_code, project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress } = body;
+    const { project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress } = body;
 
-    if (!project_code || !project_name) {
+    if (!body.project_code || !project_name) {
       return NextResponse.json({ status: "error", message: "Missing required fields" }, { status: 400 });
+    }
+
+    // รหัสต้องเป็น ปี(2 หลัก) + ประเภท(ตัวอักษร) + เลขที่ เช่น 26M030
+    const project_code = normalizeNewProjectCode(String(body.project_code));
+    if (!project_code) {
+      return NextResponse.json(
+        { status: "error", message: "รหัสโปรเจกต์ต้องเป็น ปี 2 หลัก + ประเภท (ตัวอักษร) + เลขที่ เช่น 26M030" },
+        { status: 400 }
+      );
     }
 
     // Check for duplicate project code

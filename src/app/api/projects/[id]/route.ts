@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions } from "@/lib/permissions";
 import { logActivity } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 
 const normalizeProjectCode = (code: string) => {
@@ -67,16 +68,31 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ status: "error", message: "Forbidden: You do not have permission to edit this project." }, { status: 403 });
     }
     
-    const { project_code, project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress, custom_columns } = body;
+    const { project_code: rawProjectCode, project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress, custom_columns } = body;
     
+    // เปลี่ยนรหัสได้ แต่รหัสใหม่ต้องเป็นรูปแบบ ปี+ประเภท+เลขที่ (รหัสเดิมที่ไม่ตรงรูปแบบ ถ้าไม่แก้ก็คงไว้ได้)
+    let project_code: string | undefined = rawProjectCode || undefined;
+    if (rawProjectCode && normalizeProjectCode(rawProjectCode) !== normalizeProjectCode(existingProject.project_code || "")) {
+      const normalized = normalizeNewProjectCode(String(rawProjectCode));
+      if (!normalized) {
+        return NextResponse.json(
+          { status: "error", message: "รหัสโปรเจกต์ต้องเป็น ปี 2 หลัก + ประเภท (ตัวอักษร) + เลขที่ เช่น 26M030" },
+          { status: 400 }
+        );
+      }
+      project_code = normalized;
+    }
+
     if (project_code && normalizeProjectCode(project_code) !== normalizeProjectCode(existingProject.project_code || "")) {
       const normalizedInputCode = normalizeProjectCode(project_code);
-      const duplicateProject = await prisma.project.findFirst({
-        where: {
-          project_code: normalizedInputCode,
-          id: { not: existingProject.id }
-        }
+      // เทียบแบบตัด 0 นำหน้า (26M30 = 26M030) เหมือนตอนสร้าง
+      const others = await prisma.project.findMany({
+        where: { id: { not: existingProject.id } },
+        select: { project_code: true },
       });
+      const duplicateProject = others.some(
+        (p) => p.project_code && normalizeProjectCode(p.project_code) === normalizedInputCode
+      );
       if (duplicateProject) {
         return NextResponse.json({ status: "error", message: "Project Code already exists. Please use a unique code." }, { status: 400 });
       }

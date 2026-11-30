@@ -1,11 +1,13 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, taskPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSessionContext, canEditTask } from "@/lib/permissions";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
-
+
+
 import { sanitizeCustomData } from "@/constants/taskTypes";
 import type { Prisma } from "@prisma/client";
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -15,7 +17,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const resolvedParams = await params;
     const taskId = resolvedParams.id;
-    const body = await req.json();
+    const parsed = await parseJson(req, taskPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
 
     const existingTask = await prisma.task.findUnique({
       where: { id: taskId }

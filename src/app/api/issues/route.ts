@@ -1,12 +1,11 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { serializeIssue } from "@/lib/serialize";
+import { parseJson, issueCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import {
-  getSessionContext,
-  filterProjectsByDepartment,
-} from "@/lib/permissions";
-import { createProjectIssue } from "@/lib/issueService";
+import { getSessionContext, getProjectAccess } from "@/lib/permissions";
+import { createProjectIssue, normalizeIssueSeverity } from "@/lib/issueService";
 
 export const dynamic = "force-dynamic";
 
@@ -24,33 +23,25 @@ export async function GET(req: NextRequest) {
     const projectId = searchParams.get("projectId")?.trim() || "";
     const statusFilter = searchParams.get("status")?.trim() || "";
 
-    const allProjects = await prisma.project.findMany({
-      select: {
-        id: true,
-        project_code: true,
-        project_name: true,
-        manager_id: true,
-        department: true,
-        status: true,
-      },
-    });
-
-    const visibleProjects = await filterProjectsByDepartment(
-      ctx,
-      allProjects as unknown as Record<string, unknown>[]
-    );
-    const visibleProjectIds = visibleProjects.map((p) => String(p.id));
-
-    if (projectId && !visibleProjectIds.includes(projectId)) {
-      return NextResponse.json({ status: "success", data: [] });
-    }
+    // เห็น issue ของโปรเจกต์ที่ตัวเองเข้าถึงได้ + issue ที่ตัวเองแจ้ง (แม้เป็นโปรเจกต์แผนกอื่น)
+    const access = await getProjectAccess(ctx);
+    const mine = ctx.id ? { reported_by_id: ctx.id } : null;
+    const scope = access.all
+      ? {}
+      : {
+          OR: [
+            { project_id: { in: [...access.ids] } },
+            ...(mine ? [mine] : []),
+          ],
+        };
 
     const issues = await prisma.projectIssue.findMany({
       where: {
-        project_id: projectId ? projectId : { in: visibleProjectIds },
-        ...(statusFilter && statusFilter !== "ALL"
-          ? { status: statusFilter }
-          : {}),
+        AND: [
+          scope,
+          projectId ? { project_id: projectId } : {},
+          statusFilter && statusFilter !== "ALL" ? { status: statusFilter } : {},
+        ],
       },
       include: {
         project: {
@@ -73,7 +64,7 @@ export async function GET(req: NextRequest) {
       orderBy: { created_at: "desc" },
     });
 
-    return NextResponse.json({ status: "success", data: issues });
+    return NextResponse.json({ status: "success", data: issues.map((i) => serializeIssue(i as Record<string, unknown>)) });
   } catch (error: unknown) {
     console.error("GET /api/issues error:", error);
     return NextResponse.json(
@@ -96,7 +87,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, issueCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const projectId = String(body.project_id || body.project_code || "").trim();
     const description = String(body.description || "").trim();
 
@@ -112,6 +105,7 @@ export async function POST(req: NextRequest) {
       projectIdOrCode: projectId,
       description,
       source: "WEB",
+      severity: normalizeIssueSeverity(body.severity),
     });
 
     if (!result.ok) {

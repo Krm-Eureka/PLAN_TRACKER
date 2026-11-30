@@ -3,6 +3,12 @@ import { isAdminRole } from "@/lib/roles";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import {
+  computeProjectAccess,
+  hasProjectAccess,
+  resolveDepartmentCodes,
+  type ProjectAccess,
+} from "@/lib/projectAccessCore";
 
 export interface SessionContext {
   id: string;
@@ -40,6 +46,9 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   // Only require a valid session with user email — accessToken may be absent
   // if the Google token expired but the NextAuth session (JWT) is still valid
   if (!session?.user?.email) return null;
+  // หมดอายุ 12 ชม. หลัง login หรือ Google ต้องอนุญาตใหม่ → ถือว่ายังไม่ได้ login
+  const sessErr = (session as { error?: string }).error;
+  if (sessErr === "SessionExpired" || sessErr === "GoogleReconnectRequired") return null;
 
   const token = (session as { accessToken?: string })?.accessToken || "";
 
@@ -220,81 +229,134 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
   });
 }
 
+// ---------------------------------------------------------------------------
+// สิทธิ์เห็นรายละเอียดโปรเจกต์ (กฎชุดเดียวทุกหน้า — ดู projectAccessCore.ts)
+// ---------------------------------------------------------------------------
+
+type ProjectAccessRow = {
+  id: string;
+  manager_id: string | null;
+  department: string | null;
+  managers: { user_id: string }[];
+  departments: { department_id: string }[];
+};
+
+type DeptLight = { id: string; department_id: string; department_name?: string | null; name?: string | null };
+type UserLight = { id: string | null; email: string | null; department_id: string | null };
+
+const accessCache = new Map<string, { at: number; access: ProjectAccess }>();
+const ACCESS_CACHE_TTL_MS = 15 * 1000;
+
+/** แผนกของผู้ใช้ปัจจุบัน (รหัสแผนก ตัวเล็ก) */
+async function resolveMyDeptCode(ctx: SessionContext): Promise<string> {
+  const users = (await getCachedUsersLight()) as UserLight[];
+  const me = users.find(
+    (u) => (ctx.id && u.id === ctx.id) || (u.email || "").toLowerCase() === ctx.email.toLowerCase()
+  );
+  const raw = me?.department_id || ctx.department || "";
+  const depts = (await getCachedDeptsLight()) as DeptLight[];
+  const { codes } = resolveDepartmentCodes(raw, depts);
+  return (codes[0] || raw).toLowerCase();
+}
+
+/** แผนกของโปรเจกต์: จากตาราง ProjectDepartment ก่อน ถ้ายังว่างใช้ค่าข้อความเดิม */
+export function projectDepartmentCodes(
+  row: { department?: string | null; departments?: { department_id: string }[] },
+  departments: DeptLight[]
+): string[] {
+  if (row.departments && row.departments.length) return row.departments.map((d) => d.department_id);
+  return resolveDepartmentCodes(row.department || "", departments).codes;
+}
+
+/** ผู้รับผิดชอบหลักทั้งหมด: จาก ProjectManager ถ้ายังว่างใช้ manager_id เดิม */
+export function projectManagerIds(row: { manager_id?: string | null; managers?: { user_id: string }[] }): string[] {
+  const ids = (row.managers || []).map((m) => m.user_id);
+  if (row.manager_id && !ids.includes(row.manager_id)) ids.push(row.manager_id);
+  return ids;
+}
+
+export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAccess> {
+  const perms = await getRolePermissions(ctx);
+  if (perms.viewScope === "GLOBAL") return { all: true };
+
+  const key = [ctx.id, ctx.email, ctx.role_system].join("|");
+  const hit = accessCache.get(key);
+  if (hit && Date.now() - hit.at < ACCESS_CACHE_TTL_MS) return hit.access;
+
+  const [rows, users, departments, myDeptCode, tasks] = await Promise.all([
+    prisma.project.findMany({
+      select: {
+        id: true,
+        manager_id: true,
+        department: true,
+        managers: { select: { user_id: true } },
+        departments: { select: { department_id: true } },
+      },
+    }) as Promise<ProjectAccessRow[]>,
+    getCachedUsersLight() as Promise<UserLight[]>,
+    getCachedDeptsLight() as Promise<DeptLight[]>,
+    resolveMyDeptCode(ctx),
+    ctx.id
+      ? prisma.task.findMany({
+          where: {
+            OR: [{ assignee_id: { contains: ctx.id } }, { assignees: { some: { user_id: ctx.id } } }],
+          },
+          select: { project_id: true, assignee_id: true, assignees: { select: { user_id: true } } },
+        })
+      : Promise.resolve([] as { project_id: string; assignee_id: string | null; assignees: { user_id: string }[] }[]),
+  ]);
+
+  const assignedProjectIds = new Set<string>();
+  for (const t of tasks) {
+    const ids = String(t.assignee_id || "").split(",").map((x) => x.trim());
+    if (ids.includes(ctx.id) || t.assignees.some((a) => a.user_id === ctx.id)) {
+      assignedProjectIds.add(t.project_id);
+    }
+  }
+
+  const userDeptById = new Map<string, string>();
+  for (const u of users) {
+    if (u.id) {
+      const code = resolveDepartmentCodes(u.department_id || "", departments).codes[0] || u.department_id || "";
+      userDeptById.set(u.id, code.toLowerCase());
+    }
+  }
+
+  const access = computeProjectAccess({
+    userId: ctx.id,
+    myDeptCode,
+    scope: perms.viewScope,
+    projects: rows.map((r) => ({
+      id: r.id,
+      departmentCodes: projectDepartmentCodes(r, departments),
+      managerIds: projectManagerIds(r),
+    })),
+    assignedProjectIds,
+    userDeptById,
+  });
+  accessCache.set(key, { at: Date.now(), access });
+  return access;
+}
+
+/** ล้าง cache สิทธิ์ (เรียกหลังเปลี่ยนผู้รับผิดชอบ/แผนก/ผู้รับ task) */
+export function invalidateProjectAccessCache() {
+  accessCache.clear();
+}
+
+export async function canViewProject(ctx: SessionContext, projectId: string): Promise<boolean> {
+  return hasProjectAccess(await getProjectAccess(ctx), projectId);
+}
+
 /**
- * Filter projects by department.
- * Admin sees all. Others see projects where manager's dept matches theirs.
+ * กรองโปรเจกต์ให้เหลือเฉพาะที่ผู้ใช้เห็นรายละเอียดได้ (ชื่อเดิมคงไว้ ไม่ต้องแก้ทุกจุดที่เรียก)
  */
 export async function filterProjectsByDepartment<T extends Record<string, unknown>>(
   ctx: SessionContext,
   projects: T[]
 ): Promise<T[]> {
-  const perms = await getRolePermissions(ctx);
-  if (perms.viewScope === "GLOBAL") return projects;
-
-  const [users, departments] = await Promise.all([
-    getCachedUsersLight(),
-    getCachedDeptsLight()
-  ]);
-
-  const emailToDept: Record<string, string> = {};
-  const idToEmail: Record<string, string> = {};
-
-  let myDept = (ctx.department || "").toLowerCase();
-
-  users.forEach((u: { id: string | null; email: string | null; department_id: string | null }) => {
-    const uEmail = (u.email || "").toLowerCase();
-    if (u.id) {
-      idToEmail[String(u.id).toLowerCase()] = uEmail;
-    }
-    if (uEmail) {
-      emailToDept[uEmail] = (u.department_id || "").toLowerCase();
-      if (!myDept && uEmail === ctx.email.toLowerCase()) {
-        myDept = (u.department_id || "").toLowerCase();
-      }
-    }
-  });
-
-  // Resolve myDept UUID to department name if possible
-  let myDeptName = myDept;
-  if (myDept && departments.length > 0) {
-    const d = departments.find((dept: any) => dept.id?.toLowerCase() === myDept || dept.department_id?.toLowerCase() === myDept);
-    if (d && d.department_name) {
-      myDeptName = String(d.department_name).toLowerCase();
-    }
-  }
-
-  return projects.filter((p: any) => {
-    // Support manager, manager_id, manager_email
-    let managerEmail = String(p.manager_id || p.manager || p.manager_email || "").toLowerCase();
-    
-    // Resolve UUID to email if needed
-    if (managerEmail && !managerEmail.includes("@")) {
-      managerEmail = idToEmail[managerEmail] || managerEmail;
-    }
-
-    // Always include if I am the manager
-    if (managerEmail && managerEmail === ctx.email.toLowerCase()) return true;
-
-    // Try project_dept field first (if exists), handling multiple departments (comma separated)
-    if (p.department) {
-      try {
-        const depts = String(p.department).split(',').map((d: string) => d.trim().toLowerCase());
-        if ((depts.includes(myDept) || depts.includes(myDeptName)) && perms.viewScope === "DEPT") return true;
-        // If it doesn't match the department list directly, don't fall back to manager.
-        return false;
-      } catch {
-        return false;
-      }
-    }
-
-    if (perms.viewScope === "DEPT") {
-      // Fallback: check manager's department (only if project has no department specified)
-      const managerDept = emailToDept[managerEmail] || "";
-      return (myDept !== "" && managerDept === myDept) || managerDept === "";
-    }
-    
-    return false;
-  });
+  const access = await getProjectAccess(ctx);
+  if (access.all) return projects;
+  return projects.filter((p) => access.ids.has(String(p.id)));
 }
 
 /**
@@ -302,62 +364,48 @@ export async function filterProjectsByDepartment<T extends Record<string, unknow
  */
 export async function canEditProject(ctx: SessionContext, project: any): Promise<boolean> {
   const perms = await getRolePermissions(ctx);
-  
+
   if (perms.projectEditScope === "GLOBAL") return true;
   if (perms.projectEditScope === "NONE") return false;
 
-  const [users, departments] = await Promise.all([
-    getCachedUsersLight(),
-    getCachedDeptsLight()
-  ]);
-  const emailToDept: Record<string, string> = {};
-  const idToEmail: Record<string, string> = {};
-  let myDept = (ctx.department || "").toLowerCase();
-
-  users.forEach((u: { id: string | null; email: string | null; department_id: string | null }) => {
-    const uEmail = (u.email || "").toLowerCase();
-    if (u.id) {
-      idToEmail[String(u.id).toLowerCase()] = uEmail;
-    }
-    if (uEmail) {
-      emailToDept[uEmail] = (u.department_id || "").toLowerCase();
-      if (!myDept && uEmail === ctx.email.toLowerCase()) {
-        myDept = (u.department_id || "").toLowerCase();
-      }
-    }
-  });
-
-  let myDeptName = myDept;
-  if (myDept && departments.length > 0) {
-    const d = departments.find((dept: any) => dept.id?.toLowerCase() === myDept || dept.department_id?.toLowerCase() === myDept);
-    if (d && d.department_name) {
-      myDeptName = String(d.department_name).toLowerCase();
-    }
+  // โหลดผู้รับผิดชอบ/แผนกจากตารางใหม่ ถ้า object ที่ส่งมายังไม่มี
+  let row = project;
+  if (project?.id && (!project.managers || !project.departments)) {
+    row =
+      (await prisma.project.findUnique({
+        where: { id: String(project.id) },
+        select: {
+          id: true,
+          manager_id: true,
+          department: true,
+          managers: { select: { user_id: true } },
+          departments: { select: { department_id: true } },
+        },
+      })) || project;
   }
 
-  let managerEmail = String(project.manager_id || project.manager || project.manager_email || "").toLowerCase();
-  
-  if (managerEmail && !managerEmail.includes("@")) {
-    managerEmail = idToEmail[managerEmail] || managerEmail;
-  }
-
-  if (managerEmail && managerEmail === ctx.email.toLowerCase()) return true;
+  // ผู้รับผิดชอบหลักคนใดก็ได้ แก้ได้ (ยกเว้น scope NONE)
+  const managerIds = projectManagerIds(row);
+  if (ctx.id && managerIds.includes(ctx.id)) return true;
+  // ข้อมูลเก่าบางแถวเก็บ manager เป็นอีเมล
+  if (managerIds.some((m) => m.toLowerCase() === ctx.email.toLowerCase())) return true;
 
   if (perms.projectEditScope === "OWNED") return false;
 
-  if (project.department) {
-    try {
-      const depts = String(project.department).split(',').map((d: string) => d.trim().toLowerCase());
-      if (depts.includes(myDept) || depts.includes(myDeptName)) return true;
-    } catch {
-      // ignore
-    }
+  const departments = (await getCachedDeptsLight()) as DeptLight[];
+  const myDept = await resolveMyDeptCode(ctx);
+  if (!myDept) return false;
+
+  let depts = projectDepartmentCodes(row, departments).map((d) => d.toLowerCase());
+  if (depts.length === 0) {
+    // โปรเจกต์ที่ยังไม่มีแผนก: ใช้แผนกของผู้รับผิดชอบหลัก
+    const users = (await getCachedUsersLight()) as UserLight[];
+    depts = managerIds
+      .map((m) => users.find((u) => u.id === m)?.department_id || "")
+      .map((d) => (resolveDepartmentCodes(d, departments).codes[0] || d).toLowerCase())
+      .filter(Boolean);
   }
-
-  const managerDept = emailToDept[managerEmail] || "";
-  if (myDept !== "" && managerDept === myDept) return true;
-
-  return false;
+  return depts.includes(myDept);
 }
 
 /**

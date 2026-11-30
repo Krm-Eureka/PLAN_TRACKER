@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, issueUpdatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/permissions";
@@ -18,7 +19,9 @@ export async function PATCH(
     }
 
     const { id } = await context.params;
-    const body = await req.json();
+    const parsed = await parseJson(req, issueUpdatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const status = String(body.status || "").trim();
 
     if (!status) {
@@ -32,6 +35,7 @@ export async function PATCH(
       ctx,
       issueIdOrCode: id,
       newStatus: status,
+      resolutionNote: typeof body.resolution_note === "string" ? body.resolution_note : undefined,
     });
 
     if (!result.ok) {

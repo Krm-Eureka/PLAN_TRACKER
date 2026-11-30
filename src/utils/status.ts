@@ -1,5 +1,6 @@
 import { TaskData, ProjectData } from '@/interfaces';
 import { getEffectiveEndDate } from '@/utils/date';
+import { isServiceTask } from '@/constants/taskTypes';
 
 import { 
   isDoneStatus, 
@@ -224,7 +225,29 @@ export function calculateTaskProgress(task: TaskData, allTasks: TaskData[]): num
  * Calculates the overall project progress.
  * Project progress is the average progress of all MAIN tasks (tasks without a parent) that are not cancelled.
  */
-export function calculateProjectProgress(allTasks: TaskData[]): number {
+/**
+ * สถานะโปรเจกต์ที่ควรเป็น จาก progress ของ task
+ * - On Hold / Cancelled ตั้งโดยคน → คงไว้
+ * - ยังไม่มี task → คงค่าเดิม (ให้ตั้ง Planning เองได้)
+ * - 100% → Done, เริ่มแล้ว → In Progress
+ * - 0% แต่เคยเป็น Done (เช่น เพิ่ม task ใหม่) → In Progress, นอกนั้นคงค่าเดิม
+ */
+export function deriveProjectStatus(
+  currentStatus: string | null | undefined,
+  progress: number,
+  hasTasks: boolean
+): string {
+  const current = currentStatus || "Planning";
+  if (isHoldStatus(current) || isCancelStatus(current)) return current;
+  if (!hasTasks) return current;
+  if (progress >= 100) return "Done";
+  if (progress > 0) return "In Progress";
+  return isDoneStatus(current) ? "In Progress" : current;
+}
+
+export function calculateProjectProgress(inputTasks: TaskData[]): number {
+  // งาน Service / PM หลังส่งมอบไม่นับใน progress ของโปรเจกต์
+  const allTasks = inputTasks.filter(t => !isServiceTask(t as { custom_data?: unknown }));
   const mainTasks = allTasks.filter(t => 
     !t.parent_task_id && 
     !isCancelStatus(t.status)

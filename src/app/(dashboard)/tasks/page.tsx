@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext } from "@/lib/permissions"
+import { getSessionContext, getRolePermissions, getProjectAccess } from "@/lib/permissions"
 import { AlertCircle, ListTodo } from "lucide-react"
 
 import { TasksWorkspace } from "@/components/tasks/TasksWorkspace"
@@ -19,7 +19,8 @@ export default async function TasksPage() {
   let department = ctx?.department || "";
   
   const myRole = session?.role_system || "";
-  const isSuperUser = myRole.toLowerCase() === "super admin" || myRole.toLowerCase() === "superadmin";
+  const isSuperUser = ctx ? (await getRolePermissions(ctx)).viewScope === "GLOBAL" : false;
+  void myRole;
 
   try {
     if (!ctx) throw new Error("Unauthorized");
@@ -88,37 +89,18 @@ export default async function TasksPage() {
       };
     });
 
-    // 3. Filter by department if not super admin
-    if (department && !isSuperUser) {
-      const deptEmails = new Set(
-        usersRaw
-          .filter((u) => (u.department_id || '') === department)
-          .map(u => (u.email || '').toLowerCase())
-          .filter(Boolean)
-      );
-      const deptUserIds = new Set(
-        usersRaw
-          .filter((u) => (u.department_id || '') === department)
-          .map(u => (u.id || '').toLowerCase())
-          .filter(Boolean)
-      );
-      
+    // 3. กรองตามสิทธิ์: เห็น task ของโปรเจกต์ที่เข้าถึงได้ + task ที่ได้รับมอบหมายเอง
+    if (ctx && !isSuperUser) {
+      const access = await getProjectAccess(ctx);
+      const me = (ctx.id || '').toLowerCase();
+      const myEmail = ctx.email.toLowerCase();
       mappedTasks = mappedTasks.filter(t => {
-        const assigneeIdList = (t.assignee_id || '').split(',').map((id: string) => id.trim().toLowerCase()).filter(Boolean);
-        const assigneeEmails = assigneeIdList.map((id: string) => (idToEmail[id] || '').toLowerCase()).filter(Boolean);
-        
-        if (assigneeIdList.length > 0) {
-          if (assigneeIdList.some((id: string) => deptUserIds.has(id))) return true;
-          if (assigneeEmails.some((email: string) => deptEmails.has(email))) return true;
-        }
-        
-        if (t.project_id) {
-          return deptProjectIds.has(t.project_id);
-        }
-        
-        return false;
+        if (t.project_id && (access.all || access.ids.has(t.project_id))) return true;
+        const ids = (t.assignee_id || '').split(',').map((id: string) => id.trim().toLowerCase()).filter(Boolean);
+        return ids.includes(me) || ids.some((id: string) => (idToEmail[id] || '').toLowerCase() === myEmail);
       });
     }
+    void department;
 
     allTasks = mappedTasks;
 

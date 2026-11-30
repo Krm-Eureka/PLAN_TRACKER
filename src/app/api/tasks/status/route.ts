@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, taskStatusPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/permissions";
@@ -9,7 +10,9 @@ export async function PUT(req: NextRequest) {
     const ctx = await getSessionContext();
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, taskStatusPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const { task_id, new_status } = body;
 
     if (!task_id || !new_status) {

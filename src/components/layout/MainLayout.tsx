@@ -22,16 +22,20 @@ export function MainLayout({ children }: MainLayoutProps) {
   const { data: session, status } = useSession();
   const hasWarnedRef = useRef(false);
 
-  // Auto-logout when session expires (5h)
+  // ออกจากระบบอัตโนมัติเมื่อ session หมดอายุ (12 ชม. หลัง login)
   useEffect(() => {
     if (status === 'loading') return;
     if (status === 'unauthenticated') {
       signOut({ callbackUrl: '/auth/signin' });
       return;
     }
-    // Check for token error (RefreshAccessTokenError = google revoked)
-    if (session?.error === 'RefreshAccessTokenError') {
+    // session หมดอายุ (12 ชม.) หรือ Google ต้องอนุญาตใหม่ → login ใหม่
+    if (session?.error === 'SessionExpired') {
       signOut({ callbackUrl: '/auth/signin' });
+      return;
+    }
+    if (session?.error === 'GoogleReconnectRequired') {
+      signOut({ callbackUrl: '/auth/signin?reconsent=1' });
       return;
     }
 

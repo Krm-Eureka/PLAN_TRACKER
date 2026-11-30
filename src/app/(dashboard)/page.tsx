@@ -1,4 +1,4 @@
-import { getSessionContext } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, getRolePermissions } from "@/lib/permissions";
 import dynamic from "next/dynamic"
 import { StatCards } from "@/components/dashboard/StatCards"
 import { getServerSession } from "next-auth/next"
@@ -25,7 +25,9 @@ export default async function Dashboard() {
 
   let myDept = session?.department || "";
   const myRole = session?.role_system || "";
-  const isSuperUser = myRole.toLowerCase() === "super admin" || myRole.toLowerCase() === "superadmin";
+  // เห็นทั้งองค์กรตามตาราง Role (เดิมเช็กจากชื่อ role "super admin" ทำให้ Admin ที่มีสิทธิ์ GLOBAL ถูกกรอง)
+  const isSuperUser = session ? (await getRolePermissions(session)).viewScope === "GLOBAL" : false;
+  void myRole;
 
   let myDeptName = myDept;
 
@@ -56,6 +58,14 @@ export default async function Dashboard() {
 
       // Filter out NONE from stats
       projects = projects.filter((p: ProjectData) => p.project_code !== 'NONE');
+
+      // นับเฉพาะโปรเจกต์ที่ผู้ใช้เห็นรายละเอียดได้ (กฎเดียวกับหน้า Projects)
+      if (session) {
+        const access = await getProjectAccess(session);
+        if (!access.all) {
+          projects = projects.filter((p: ProjectData) => access.ids.has(String(p.id)));
+        }
+      }
 
       // 1. Resolve Assignees and Project Codes for Tasks
       const idToEmail: Record<string, string> = {};
@@ -201,7 +211,7 @@ export default async function Dashboard() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
-        <p className="text-slate-500">Overview of your IT projects and tasks.</p>
+        <p className="text-slate-500">ภาพรวมโปรเจกต์และงานของคุณและแผนก</p>
       </div>
 
       <StatCards tasks={tasks} projects={projects} />

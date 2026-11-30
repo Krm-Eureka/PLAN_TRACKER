@@ -38,6 +38,7 @@ test.describe('Projects Page', () => {
     await page.goto('/projects');
     
     // Check if the mocked project name is visible
-    await expect(page.locator('text=Super Minimal Project').first()).toBeVisible({ timeout: 10000 });
+    // มุมมองรายการมีทั้งแบบมือถือและแบบตาราง (ซ่อนอย่างใดอย่างหนึ่งตามขนาดจอ) — เลือกตัวที่มองเห็น
+    await expect(page.getByText('Super Minimal Project').filter({ visible: true }).first()).toBeVisible({ timeout: 10000 });
   });
 });

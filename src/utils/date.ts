@@ -1,6 +1,6 @@
 /**
  * date.ts
- * Standard date utility functions for IT Plan Tracker
+ * Standard date utility functions for Project Tracker
  */
 import { isTaskOverdue, isTaskNearOverdue } from './status';
 

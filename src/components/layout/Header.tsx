@@ -89,7 +89,7 @@ export function Header({ isCollapsed = false, toggleCollapse, toggleDesktopColla
                     {displayName}
                   </span>
                   <span className="text-xs font-medium text-slate-500 mt-1 uppercase">
-                    {(session?.position) || "IT PROGRAMMER SUPERVISOR"}
+                    {session?.position || ""}
                   </span>
                 </span>
               </DropdownMenuTrigger>
@@ -126,7 +126,7 @@ export function Header({ isCollapsed = false, toggleCollapse, toggleDesktopColla
               variant="ghost"
               onClick={() => {
                 showToast.confirm("Are you sure you want to sign out?", () => {
-                  signOut({ callbackUrl: '/login' });
+                  signOut({ callbackUrl: '/auth/signin' });
                 }, "You will need to sign in again to access the dashboard.");
               }}
               className="text-slate-500 hover:text-red-600 hover:bg-red-50 h-9 px-3 -ml-2"

@@ -11,6 +11,8 @@ import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { Button } from '@/components/ui/button'
 import { useSession } from 'next-auth/react'
 import { DateInput } from "@/components/ui/DateInput";
+import { CustomerPicker } from "@/components/projects/CustomerPicker";
+import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
 
 interface EditProjectModalProps {
   isOpen: boolean;
@@ -33,7 +35,11 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
     project_code: project.project_code || '',
     project_name: project.project_name || '',
     client_name: project.client_name || '',
+    customer_id: (project as { customer_id?: string | null }).customer_id || '',
     manager_id: project.manager_id || '',
+    manager_ids: (((project as { managers?: { user_id: string }[] }).managers || []).map(m => m.user_id).length
+      ? ((project as { managers?: { user_id: string }[] }).managers || []).map(m => m.user_id)
+      : (project.manager_id ? [project.manager_id] : [])) as string[],
     start_date: project.start_date || '',
     end_date: project.end_date || '',
     status: project.status || 'Planning',
@@ -63,7 +69,11 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
         project_code: project.project_code || '',
         project_name: project.project_name || '',
         client_name: project.client_name || '',
+        customer_id: (project as { customer_id?: string | null }).customer_id || '',
         manager_id: project.manager_id || '',
+        manager_ids: (((project as { managers?: { user_id: string }[] }).managers || []).map(m => m.user_id).length
+      ? ((project as { managers?: { user_id: string }[] }).managers || []).map(m => m.user_id)
+      : (project.manager_id ? [project.manager_id] : [])),
         start_date: project.start_date || '',
         end_date: project.end_date || '',
         status: project.status || 'Planning',
@@ -176,13 +186,12 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Client Name</label>
-              <input
-                name="client_name"
-                type="text"
-                value={formData.client_name}
-                onChange={handleChange}
-                placeholder="e.g. Acme Corp"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+              <CustomerPicker
+                customerId={formData.customer_id}
+                initialLabel={project.client_name || ''}
+                onChange={(c) =>
+                  setFormData((f) => ({ ...f, customer_id: c?.id || '', client_name: c?.display_name || '' }))
+                }
               />
             </div>
             
@@ -192,8 +201,8 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
               <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 max-h-32 overflow-y-auto">
                 <div className="flex flex-wrap gap-2">
                   {departments.length > 0 ? departments.map(dept => {
-                    const isSelected = formData.department.split(',').map(d => d.trim()).includes(dept.id) ||
-                                       formData.department.split(',').map(d => d.trim()).includes(dept.name);
+                    const deptKeys = [dept.id, dept.name, (dept as { department_id?: string }).department_id].filter(Boolean).map(k => String(k).toLowerCase());
+                    const isSelected = formData.department.split(',').map(d => d.trim().toLowerCase()).some(d => deptKeys.includes(d));
                     return (
                       <label key={dept.id} className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors ${isSelected ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}>
                         <input
@@ -205,7 +214,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
                             if (e.target.checked) {
                               setFormData({ ...formData, department: [...current, dept.id].join(', ') });
                             } else {
-                              setFormData({ ...formData, department: current.filter(d => d !== dept.id && d !== dept.name).join(', ') });
+                              setFormData({ ...formData, department: current.filter(d => !deptKeys.includes(d.toLowerCase())).join(', ') });
                             }
                           }}
                         />
@@ -222,29 +231,11 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบหลัก (Responsible)</label>
-            <select
-              name="manager_id"
-              value={formData.manager_id}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
-            >
-              <option value="">— เลือกผู้รับผิดชอบหลัก —</option>
-              {users
-                .filter(user => {
-                  if (isSuperUser) return true;
-                  
-                  const selectedDepts = formData.department.split(',').map(d => d.trim()).filter(Boolean);
-                  
-                  const inDept = selectedDepts.length === 0 || selectedDepts.includes((user.department || user.position || '').trim());
-                  
-                  return inDept;
-                })
-                .map(user => (
-                  <option key={user.id} value={user.id}>
-                    {user.name_en || user.name_th} ({user.department || user.position})
-                  </option>
-              ))}
-            </select>
+            <ManagerMultiSelect
+              users={users}
+              value={formData.manager_ids}
+              onChange={(ids) => setFormData((f) => ({ ...f, manager_ids: ids }))}
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -283,6 +274,9 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
                 <option value="Done">Done</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
+              <p className="mt-1 text-xs text-slate-400">
+                ถ้ามี task ระบบจะตั้งสถานะตามความคืบหน้าให้เอง (ตั้งเองได้เฉพาะ On Hold / Cancelled)
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>

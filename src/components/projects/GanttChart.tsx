@@ -243,7 +243,8 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
       router.refresh();
     } catch (error) {
       console.error(error);
-      showToast.error('Failed to update status');
+      const msg = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast.error(msg || 'Failed to update status');
     }
   };
 
@@ -485,6 +486,8 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
                       return 'bg-slate-50 border-slate-200 text-slate-700';
                     })()}`}
                     value={(selectedTask as any).originalStatus}
+                    disabled={selectedTask.type === 'project'}
+                    title={selectedTask.type === 'project' ? 'สถานะของงานหลักคำนวณจากงานย่อย' : undefined}
                     onChange={(e) => handleStatusChange(selectedTask.id, e.target.value, selectedTask.name)}
                   >
                     <option value="To Do">To Do</option>

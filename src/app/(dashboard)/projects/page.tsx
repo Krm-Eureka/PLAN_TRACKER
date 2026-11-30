@@ -1,11 +1,11 @@
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, filterProjectsByDepartment } from "@/lib/permissions"
+import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { isProjectOverdue } from '@/utils/status';
 import { Badge } from "@/components/ui/badge"
-import { FolderKanban, Calendar, Clock, AlertCircle } from "lucide-react"
+import { FolderKanban, Calendar, Clock, AlertCircle, Lock } from "lucide-react"
 
 import Link from "next/link"
 import { AddProjectButton } from "@/components/projects/AddProjectButton"
@@ -14,6 +14,9 @@ import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton"
 import { getStatusColor } from "@/utils"
 import { formatDateDDMMYYYY, parseSafeDate } from "@/utils/date"
 import { Pagination } from "@/components/ui/Pagination"
+import { ProjectListTable } from "@/components/projects/ProjectListTable"
+import { LayoutGrid, List, Search } from "lucide-react"
+import { isDoneStatus, isCancelStatus, isHoldStatus } from "@/constants/status"
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +32,14 @@ export default async function ProjectsPage({
   const page = parseInt(params.page as string || "1", 10);
   const search = (params.search as string || "").toLowerCase();
   const filterDept = params.dept_filter as string | undefined;
-  const limit = 50;
+  // mine = โปรเจกต์ที่เกี่ยวข้อง/แผนกของฉัน, all = รายชื่อทุกแผนก (แผนกอื่นดูได้แค่ข้อมูลสรุป)
+  const scope = params.scope === "all" ? "all" : "mine";
+  // list = ตารางกระชับ (ค่าเริ่มต้น รองรับโปรเจกต์จำนวนมาก), cards = การ์ดแบบเดิม
+  const view = params.view === "cards" ? "cards" : "list";
+  const statusFilter = (params.status as string) || "";
+  const sort = (params.sort as string) || "code";
+  const limit = view === "list" ? 100 : 30;
+  let total = 0;
 
   let paginatedProjects: any[] = [];
   let users: any[] = [];
@@ -42,7 +52,11 @@ export default async function ProjectsPage({
 
     const [rawProjects, fetchedUsers, fetchedDepts, rawTasks] = await Promise.all([
       prisma.project.findMany({
-        orderBy: { created_at: 'desc' }
+        orderBy: { created_at: 'desc' },
+        include: {
+          managers: { select: { user_id: true } },
+          departments: { select: { department_id: true } },
+        }
       }),
       prisma.user.findMany(),
       prisma.department.findMany(),
@@ -66,7 +80,16 @@ export default async function ProjectsPage({
       project_email_update: proj.project_email_update || ""
     }));
 
-    let filteredProjects = await filterProjectsByDepartment(ctx, formattedProjects) as any[];
+    const access = await getProjectAccess(ctx);
+    const canSee = (id: string) => access.all || access.ids.has(id);
+    let filteredProjects = (formattedProjects as any[])
+      .map((proj: any) => ({
+        ...proj,
+        _locked: !canSee(String(proj.id)),
+        _managerIds: projectManagerIds(proj),
+        _deptCodes: projectDepartmentCodes(proj, fetchedDepts as any[]),
+      }))
+      .filter((proj: any) => scope === "all" || !proj._locked);
 
     filteredProjects = filteredProjects.filter((proj: any) => proj.project_code !== 'NONE').map((proj: any) => {
       if (isProjectOverdue(proj.status, proj.end_date)) {
@@ -84,56 +107,36 @@ export default async function ProjectsPage({
     }
 
     if (filterDept) {
-      const filterDeptObj = departments.find(d => d.id === filterDept);
-      const filterDeptName = filterDeptObj ? filterDeptObj.name.toLowerCase() : "";
+      const d = departments.find(x => x.id === filterDept || x.department_id === filterDept);
+      const code = String(d?.department_id || filterDept).toLowerCase();
+      filteredProjects = filteredProjects.filter((p: any) =>
+        (p._deptCodes as string[]).some((c) => c.toLowerCase() === code)
+      );
+    }
 
-      const usersInDept = users.filter(u => u.department_id === filterDept || (filterDeptName && String(u.department_id).toLowerCase() === filterDeptName)).map(u => (u.email || "").toLowerCase());
-      const usersInDeptSet = new Set(usersInDept);
-      
-      const userIdsInDeptSet = new Set<string>();
-      users.forEach(u => {
-        if (u.department_id === filterDept) {
-          if (u.id) userIdsInDeptSet.add(String(u.id).toLowerCase());
-          if (u.emp_id) userIdsInDeptSet.add(String(u.emp_id).toLowerCase());
-        }
-      });
-
-      const projectIdsWithDeptTasks = new Set<string>();
-      rawTasks.forEach(t => {
-        if (!t.project_id) return;
-        
-        const assignees = String(t.assignee_id || "").split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-        const hasDeptAssignee = assignees.some(a => {
-          if (a.includes('@')) return usersInDeptSet.has(a);
-          return userIdsInDeptSet.has(a);
-        });
-
-        if (hasDeptAssignee) {
-          projectIdsWithDeptTasks.add(String(t.project_id));
-        }
-      });
-      
-      filteredProjects = filteredProjects.filter(p => {
-        if (p.department_id) {
-           const pDepts = String(p.department_id).split(',').map(d => d.trim().toLowerCase());
-           if (pDepts.includes(filterDept.toLowerCase()) || (filterDeptName && pDepts.includes(filterDeptName))) return true;
-        }
-        
-        let managerEmail = String(p.manager_id || "").toLowerCase();
-        if (managerEmail && !managerEmail.includes("@")) {
-          const mUser = users.find(u => String(u.id) === managerEmail || String(u.emp_id) === managerEmail);
-          if (mUser && mUser.email) managerEmail = mUser.email.toLowerCase();
-        }
-        if (managerEmail && usersInDeptSet.has(managerEmail)) return true;
-
-        if (p.id && projectIdsWithDeptTasks.has(String(p.id))) return true;
-        if (p.project_code && projectIdsWithDeptTasks.has(String(p.project_code))) return true;
-
-        return false;
+    // สถานะ: active = ยังไม่จบ, overdue = เลยกำหนด, done, hold, cancel
+    if (statusFilter) {
+      filteredProjects = filteredProjects.filter((p: any) => {
+        const st = String(p.status || "");
+        if (statusFilter === "overdue") return st === "OVER DUE";
+        if (statusFilter === "done") return isDoneStatus(st);
+        if (statusFilter === "hold") return isHoldStatus(st);
+        if (statusFilter === "cancel") return isCancelStatus(st);
+        if (statusFilter === "active") return !isDoneStatus(st) && !isCancelStatus(st);
+        return true;
       });
     }
 
-    const total = filteredProjects.length;
+    // เรียง: code = รหัสใหม่ก่อน, due = กำหนดส่งใกล้สุดก่อน, updated = แก้ล่าสุดก่อน, name
+    const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    filteredProjects.sort((a: any, b: any) => {
+      if (sort === "due") return byText(a.end_date || "9999", b.end_date || "9999");
+      if (sort === "updated") return byText(String(b.updated_at || ""), String(a.updated_at || ""));
+      if (sort === "name") return byText(a.project_name || "", b.project_name || "");
+      return byText(b.project_code || "", a.project_code || "");
+    });
+
+    total = filteredProjects.length;
     totalPages = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     
@@ -164,8 +167,22 @@ export default async function ProjectsPage({
     return parseInt(b) - parseInt(a);
   });
 
-  const roleSystem = (ctx?.role_system || "").toLowerCase();
-  const isSuperAdminOnly = roleSystem === 'superadmin' || roleSystem === 'super admin';
+  const canImport = ctx ? (await getRolePermissions(ctx)).projectEditScope === "GLOBAL" : false;
+  const qs = (extra: Record<string, string | undefined>) => {
+    const u = new URLSearchParams();
+    const merged = {
+      scope,
+      search: search || undefined,
+      dept_filter: filterDept,
+      view: view === "cards" ? "cards" : undefined,
+      status: statusFilter || undefined,
+      sort: sort !== "code" ? sort : undefined,
+      ...extra,
+    };
+    Object.entries(merged).forEach(([k, v]) => { if (v) u.set(k, v); });
+    const str = u.toString();
+    return str ? `/projects?${str}` : '/projects';
+  };
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -175,21 +192,91 @@ export default async function ProjectsPage({
             <FolderKanban className="w-8 h-8 text-emerald-600" />
             Projects Portfolio
           </h1>
-          <p className="text-slate-500 mt-1">Manage and track all ongoing IT projects.</p>
+          <p className="text-slate-500 mt-1">ติดตามโปรเจกต์ของทุกแผนกในที่เดียว</p>
         </div>
-        <AddProjectButton users={users} departments={departments} />
+        <div className="flex items-center gap-2">
+          {canImport && (
+            <Link href="/projects/import" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              นำเข้าจากชีต
+            </Link>
+          )}
+          <AddProjectButton users={users} departments={departments} />
+        </div>
       </div>
 
-      {isSuperAdminOnly && departments.length > 0 && (
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={qs({ scope: 'mine', page: undefined })}>
+          <Badge variant={scope === 'mine' ? 'default' : 'outline'} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full ${scope === 'mine' ? 'bg-emerald-600 hover:bg-emerald-700' : 'hover:bg-slate-100 text-slate-600'}`}>
+            โปรเจกต์ของฉัน / แผนก
+          </Badge>
+        </Link>
+        <Link href={qs({ scope: 'all', page: undefined })}>
+          <Badge variant={scope === 'all' ? 'default' : 'outline'} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full ${scope === 'all' ? 'bg-slate-800 hover:bg-slate-900' : 'hover:bg-slate-100 text-slate-600'}`}>
+            ทุกแผนก (ดูรายชื่อ / แจ้งปัญหา)
+          </Badge>
+        </Link>
+      </div>
+
+      {/* ค้นหา / สถานะ / เรียง / มุมมอง */}
+      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex-row sm:items-center">
+        <form action="/projects" method="get" className="relative flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            name="search"
+            defaultValue={search}
+            placeholder="ค้นหารหัส ชื่อโปรเจกต์ หรือลูกค้า"
+            className="h-9 w-full rounded-lg border border-slate-200 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+          />
+          {scope === "all" && <input type="hidden" name="scope" value="all" />}
+          {filterDept && <input type="hidden" name="dept_filter" value={filterDept} />}
+          {view === "cards" && <input type="hidden" name="view" value="cards" />}
+          {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
+          {sort !== "code" && <input type="hidden" name="sort" value={sort} />}
+        </form>
+        <div className="flex flex-wrap items-center gap-1">
+          {([["", "ทั้งหมด"], ["active", "กำลังทำ"], ["overdue", "เลยกำหนด"], ["hold", "พักไว้"], ["done", "เสร็จแล้ว"]] as const).map(([k, label]) => (
+            <Link
+              key={k || "all"}
+              href={qs({ status: k || undefined, page: undefined })}
+              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusFilter === k ? "border-slate-800 bg-slate-800 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+        <div className="flex items-center gap-1">
+          {([["code", "รหัส"], ["due", "กำหนดส่ง"], ["updated", "แก้ล่าสุด"]] as const).map(([k, label]) => (
+            <Link
+              key={k}
+              href={qs({ sort: k === "code" ? undefined : k, page: undefined })}
+              className={`rounded-md px-2 py-1 text-xs ${sort === k ? "bg-emerald-50 font-semibold text-emerald-700" : "text-slate-500 hover:bg-slate-50"}`}
+            >
+              {label}
+            </Link>
+          ))}
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <Link href={qs({ view: undefined, page: undefined })} title="รายการ" aria-label="มุมมองรายการ"
+            className={`rounded-md p-1.5 ${view === "list" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
+            <List className="h-4 w-4" />
+          </Link>
+          <Link href={qs({ view: "cards", page: undefined })} title="การ์ด" aria-label="มุมมองการ์ด"
+            className={`rounded-md p-1.5 ${view === "cards" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
+            <LayoutGrid className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+      <p className="-mt-3 px-1 text-xs text-slate-400">พบ {total} โปรเจกต์</p>
+
+      {scope === 'all' && departments.length > 0 && (
         <div className="flex flex-wrap gap-2 items-center bg-slate-50/50 p-3 rounded-xl border border-slate-100">
           <span className="text-sm font-medium text-slate-500 mr-2">Filter by Department:</span>
-          <Link href={`/projects${search ? `?search=${search}` : ''}`}>
+          <Link href={qs({ dept_filter: undefined })}>
             <Badge variant={!filterDept ? "default" : "outline"} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full transition-colors ${!filterDept ? 'bg-slate-800 hover:bg-slate-900' : 'hover:bg-slate-100 text-slate-600'}`}>
               All Departments
             </Badge>
           </Link>
           {departments.map(dept => (
-            <Link key={dept.id} href={`/projects?dept_filter=${dept.id}${search ? `&search=${search}` : ''}`}>
+            <Link key={dept.id} href={qs({ dept_filter: dept.id })}>
               <Badge variant={filterDept === dept.id ? "default" : "outline"} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full transition-colors ${filterDept === dept.id ? 'bg-emerald-600 hover:bg-emerald-700' : 'hover:bg-slate-100 text-slate-600'}`}>
                 {dept.name}
               </Badge>
@@ -222,8 +309,12 @@ export default async function ProjectsPage({
         </Card>
       )}
 
-      <div className="space-y-10">
-        {sortedYears.map(year => (
+      {view === "list" && paginatedProjects.length > 0 && (
+        <ProjectListTable projects={paginatedProjects} users={users} departments={departments} />
+      )}
+
+      <div className={view === "list" ? "hidden" : "space-y-10"}>
+        {view === "cards" && sortedYears.map(year => (
           <div key={year} className="space-y-4">
             <div className="flex items-center gap-4">
               <h3 className="text-xl font-bold text-slate-800 shrink-0">{year}</h3>
@@ -270,10 +361,16 @@ export default async function ProjectsPage({
                               {project.status || 'Unknown'}
                             </Badge>
                           </div>
-                          <div className="flex items-center gap-1 z-10 relative">
-                            <EditProjectButton users={users} departments={departments} project={project} />
-                            <DeleteProjectButton project={project} iconOnly />
-                          </div>
+                          {project._locked ? (
+                            <span title="แผนกอื่น: ดูข้อมูลสรุปและแจ้งปัญหาได้" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                              <Lock className="w-3 h-3" /> แผนกอื่น
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-1 z-10 relative">
+                              <EditProjectButton users={users} departments={departments} project={project} />
+                              <DeleteProjectButton project={project} iconOnly />
+                            </div>
+                          )}
                         </div>
                         <div className="min-h-[56px] flex flex-col justify-start">
                           <div className="relative inline-block w-fit">
@@ -315,7 +412,7 @@ export default async function ProjectsPage({
                           <div className="pt-2 border-t border-slate-100">
                             <div className="text-xs text-slate-500 space-y-1.5 line-clamp-3">
                               {Object.entries(project)
-                                .filter(([k]) => !['id', 'project_code', 'project_name', 'status', 'start_date', 'end_date', 'color', 'created_at', 'updated_at', 'manager_id', 'department_id'].includes(k.toLowerCase()) && project[k] && project[k] !== '-')
+                                .filter(([k]) => !['id', 'project_code', 'project_name', 'status', 'start_date', 'end_date', 'color', 'created_at', 'updated_at', 'manager_id', 'department_id', 'customer_id', 'parent_project_id', 'managers', 'departments', 'custom_columns', 'progress', 'project_email_update'].includes(k.toLowerCase()) && !k.startsWith('_') && project[k] && project[k] !== '-')
                                 .slice(0, 3)
                                 .map(([key, value]) => {
                                   let displayValue = String(value);
@@ -340,14 +437,16 @@ export default async function ProjectsPage({
                                     </div>
                                   );
                                 })}
-                                {project.manager_id && (
+                                {(project._managerIds as string[]).length > 0 && (
                                   <div className="flex gap-2">
                                     <span className="font-medium text-slate-700 shrink-0">ผู้รับผิดชอบหลัก:</span>
                                     <span className="truncate">
-                                      {(() => {
-                                        const mUser = users.find(u => String(u.id) === project.manager_id || String(u.emp_id) === project.manager_id);
-                                        return mUser ? (mUser.name_en || mUser.name_th || mUser.email) : project.manager_id;
-                                      })()}
+                                      {(project._managerIds as string[])
+                                        .map((mid) => {
+                                          const mUser = users.find(u => String(u.id) === mid || String(u.emp_id) === mid);
+                                          return mUser ? (mUser.name_en || mUser.name_th || mUser.email) : mid;
+                                        })
+                                        .join(', ')}
                                     </span>
                                   </div>
                                 )}

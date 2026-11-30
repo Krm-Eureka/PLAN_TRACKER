@@ -2,10 +2,9 @@ import crypto from "crypto";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/logger";
-import {
-  filterProjectsByDepartment,
-  type SessionContext,
-} from "@/lib/permissions";
+import { notifyNewIssue } from "@/lib/issueNotifyJob";
+import { canEditProject, type SessionContext } from "@/lib/permissions";
+import { isCancelStatus } from "@/constants/status";
 import {
   ISSUE_STATUSES,
   MAX_ISSUE_DESCRIPTION_LENGTH,
@@ -13,6 +12,16 @@ import {
 } from "@/constants/issues";
 
 export { ISSUE_STATUSES, MAX_ISSUE_DESCRIPTION_LENGTH, type IssueStatus };
+
+/** ความรุนแรงของปัญหา: stop = เครื่องหยุด (แจ้งหัวหน้าทาง LINE ทันที), impact = กระทบการผลิต, normal = ทั่วไป */
+export const ISSUE_SEVERITIES = ["normal", "impact", "stop"] as const;
+export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number];
+export function normalizeIssueSeverity(input: unknown): IssueSeverity {
+  const s = String(input || "").trim().toLowerCase();
+  if (["stop", "down", "หยุด", "เครื่องหยุด"].includes(s)) return "stop";
+  if (["impact", "high", "กระทบ", "กระทบการผลิต"].includes(s)) return "impact";
+  return "normal";
+}
 
 export function normalizeIssueStatus(input: string): IssueStatus | null {
   const s = input.trim().toLowerCase();
@@ -68,6 +77,7 @@ export async function createProjectIssue(params: {
   description: string;
   source: "LINE" | "WEB";
   lineMessageId?: string;
+  severity?: IssueSeverity;
 }): Promise<CreateIssueResult> {
   const cleanDescription = params.description.trim();
   if (!cleanDescription) {
@@ -120,15 +130,9 @@ export async function createProjectIssue(params: {
     return { ok: false, status: 404, message: `Project '${key}' not found` };
   }
 
-  const visible = await filterProjectsByDepartment(params.ctx, [
-    project as unknown as Record<string, unknown>,
-  ]);
-  if (visible.length === 0) {
-    return {
-      ok: false,
-      status: 403,
-      message: "Forbidden: You do not have access to this project.",
-    };
+  // แจ้งปัญหาข้ามแผนกได้ทุกโปรเจกต์ ยกเว้นที่ยกเลิกแล้ว / โปรเจกต์ระบบ (NONE)
+  if (project.project_code === "NONE" || isCancelStatus(project.status)) {
+    return { ok: false, status: 400, message: "This project does not accept issues." };
   }
 
   const reporterName =
@@ -144,9 +148,22 @@ export async function createProjectIssue(params: {
       description: cleanDescription,
       status: "Open",
       source: params.source,
+      severity: params.severity || "normal",
       line_message_id: params.lineMessageId || null,
     },
   });
+
+  // แจ้งหัวหน้าในกระดิ่งเว็บ (+ LINE ทันทีถ้าเครื่องหยุด) — ไม่ให้การแจ้งเตือนทำให้การบันทึกล้ม
+  await notifyNewIssue({
+    id: created.id,
+    issue_code: created.issue_code,
+    project_id: project.id,
+    project_code: project.project_code,
+    description: created.description,
+    severity: created.severity,
+    reporter_id: params.ctx.id || null,
+    reporter_name: reporterName,
+  }).catch(() => undefined);
 
   await logActivity(params.ctx.token, {
     action: `CREATE ISSUE (${params.source})`,
@@ -197,6 +214,7 @@ export async function updateProjectIssueStatus(params: {
   ctx: SessionContext;
   issueIdOrCode: string;
   newStatus: string;
+  resolutionNote?: string;
 }): Promise<UpdateIssueStatusResult> {
   const normalized = normalizeIssueStatus(params.newStatus);
   if (!normalized) {
@@ -215,14 +233,15 @@ export async function updateProjectIssueStatus(params: {
     return { ok: false, status: 404, message: "Issue not found" };
   }
 
-  const visible = await filterProjectsByDepartment(params.ctx, [
-    found.project as unknown as Record<string, unknown>,
-  ]);
-  if (visible.length === 0) {
+  // เปลี่ยนสถานะได้เฉพาะคนแจ้ง หรือผู้ที่มีสิทธิ์แก้ไขโปรเจกต์นี้
+  const isReporter = Boolean(
+    params.ctx.id && found.reported_by_id && found.reported_by_id === params.ctx.id
+  );
+  if (!isReporter && !(await canEditProject(params.ctx, found.project))) {
     return {
       ok: false,
       status: 403,
-      message: "Forbidden: You do not have access to this project's issues.",
+      message: "Forbidden: Only the reporter or project editors can change issue status.",
     };
   }
 
@@ -232,6 +251,12 @@ export async function updateProjectIssueStatus(params: {
     data: {
       status: normalized,
       resolved_at: isResolved ? found.resolved_at ?? new Date() : null,
+      // เวลารับเรื่องครั้งแรก (ใช้วัดเวลาตอบสนอง) ไม่ถูกล้างแม้เปิดกลับ
+      acknowledged_at:
+        found.acknowledged_at ?? (normalized !== "Open" ? new Date() : null),
+      ...(params.resolutionNote !== undefined
+        ? { resolution_note: params.resolutionNote.trim().slice(0, 2000) || null }
+        : {}),
     },
   });
 

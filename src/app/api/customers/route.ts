@@ -1,0 +1,104 @@
+import { NextRequest, NextResponse } from "next/server";
+import { parseJson, customerPayload } from "@/lib/validation";
+import { v7 as uuidv7 } from "uuid";
+import { prisma } from "@/lib/prisma";
+import { getSessionContext, getRolePermissions } from "@/lib/permissions";
+import { safeErrorMessage } from "@/lib/apiError";
+import { customerDisplayName, customerKey, customerMatches } from "@/utils/customerName";
+
+export const dynamic = "force-dynamic";
+
+function clean(v: unknown, max = 200): string | null {
+  const s = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  return s || null;
+}
+
+/** รายชื่อลูกค้า (ทุกคนที่ login) — ?q= ค้นได้ทั้งชื่อเต็ม/ชื่อย่อ ไทย/อังกฤษ */
+export async function GET(req: NextRequest) {
+  try {
+    const ctx = await getSessionContext();
+    if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
+
+    const q = new URL(req.url).searchParams.get("q") || "";
+    const rows = await prisma.customer.findMany({
+      orderBy: { normalized_name: "asc" },
+      include: { _count: { select: { projects: true } } },
+    });
+    const data = rows
+      .filter((c) => customerMatches(c, q))
+      .map((c) => ({
+        id: c.id,
+        name_en: c.name_en,
+        name_th: c.name_th,
+        short_name_en: c.short_name_en,
+        short_name_th: c.short_name_th,
+        display_name: customerDisplayName(c),
+        project_count: c._count.projects,
+      }));
+    return NextResponse.json({ status: "success", data });
+  } catch (error: unknown) {
+    console.error("GET /api/customers error:", error);
+    return NextResponse.json(
+      { status: "error", message: safeErrorMessage(error, "Failed to fetch customers") },
+      { status: 500 }
+    );
+  }
+}
+
+/** เพิ่มลูกค้าใหม่ (ผู้ที่สร้าง/แก้โปรเจกต์ได้) — ถ้าชื่อซ้ำ (หลัง normalize) คืนรายการเดิม 409 */
+export async function POST(req: NextRequest) {
+  try {
+    const ctx = await getSessionContext();
+    if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
+    const perms = await getRolePermissions(ctx);
+    if (perms.projectEditScope === "NONE") {
+      return NextResponse.json({ status: "error", message: "Forbidden" }, { status: 403 });
+    }
+
+    const parsed = await parseJson(req, customerPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
+    const names = {
+      name_en: clean(body.name_en),
+      name_th: clean(body.name_th),
+      short_name_en: clean(body.short_name_en, 40),
+      short_name_th: clean(body.short_name_th, 40),
+    };
+    if (!names.name_en && !names.name_th) {
+      return NextResponse.json(
+        { status: "error", message: "ต้องมีชื่อลูกค้าภาษาอังกฤษหรือภาษาไทยอย่างน้อย 1 ชื่อ" },
+        { status: 400 }
+      );
+    }
+    const normalized_name = customerKey(names);
+    if (!normalized_name) {
+      return NextResponse.json({ status: "error", message: "ชื่อลูกค้าไม่ถูกต้อง" }, { status: 400 });
+    }
+
+    const existing = await prisma.customer.findUnique({ where: { normalized_name } });
+    if (existing) {
+      return NextResponse.json(
+        {
+          status: "error",
+          message: `มีลูกค้านี้อยู่แล้ว: ${customerDisplayName(existing)}`,
+          data: { ...existing, display_name: customerDisplayName(existing) },
+        },
+        { status: 409 }
+      );
+    }
+
+    const created = await prisma.customer.create({
+      data: { id: uuidv7(), ...names, normalized_name },
+    });
+    return NextResponse.json(
+      { status: "success", data: { ...created, display_name: customerDisplayName(created) } },
+      { status: 201 }
+    );
+  } catch (error: unknown) {
+    console.error("POST /api/customers error:", error);
+    return NextResponse.json(
+      { status: "error", message: safeErrorMessage(error, "Failed to create customer") },
+      { status: 500 }
+    );
+  }
+}

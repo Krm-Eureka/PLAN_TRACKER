@@ -17,12 +17,20 @@ export function isLineLoginConfigured(): boolean {
   );
 }
 
+// แยก key สำหรับเซ็น cookie ของ LINE OAuth ออกจาก key ของ NextAuth
+// ใช้ LINE_OAUTH_COOKIE_SECRET ถ้าตั้งไว้ ไม่งั้น derive จาก NEXTAUTH_SECRET ด้วย label เฉพาะ
 function getCookieSigningSecret(): string {
-  return (
-    process.env.NEXTAUTH_SECRET ||
-    process.env.LINE_LOGIN_CHANNEL_SECRET ||
-    ""
-  );
+  const explicit = process.env.LINE_OAUTH_COOKIE_SECRET?.trim();
+  if (explicit) return explicit;
+  const base =
+    process.env.NEXTAUTH_SECRET?.trim() ||
+    process.env.LINE_LOGIN_CHANNEL_SECRET?.trim() ||
+    "";
+  if (!base) return "";
+  return crypto
+    .createHmac("sha256", base)
+    .update("it-tracker:line-oauth-cookie:v1")
+    .digest("base64url");
 }
 
 export function generatePkcePair(): {

@@ -84,7 +84,7 @@ export function buildCspHeader({
     `script-src ${scriptSrc}`,
     // Inline style attributes are used by Tailwind/Radix/Recharts/Gantt charts
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
+    "img-src 'self' blob: data: https://*.googleusercontent.com https://profile.line-scdn.net",
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "object-src 'none'",

@@ -29,11 +29,14 @@ const {
   },
 }));
 
+const mockTaskCount = vi.hoisted(() => vi.fn(async () => 0));
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     task: {
       findUnique: vi.fn(async () => mockTask),
       update: mockTaskUpdate,
+      count: mockTaskCount,
     },
     project: {
       findFirst: vi.fn(async () => mockProject),
@@ -110,6 +113,15 @@ describe("updateTaskStatusCore", () => {
       taskId: "task-1",
       newStatus: "not-a-status",
     });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(400);
+  });
+});
+
+describe("updateTaskStatusCore on parent tasks", () => {
+  it("refuses to change a task that has active subtasks", async () => {
+    mockTaskCount.mockResolvedValueOnce(2);
+    const res = await updateTaskStatusCore({ ctx: ownerCtx, taskId: "task-1", newStatus: "To Do" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(400);
   });

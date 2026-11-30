@@ -7,9 +7,6 @@ import {
 const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  // @ts-ignore - added to allow cross-origin HMR requests during local network development
-  allowedDevOrigins: ['[IP_ADDRESS]'],
   async headers() {
     return [
       {

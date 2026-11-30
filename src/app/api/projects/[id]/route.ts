@@ -1,9 +1,13 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, projectPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions } from "@/lib/permissions";
+import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache, projectManagerIds, projectDepartmentCodes } from "@/lib/permissions";
+import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
 import { logActivity } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { normalizeNewProjectCode } from "@/utils/projectCode";
+import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -47,7 +51,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const resolvedParams = await params;
     const projectId = resolvedParams.id;
-    const body = await req.json();
+    const parsed = await parseJson(req, projectPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
 
     const existingProject = await prisma.project.findFirst({
       where: {
@@ -66,62 +72,114 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ status: "error", message: "Forbidden: You do not have permission to edit this project." }, { status: 403 });
     }
     
-    const { project_code, project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress, custom_columns } = body;
+    const { project_code: rawProjectCode, project_name, client_name, start_date, end_date, status, priority, project_email_update, color, progress, custom_columns } = body;
     
+    // เปลี่ยนรหัสได้ แต่รหัสใหม่ต้องเป็นรูปแบบ ปี+ประเภท+เลขที่ (รหัสเดิมที่ไม่ตรงรูปแบบ ถ้าไม่แก้ก็คงไว้ได้)
+    let project_code: string | undefined = rawProjectCode || undefined;
+    if (rawProjectCode && normalizeProjectCode(rawProjectCode) !== normalizeProjectCode(existingProject.project_code || "")) {
+      const normalized = normalizeNewProjectCode(String(rawProjectCode));
+      if (!normalized) {
+        return NextResponse.json(
+          { status: "error", message: "รหัสโปรเจกต์ต้องเป็น ปี 2 หลัก + ประเภท (ตัวอักษร) + เลขที่ เช่น 26M030" },
+          { status: 400 }
+        );
+      }
+      project_code = normalized;
+    }
+
     if (project_code && normalizeProjectCode(project_code) !== normalizeProjectCode(existingProject.project_code || "")) {
       const normalizedInputCode = normalizeProjectCode(project_code);
-      const duplicateProject = await prisma.project.findFirst({
-        where: {
-          project_code: normalizedInputCode,
-          id: { not: existingProject.id }
-        }
+      // เทียบแบบตัด 0 นำหน้า (26M30 = 26M030) เหมือนตอนสร้าง
+      const others = await prisma.project.findMany({
+        where: { id: { not: existingProject.id } },
+        select: { project_code: true },
       });
+      const duplicateProject = others.some(
+        (p) => p.project_code && normalizeProjectCode(p.project_code) === normalizedInputCode
+      );
       if (duplicateProject) {
         return NextResponse.json({ status: "error", message: "Project Code already exists. Please use a unique code." }, { status: 400 });
       }
     }
 
-    // undefined = ไม่ได้ส่งมา → คงค่าเดิม (เดิมจะถูกล้างเป็น "" เสมอ)
-    const deptString = department === undefined
-      ? undefined
-      : Array.isArray(department) ? department.join(", ") : (department || "");
+    // แผนก / ผู้รับผิดชอบหลายคน / ลูกค้า / โปรเจกต์อ้างอิง (undefined = ไม่ได้ส่งมา → คงค่าเดิม)
+    const rel = await resolveProjectRelations(body);
+    if (rel.error) {
+      return NextResponse.json({ status: "error", message: rel.error }, { status: 400 });
+    }
+    const current = await prisma.project.findUnique({
+      where: { id: existingProject.id },
+      select: {
+        manager_id: true,
+        department: true,
+        managers: { select: { user_id: true } },
+        departments: { select: { department_id: true } },
+      },
+    });
+    const allDepartments = await prisma.department.findMany({
+      select: { id: true, department_id: true, name: true, department_name: true },
+    });
+    const currentManagers = current ? projectManagerIds(current) : [];
+    const currentDepts = current ? projectDepartmentCodes(current, allDepartments) : [];
+    const sameSet = (a: string[], b: string[]) =>
+      a.length === b.length && [...a].sort().join("|").toLowerCase() === [...b].sort().join("|").toLowerCase();
 
-    // เปลี่ยนผู้จัดการ/แผนกได้เฉพาะผู้มีสิทธิ์ GLOBAL — กันการย้ายโปรเจกต์หรือตั้งตัวเองเป็น manager เพื่อเพิ่มสิทธิ์
-    const normDepts = (v: unknown) =>
-      String(v ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean).sort().join(",");
-    const managerChanged = manager_id !== undefined && String(manager_id || "") !== String(existingProject.manager_id || "");
-    // อนุญาตให้กำหนดแผนกครั้งแรก (เดิมว่าง) ได้ เพราะฟอร์มเติมแผนกของผู้แก้ไขให้อัตโนมัติ
-    const deptChanged = deptString !== undefined
-      && normDepts(existingProject.department) !== ""
-      && normDepts(deptString) !== normDepts(existingProject.department);
-    if (managerChanged || deptChanged) {
-      const perms = await getRolePermissions(ctx);
-      if (perms.projectEditScope !== "GLOBAL") {
-        return NextResponse.json(
-          { status: "error", message: "Forbidden: Only administrators can change the responsible person or department of a project." },
-          { status: 403 }
-        );
-      }
+    const perms = await getRolePermissions(ctx);
+    const isGlobal = perms.projectEditScope === "GLOBAL";
+    const managersChanged = rel.managerIds !== undefined && !sameSet(rel.managerIds, currentManagers);
+    // อนุญาตกำหนดแผนกครั้งแรก (เดิมว่าง) — เปลี่ยนแผนกที่มีอยู่แล้วต้องเป็นสิทธิ์ทั้งองค์กร
+    const deptsChanged =
+      rel.departmentCodes !== undefined && currentDepts.length > 0 && !sameSet(rel.departmentCodes, currentDepts);
+
+    // เปลี่ยนรายชื่อผู้รับผิดชอบ: สิทธิ์ทั้งองค์กร หรือผู้รับผิดชอบปัจจุบันของโปรเจกต์นี้
+    if (managersChanged && !isGlobal && !(ctx.id && currentManagers.includes(ctx.id))) {
+      return NextResponse.json(
+        { status: "error", message: "Forbidden: Only administrators or current responsible people can change the responsible people." },
+        { status: 403 }
+      );
+    }
+    if (deptsChanged && !isGlobal) {
+      return NextResponse.json(
+        { status: "error", message: "Forbidden: Only administrators can change the departments of a project." },
+        { status: 403 }
+      );
     }
 
-    await prisma.project.update({
-      where: { id: existingProject.id },
-      data: {
-        project_code: project_code || existingProject.project_code,
-        project_name: project_name || existingProject.project_name,
-        client_name: client_name !== undefined ? client_name : existingProject.client_name,
-        manager_id: manager_id !== undefined ? manager_id : existingProject.manager_id,
-        start_date: start_date !== undefined ? start_date : existingProject.start_date,
-        end_date: end_date !== undefined ? end_date : existingProject.end_date,
-        status: status !== undefined ? status : existingProject.status,
-        priority: priority !== undefined ? priority : existingProject.priority,
-        department: deptString !== undefined ? deptString : existingProject.department,
-        progress: progress !== undefined ? progress : existingProject.progress,
-        project_email_update: project_email_update !== undefined ? project_email_update : existingProject.project_email_update,
-        color: color !== undefined ? color : existingProject.color,
-        custom_columns: custom_columns !== undefined ? custom_columns : existingProject.custom_columns
-      }
+    await prisma.$transaction(async (tx) => {
+      await tx.project.update({
+        where: { id: existingProject.id },
+        data: {
+          project_code: project_code || existingProject.project_code,
+          project_name: project_name || existingProject.project_name,
+          client_name: rel.customer
+            ? rel.customer.display
+            : client_name !== undefined ? client_name : existingProject.client_name,
+          ...(rel.customer !== undefined ? { customer_id: rel.customer ? rel.customer.id : null } : {}),
+          ...(rel.parentProjectId !== undefined
+            ? { parent_project_id: rel.parentProjectId === existingProject.id ? null : rel.parentProjectId }
+            : {}),
+          manager_id: rel.managerIds !== undefined ? (rel.managerIds[0] || "") : existingProject.manager_id,
+          start_date: start_date !== undefined ? start_date : existingProject.start_date,
+          end_date: end_date !== undefined ? end_date : existingProject.end_date,
+          status: status !== undefined ? status : existingProject.status,
+          priority: priority !== undefined ? priority : existingProject.priority,
+          department: rel.departmentCodes !== undefined ? rel.departmentCodes.join(", ") : existingProject.department,
+          progress: progress !== undefined ? progress : existingProject.progress,
+          project_email_update: project_email_update !== undefined ? project_email_update : existingProject.project_email_update,
+          color: color !== undefined ? color : existingProject.color,
+          custom_columns: custom_columns !== undefined ? custom_columns : existingProject.custom_columns
+        }
+      });
+      await syncProjectRelations(tx, existingProject.id, {
+        departmentCodes: rel.departmentCodes,
+        managerIds: rel.managerIds,
+      });
     });
+    invalidateProjectAccessCache();
+
+    // สถานะ/progress ของโปรเจกต์ตาม task เสมอ (ยกเว้น On Hold / Cancelled ที่ตั้งเอง)
+    // กันฟอร์มที่เปิดค้างไว้ส่งสถานะเก่ามาทับ
+    await updateProjectAndParentTasks(existingProject.id);
 
     revalidatePath("/projects");
 

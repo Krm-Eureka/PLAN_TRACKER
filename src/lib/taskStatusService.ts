@@ -65,6 +65,21 @@ export async function updateTaskStatusCore(params: {
     return { ok: false, status: 404, message: "Task not found" };
   }
 
+  // งานหลักที่มีงานย่อย: สถานะคำนวณจากงานย่อยเสมอ ถ้าให้เปลี่ยนตรงๆ ระบบจะคำนวณทับกลับทันที
+  const activeChildren = await prisma.task.count({
+    where: {
+      parent_task_id: foundTask.id,
+      NOT: { status: { contains: "cancel", mode: "insensitive" } },
+    },
+  });
+  if (activeChildren > 0) {
+    return {
+      ok: false,
+      status: 400,
+      message: "สถานะของงานหลักคำนวณจากงานย่อย กรุณาเปลี่ยนสถานะที่งานย่อยแทน",
+    };
+  }
+
   const taskProjectId = foundTask.project_id;
   const project = await prisma.project.findFirst({
     where: {

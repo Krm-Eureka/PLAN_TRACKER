@@ -187,43 +187,107 @@ export function buildHelpReply(
       "คำสั่งที่ใช้งานได้:",
       "1) แจ้งปัญหาทันที: พิมพ์หรือพูดรหัสโปรเจกต์ตามด้วยปัญหา เช่น",
       "   26M018 มอเตอร์แกน X เสียงดัง",
-      "2) แจ้งปัญหาแบบเลือกโปรเจกต์: กดปุ่ม 'แจ้งปัญหา' ด้านล่าง",
+      "2) แจ้งปัญหาแบบค้นหาโปรเจกต์: กด 'แจ้งปัญหา' แล้วพิมพ์รหัส/ชื่อโปรเจกต์/ลูกค้าบางส่วน",
       "3) ดู/อัปเดตงานของฉัน: กดปุ่ม 'งานของฉัน' ด้านล่าง",
+      "4) ดูปัญหาที่ตัวเองแจ้ง: พิมพ์ 'ปัญหาของฉัน'",
+      "5) หัวหน้า/ผู้รับผิดชอบ: พิมพ์ 'สรุปปัญหา' ดูภาพรวมปัญหาวันนี้",
     ].join("\n"),
     quickReply: buildDefaultQuickReply(projects),
   };
 }
 
-export function buildProjectQuickReply(
-  projects: Array<{ id: string; project_code: string; project_name: string }>
-): LineMessage {
-  if (projects.length === 0) {
-    return {
-      type: "text",
-      text: "ไม่พบโปรเจกต์ที่เปิดใช้งานในขอบเขตสิทธิ์ของคุณครับ",
-    };
-  }
+/** ค่าใน LineAccount.pending_project_id ที่หมายถึง "กำลังรอให้พิมพ์ค้นหาโปรเจกต์" */
+export const ISSUE_SEARCH_PENDING = "__search__";
 
-  const items: LineQuickReplyItem[] = [
-    {
-      type: "action",
-      action: { type: "message", label: "ยกเลิก", text: "ยกเลิก" },
+export type IssueProjectOption = {
+  id: string;
+  project_code: string;
+  project_name: string;
+  client_name?: string | null;
+};
+
+const MAX_PROJECT_BUTTONS = 12; // LINE quick reply สูงสุด 13 ปุ่ม (เผื่อปุ่มยกเลิก 1)
+
+function projectButtons(projects: IssueProjectOption[]): LineQuickReplyItem[] {
+  return projects.slice(0, MAX_PROJECT_BUTTONS).map((p) => ({
+    type: "action" as const,
+    action: {
+      type: "postback" as const,
+      label: truncateLabel(p.project_code || p.project_name, 20),
+      data: `action=pick_issue_project&projectId=${encodeURIComponent(p.id)}`,
+      displayText: `เลือกโปรเจกต์ ${p.project_code || p.project_name}`,
     },
-    ...projects.slice(0, 12).map((p) => ({
-      type: "action" as const,
-      action: {
-        type: "postback" as const,
-        label: truncateLabel(p.project_code || p.project_name, 20),
-        data: `action=pick_issue_project&projectId=${encodeURIComponent(p.id)}`,
-        displayText: `เลือกโปรเจกต์ ${p.project_code || p.project_name}`,
-      },
-    })),
-  ];
+  }));
+}
 
+const CANCEL_BUTTON: LineQuickReplyItem = {
+  type: "action",
+  action: { type: "message", label: "ยกเลิก", text: "ยกเลิก" },
+};
+
+/**
+ * ค้นหาโปรเจกต์จากข้อความที่พิมพ์ (รหัส / ชื่อ / ลูกค้า บางส่วน, หลายคำ = ต้องตรงทุกคำ)
+ * เรียงลำดับ: รหัสตรงทั้งหมด > รหัสขึ้นต้นด้วย > รหัสมีคำนี้ > ชื่อ/ลูกค้ามีคำนี้
+ */
+export function searchIssueProjects<T extends IssueProjectOption>(
+  projects: T[],
+  query: string
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const scored: { p: T; score: number; idx: number }[] = [];
+  projects.forEach((p, idx) => {
+    const code = (p.project_code || "").toLowerCase();
+    const hay = `${code} ${(p.project_name || "").toLowerCase()} ${(p.client_name || "").toLowerCase()}`;
+    if (!tokens.every((t) => hay.includes(t))) return;
+    let score = 3;
+    if (code === q) score = 0;
+    else if (code.startsWith(q)) score = 1;
+    else if (code.includes(q)) score = 2;
+    scored.push({ p, score, idx });
+  });
+  scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+  return scored.map((x) => x.p);
+}
+
+/** ข้อความแรกเมื่อกด "แจ้งปัญหา": ให้พิมพ์ค้นหา พร้อมปุ่มโปรเจกต์ที่เกี่ยวกับผู้ใช้ */
+export function buildProjectQuickReply(suggested: IssueProjectOption[]): LineMessage {
+  const lines = [
+    "แจ้งปัญหาโปรเจกต์ไหนครับ?",
+    "พิมพ์รหัส ชื่อโปรเจกต์ หรือชื่อลูกค้าบางส่วนเพื่อค้นหา เช่น 26LA004 หรือ ASRS",
+    "หรือพิมพ์ 'รหัสโปรเจกต์ ตามด้วยปัญหา' เพื่อแจ้งทันที",
+  ];
+  if (suggested.length > 0) lines.push("", "หรือกดเลือกโปรเจกต์ของคุณด้านล่าง");
   return {
     type: "text",
-    text: "กรุณาเลือกโปรเจกต์ที่ต้องการแจ้งปัญหา หรือพิมพ์ 'รหัสโปรเจกต์ รายละเอียดปัญหา' ได้เลยครับ",
-    quickReply: { items },
+    text: lines.join("\n"),
+    quickReply: { items: [CANCEL_BUTTON, ...projectButtons(suggested)] },
+  };
+}
+
+/** ผลค้นหาโปรเจกต์ (กรณีพบมากกว่า 1 รายการ หรือไม่พบ) */
+export function buildProjectSearchResults(
+  query: string,
+  matches: IssueProjectOption[]
+): LineMessage {
+  if (matches.length === 0) {
+    return {
+      type: "text",
+      text: `ไม่พบโปรเจกต์ที่ตรงกับ "${truncateLabel(query, 40)}" ในสิทธิ์ของคุณ\nลองพิมพ์รหัสหรือชื่ออื่น หรือกด 'ยกเลิก'`,
+      quickReply: { items: [CANCEL_BUTTON] },
+    };
+  }
+  const shown = matches.slice(0, MAX_PROJECT_BUTTONS);
+  const list = shown.map((p) => `• ${p.project_code} · ${truncateLabel(p.project_name, 40)}`);
+  const more =
+    matches.length > shown.length
+      ? [`(พบทั้งหมด ${matches.length} รายการ แสดง ${shown.length} รายการแรก พิมพ์เพิ่มเพื่อให้แคบลง)`]
+      : [];
+  return {
+    type: "text",
+    text: [`พบ ${matches.length} โปรเจกต์ กดเลือกด้านล่าง:`, ...list, ...more].join("\n"),
+    quickReply: { items: [CANCEL_BUTTON, ...projectButtons(shown)] },
   };
 }
 
@@ -473,5 +537,33 @@ export async function getLineUserProfile(
     return { displayName: data.displayName };
   } catch {
     return {};
+  }
+}
+
+/**
+ * ส่งข้อความ push ถึงผู้ใช้คนเดียว (นับโควต้ารายเดือนของ LINE OA)
+ * ใช้เฉพาะสรุปรายวันและแจ้งเครื่องหยุด — ผู้เรียกต้องเช็กโควต้าก่อน (lineQuota.canSpendQuota)
+ */
+export async function pushLineMessage(to: string, messages: LineMessage[]): Promise<boolean> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!to || !token || messages.length === 0) return false;
+  try {
+    const res = await axios.post(
+      "https://api.line.me/v2/bot/message/push",
+      { to, messages: messages.slice(0, 5) },
+      {
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        timeout: 10_000,
+        validateStatus: () => true,
+      }
+    );
+    if (res.status < 200 || res.status >= 300) {
+      console.error("LINE push API failed:", res.status, res.data);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("LINE push API error:", error);
+    return false;
   }
 }

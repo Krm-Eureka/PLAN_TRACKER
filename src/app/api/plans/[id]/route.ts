@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, planPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canEditTaskById } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -104,7 +105,9 @@ export async function PUT(
 
     const resolvedParams = await params;
     const plan_id = resolvedParams.id;
-    const body = await req.json();
+    const parsed = await parseJson(req, planPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
 
     const foundPlan = await prisma.plan.findUnique({ where: { id: plan_id } });
     if (!foundPlan) {

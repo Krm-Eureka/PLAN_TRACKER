@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, taskCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, filterByDepartment, canEditProject } from "@/lib/permissions";
 import { v7 as uuidv7 } from "uuid";
@@ -6,7 +7,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAutoAdjustedPercent } from "@/utils/status";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
-
+
+
 import { sanitizeCustomData } from "@/constants/taskTypes";
 import type { Prisma } from "@prisma/client";
 export async function GET(req: NextRequest) {
@@ -89,7 +91,9 @@ export async function POST(req: NextRequest) {
     const ctx = await getSessionContext();
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, taskCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const { project_id, task_name, description, assignee_id, start_date, due_date, status, priority, parent_task_id, percent_complete, custom_data } = body;
 
     if (!task_name) {

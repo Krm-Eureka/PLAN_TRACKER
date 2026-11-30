@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, customerPayload } from "@/lib/validation";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
@@ -54,7 +55,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "error", message: "Forbidden" }, { status: 403 });
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, customerPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const names = {
       name_en: clean(body.name_en),
       name_th: clean(body.name_th),

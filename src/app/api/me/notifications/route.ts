@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, notificationPrefsPayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
@@ -8,7 +9,9 @@ export async function PATCH(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
     if (!ctx?.id) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
-    const body = await req.json();
+    const parsed = await parseJson(req, notificationPrefsPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const data: { digest_email?: boolean; digest_line?: boolean } = {};
     if (typeof body.digest_email === "boolean") data.digest_email = body.digest_email;
     if (typeof body.digest_line === "boolean") data.digest_line = body.digest_line;

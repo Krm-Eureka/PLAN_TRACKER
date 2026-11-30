@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, customerMergePayload, customerPayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
@@ -28,7 +29,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     const current = await prisma.customer.findUnique({ where: { id } });
     if (!current) return NextResponse.json({ status: "error", message: "Not found" }, { status: 404 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, customerPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const names = {
       name_en: body.name_en !== undefined ? clean(body.name_en) : current.name_en,
       name_th: body.name_th !== undefined ? clean(body.name_th) : current.name_th,
@@ -70,7 +73,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
     const { id } = await context.params;
-    const body = await req.json();
+    const parsed = await parseJson(req, customerMergePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const into = String(body.into || "");
     if (!into || into === id) {
       return NextResponse.json({ status: "error", message: "ต้องระบุลูกค้าปลายทาง" }, { status: 400 });

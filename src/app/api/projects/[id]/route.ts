@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, projectPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache, projectManagerIds, projectDepartmentCodes } from "@/lib/permissions";
@@ -50,7 +51,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const resolvedParams = await params;
     const projectId = resolvedParams.id;
-    const body = await req.json();
+    const parsed = await parseJson(req, projectPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
 
     const existingProject = await prisma.project.findFirst({
       where: {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, roleUpdatePayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin, toScope } from "@/lib/adminGuard";
@@ -13,7 +14,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     const role = await prisma.role.findUnique({ where: { id } });
     if (!role) return NextResponse.json({ status: "error", message: "Not found" }, { status: 404 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, roleUpdatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const data: Record<string, string> = {};
     for (const key of ["view_scope", "project_edit_scope", "task_edit_scope", "user_manage_scope"] as const) {
       if (body[key] !== undefined) {

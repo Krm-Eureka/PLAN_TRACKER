@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, userAccessPayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin } from "@/lib/adminGuard";
@@ -17,7 +18,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return NextResponse.json({ status: "error", message: "User not found" }, { status: 404 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, userAccessPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const data: { role_system?: string; department_id?: string | null } = {};
 
     if (body.role_system !== undefined) {

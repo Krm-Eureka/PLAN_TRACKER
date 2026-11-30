@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, projectCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
 import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest) {
     const ctx = await getSessionContext();
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
-    const body = await req.json();
+    const parsed = await parseJson(req, projectCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const { project_name, client_name, start_date, end_date, status, priority, project_email_update, color, progress } = body;
 
     if (!body.project_code || !project_name) {

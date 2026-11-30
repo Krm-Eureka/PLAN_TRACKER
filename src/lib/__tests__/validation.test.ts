@@ -15,7 +15,7 @@ describe("validation helpers", () => {
 
   it("task payload normalizes status and percent", () => {
     const r = taskPayload.parse({ task_name: " A ", status: "done", percent_complete: "50" });
-    expect(r).toMatchObject({ task_name: "A", status: "Done", percent_complete: 50 });
+    expect(r).toMatchObject({ task_name: "A", status: "Done", percent_complete: "50" });
     expect(taskPayload.safeParse({ percent_complete: 150 }).success).toBe(false);
   });
 

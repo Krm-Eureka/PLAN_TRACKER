@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, planPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canEditTaskById, getRolePermissions, getProjectAccess } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -14,7 +15,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "error", message: "User ID not found in session. Please relogin." }, { status: 401 });
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, planPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const { start_date, location, duration_days, project_id, plan_detail, task_id, start_time, end_time, companions } = body;
 
     if (!start_date || !location || !duration_days) {

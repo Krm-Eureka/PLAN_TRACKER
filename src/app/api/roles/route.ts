@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, roleCreatePayload } from "@/lib/validation";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
@@ -32,7 +33,9 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireUserAdmin();
     if ("error" in auth) return auth.error;
-    const body = await req.json();
+    const parsed = await parseJson(req, roleCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const role_name = String(body.role_name || "").replace(/\s+/g, " ").trim().slice(0, 50);
     if (!role_name) return NextResponse.json({ status: "error", message: "ต้องระบุชื่อ role" }, { status: 400 });
     const exists = await prisma.role.findFirst({ where: { role_name: { equals: role_name, mode: "insensitive" } } });

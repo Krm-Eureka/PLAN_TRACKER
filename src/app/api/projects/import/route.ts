@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseJson, importPayload } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "error", message: "Forbidden" }, { status: 403 });
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, importPayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const input = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROWS) : [];
     const rows = input.map((r: Record<string, unknown>) => ({
       code: normalizeNewProjectCode(String(r.code || "")),

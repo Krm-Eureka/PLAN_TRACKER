@@ -4,9 +4,10 @@ import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
 
 /**
- * ตัวช่วยตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
+ * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
  *  - วันที่: รับ YYYY-MM-DD / DD/MM/YYYY / ISO → "YYYY-MM-DD" ("" = ไม่มีวันที่)
- *  - รายชื่อ id: รับ array หรือข้อความคั่นจุลภาค → string[] ไม่ซ้ำ
+ *  - รายชื่อ id: รับ array หรือข้อความคั่นจุลภาค → ไม่ซ้ำ ตัดช่องว่าง
+ * schema ใช้ .passthrough() เพื่อไม่ตัด field ที่ route อ่านเพิ่มเติม (ตรวจเฉพาะ field ที่รู้จัก)
  */
 export const zDate = z.preprocess((v) => {
   if (v === null || v === undefined || v === "") return "";
@@ -19,17 +20,25 @@ export const zIdList = z.preprocess((v) => {
   return [...new Set(arr.map((x) => String(x).trim()).filter(Boolean))];
 }, z.array(z.string().max(100)).max(50));
 
+/** รายชื่อ id แบบเก็บใน DB เดิม (ข้อความคั่นจุลภาค) */
+export const zIdCsv = zIdList.transform((a) => a.join(","));
+
 export const zPercent = z.preprocess(
   (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
-  z.number().min(0).max(100).optional()
+  z.number().min(0, "ต้องอยู่ระหว่าง 0–100").max(100, "ต้องอยู่ระหว่าง 0–100").optional()
 );
+/** % แบบเก็บใน DB เดิม (string) */
+export const zPercentStr = zPercent.transform((n) => (n === undefined ? undefined : String(Math.round(n))));
 
 export const zTaskStatus = z.preprocess(
   (v) => (v === undefined ? undefined : normalizeTaskStatus(String(v ?? "")) ?? "__invalid__"),
   z.string().refine((s) => s !== "__invalid__", "สถานะไม่ถูกต้อง").optional()
 );
 
-export const zText = (max: number) => z.preprocess((v) => (v === null ? "" : v), z.string().trim().max(max));
+export const zText = (max: number) =>
+  z.preprocess((v) => (v === null ? "" : v), z.string().trim().max(max, `ยาวเกิน ${max} ตัวอักษร`));
+export const zId = z.string().trim().min(1).max(100);
+const zScope = z.enum(["GLOBAL", "DEPT", "OWNED", "NONE"]);
 
 /** อ่าน JSON + ตรวจ schema; ผิด → ตอบ 400 พร้อมรายการช่องที่ผิด */
 export async function parseJson<T extends z.ZodTypeAny>(
@@ -44,13 +53,14 @@ export async function parseJson<T extends z.ZodTypeAny>(
   }
   const r = schema.safeParse(raw);
   if (!r.success) {
+    const errors = r.error.issues.map((i) => ({ field: i.path.join("."), message: i.message }));
     return {
       ok: false,
       response: NextResponse.json(
         {
           status: "error",
-          message: "ข้อมูลไม่ถูกต้อง",
-          errors: r.error.issues.map((i) => ({ field: i.path.join("."), message: i.message })),
+          message: `ข้อมูลไม่ถูกต้อง: ${errors.map((e) => `${e.field || "body"} (${e.message})`).join(", ")}`,
+          errors,
         },
         { status: 400 }
       ),
@@ -59,27 +69,162 @@ export async function parseJson<T extends z.ZodTypeAny>(
   return { ok: true, data: r.data };
 }
 
-/** schema ของ payload สร้าง/แก้ task (ชื่อ field เดิม เพื่อไม่ต้องแก้ client) */
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
 export const taskPayload = z
   .object({
-    project_id: z.string().max(100).optional(),
+    project_id: zId.optional(),
     task_name: zText(300).optional(),
     description: zText(5000).optional(),
-    assignee_id: zIdList.optional(),
+    assignee_id: zIdCsv.optional(),
     start_date: zDate.optional(),
     due_date: zDate.optional(),
     status: zTaskStatus,
     priority: zText(20).optional(),
     parent_task_id: z.string().max(100).nullable().optional(),
-    percent_complete: zPercent,
-    custom_data: z.record(z.unknown()).optional(),
+    percent_complete: zPercentStr,
+    custom_data: z.record(z.unknown()).nullable().optional(),
   })
   .passthrough();
 
-/** schema ของ payload แจ้งปัญหา */
-export const issueCreatePayload = z.object({
-  project_id: z.string().trim().min(1).max(100).optional(),
-  project_code: z.string().trim().max(50).optional(),
-  description: z.string().trim().min(1, "ต้องมีรายละเอียดปัญหา").max(2000),
-  severity: z.enum(["normal", "impact", "stop"]).optional(),
+export const taskCreatePayload = taskPayload.extend({
+  project_id: zId,
+  task_name: zText(300).refine((s) => s.length > 0, "ต้องมีชื่อ task"),
+});
+
+export const taskStatusPayload = z
+  .object({ task_id: zId, new_status: z.string().trim().min(1).max(40), task_name: z.string().optional() })
+  .passthrough();
+
+export const taskDatesPayload = z
+  .object({
+    task_id: zId,
+    start_date: zDate.optional(),
+    due_date: zDate.optional(),
+    update_date: zDate.optional(),
+    percent_complete: zPercentStr,
+  })
+  .passthrough();
+
+export const taskReorderPayload = z.object({
+  updates: z
+    .array(
+      z
+        .object({ id: zId, task_order: z.union([z.string(), z.number()]).transform(String).optional() })
+        .passthrough()
+    )
+    .max(1000),
+});
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+export const projectPayload = z
+  .object({
+    project_code: zText(40).optional(),
+    project_name: zText(300).optional(),
+    client_name: zText(200).optional(),
+    customer_id: z.string().max(100).nullable().optional(),
+    parent_project_id: z.string().max(100).nullable().optional(),
+    manager_id: z.string().max(100).nullable().optional(),
+    manager_ids: zIdList.optional(),
+    start_date: zDate.optional(),
+    end_date: zDate.optional(),
+    status: zText(40).optional(),
+    priority: zText(20).optional(),
+    department: z.union([z.string().max(500), z.array(z.string().max(100)).max(30)]).optional(),
+    departments: z.array(z.string().max(100)).max(30).optional(),
+    phase_template: z.array(z.string().max(10)).max(50).optional(),
+    project_email_update: zText(300).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "สีต้องเป็นรหัส #RRGGBB").optional().or(z.literal("")),
+  })
+  .passthrough();
+
+export const projectCreatePayload = projectPayload.extend({
+  project_code: zText(40).refine((s) => s.length > 0, "ต้องมีรหัสโปรเจกต์"),
+  project_name: zText(300).refine((s) => s.length > 0, "ต้องมีชื่อโปรเจกต์"),
+});
+
+// ---------------------------------------------------------------------------
+// Issues
+// ---------------------------------------------------------------------------
+export const issueCreatePayload = z
+  .object({
+    project_id: z.string().trim().max(100).optional(),
+    project_code: z.string().trim().max(50).optional(),
+    description: z.string().trim().min(1, "ต้องมีรายละเอียดปัญหา").max(2000),
+    severity: z.enum(["normal", "impact", "stop"]).optional(),
+  })
+  .refine((b) => b.project_id || b.project_code, { message: "ต้องเลือกโปรเจกต์", path: ["project_id"] });
+
+export const issueUpdatePayload = z.object({
+  status: z.string().trim().min(1, "ต้องระบุสถานะ").max(30),
+  resolution_note: z.string().max(2000).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Customers / roles / users
+// ---------------------------------------------------------------------------
+export const customerPayload = z.object({
+  name_en: zText(200).optional(),
+  name_th: zText(200).optional(),
+  short_name_en: zText(40).optional(),
+  short_name_th: zText(40).optional(),
+});
+
+export const customerMergePayload = z.object({ into: zId });
+
+export const roleCreatePayload = z.object({
+  role_name: z.string().trim().min(1, "ต้องระบุชื่อ role").max(50),
+  view_scope: zScope.optional(),
+  project_edit_scope: zScope.optional(),
+  task_edit_scope: zScope.optional(),
+  user_manage_scope: zScope.optional(),
+});
+
+export const roleUpdatePayload = roleCreatePayload.omit({ role_name: true });
+
+export const userAccessPayload = z.object({
+  role_system: z.string().trim().max(50).optional(),
+  department_id: z.string().trim().max(100).optional(),
+});
+
+export const notificationPrefsPayload = z.object({
+  digest_email: z.boolean().optional(),
+  digest_line: z.boolean().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Plans / import
+// ---------------------------------------------------------------------------
+export const planPayload = z
+  .object({
+    start_date: zDate.optional(),
+    location: zText(300).optional(),
+    duration_days: z.union([z.string(), z.number()]).transform(String).optional(),
+    project_id: z.string().max(100).nullable().optional(),
+    plan_detail: zText(5000).optional(),
+    task_id: z.string().max(100).nullable().optional(),
+    start_time: z.string().max(10).optional(),
+    end_time: z.string().max(10).optional(),
+    companions: zIdCsv.optional(),
+  })
+  .passthrough();
+
+export const importPayload = z.object({
+  apply: z.boolean().optional(),
+  department: z.string().max(100).optional(),
+  rows: z
+    .array(
+      z.object({
+        code: z.string().max(40),
+        name: z.string().max(300),
+        customer: z.string().max(200).optional(),
+        start: z.string().max(10).nullable().optional(),
+        end: z.string().max(10).nullable().optional(),
+      })
+    )
+    .min(1, "ไม่มีรายการ")
+    .max(500, "ครั้งละไม่เกิน 500 รายการ"),
 });

@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { parseJson, issueCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -85,7 +86,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, issueCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const body: any = parsed.data;
     const projectId = String(body.project_id || body.project_code || "").trim();
     const description = String(body.description || "").trim();
 

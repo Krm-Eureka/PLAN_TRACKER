@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
-import { ShieldCheck, UserCircle2, Users } from "lucide-react";
+import { Bell, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
 import { getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineConnectCard, type LineLinkStatus } from "@/components/settings/LineConnectCard";
-import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
+import { AdminPanel } from "@/components/settings/AdminPanel";
+import { NotificationPrefs } from "@/components/settings/NotificationPrefs";
 
 const SCOPE_LABEL: Record<RbacScope, string> = {
   GLOBAL: "ทั้งองค์กร",
@@ -63,16 +64,20 @@ export default async function SettingsPage() {
   if (!ctx) redirect("/auth/signin");
 
   const perms = await getRolePermissions(ctx);
-  const canSeeRoles = perms.userManageScope === "GLOBAL";
-  const canResyncProjects = perms.projectEditScope === "GLOBAL";
+  const isUserAdmin = perms.userManageScope === "GLOBAL";
 
-  const [me, departments, roles, roleCounts, lineStatusPair] = await Promise.all([
+  const [me, departments, adminUsers, lineStatusPair] = await Promise.all([
     prisma.user.findUnique({ where: { email: ctx.email.toLowerCase() } }),
-    prisma.department.findMany({ select: { department_id: true, department_name: true, name: true } }),
-    canSeeRoles ? prisma.role.findMany({ orderBy: { role_name: "asc" } }) : Promise.resolve([]),
-    canSeeRoles
-      ? prisma.user.groupBy({ by: ["role_system"], _count: { _all: true } })
-      : Promise.resolve([] as { role_system: string | null; _count: { _all: number } }[]),
+    prisma.department.findMany({
+      select: { department_id: true, department_name: true, name: true },
+      orderBy: { department_id: "asc" },
+    }),
+    isUserAdmin
+      ? prisma.user.findMany({
+          select: { id: true, name_th: true, name_en: true, email: true, position: true, role_system: true, department_id: true },
+          orderBy: [{ department_id: "asc" }, { name_th: "asc" }],
+        })
+      : Promise.resolve([]),
     ctx.id
       ? Promise.all([
           prisma.lineAccount.findUnique({ where: { user_id: ctx.id } }).catch(() => null),
@@ -107,19 +112,15 @@ export default async function SettingsPage() {
     departments.find((d) => d.department_id === (me?.department_id || ctx.department))?.department_name ||
     me?.department_id ||
     "-";
-  const usersInRole = (roleName: string) =>
-    roleCounts
-      .filter((r) => (r.role_system || "").toLowerCase() === roleName.toLowerCase())
-      .reduce((n, r) => n + r._count._all, 0);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 max-w-5xl">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Settings</h1>
-        <p className="text-slate-500 text-sm">บัญชีของคุณและสิทธิ์การใช้งานในระบบ</p>
+        <p className="text-slate-500 text-sm">บัญชีของคุณ การแจ้งเตือน และสิทธิ์การใช้งานในระบบ</p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -127,7 +128,7 @@ export default async function SettingsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
+            <dl className="grid grid-cols-[96px_1fr] gap-y-2 text-sm">
               <dt className="text-slate-500">ชื่อ</dt>
               <dd className="font-medium text-slate-800">{me?.name_th || ctx.name_th || "-"} {me?.name_en ? <span className="text-slate-500 font-normal">({me.name_en})</span> : null}</dd>
               <dt className="text-slate-500">อีเมล</dt>
@@ -151,7 +152,7 @@ export default async function SettingsPage() {
           <CardContent>
             <ul className="divide-y divide-slate-100 text-sm">
               {PERMISSION_ROWS.map((row) => (
-                <li key={row.key} className="flex items-center justify-between py-2">
+                <li key={row.key} className="flex items-center justify-between gap-2 py-2">
                   <span className="text-slate-700">{row.label}</span>
                   <ScopeBadge scope={perms[row.key]} />
                 </li>
@@ -162,96 +163,42 @@ export default async function SettingsPage() {
             </p>
           </CardContent>
         </Card>
+
+        <Card className="md:col-span-2 xl:col-span-1">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Bell className="w-5 h-5 text-emerald-600" /> การแจ้งเตือน
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {me ? (
+              <NotificationPrefs
+                initial={{ digest_email: me.digest_email, digest_line: me.digest_line }}
+                lineLinked={initialLineStatus.linked}
+              />
+            ) : (
+              <p className="text-sm text-slate-400">ไม่พบข้อมูลผู้ใช้</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {me && <LineConnectCard initialStatus={initialLineStatus} />}
 
-      {canResyncProjects && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" /> ดูแลข้อมูลโปรเจกต์
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-3 text-sm text-slate-500">
-              ใช้เมื่อสถานะโปรเจกต์ไม่ตรงกับความคืบหน้าของ task (เช่น task เสร็จครบแต่ยังขึ้น In Progress)
-            </p>
-            <ResyncProjectStatusButton />
-          </CardContent>
-        </Card>
-      )}
-
-      {canSeeRoles && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Users className="w-5 h-5 text-emerald-600" /> Role ทั้งหมดในระบบ
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {roles.length === 0 && (
-              <p className="py-4 text-center text-sm text-slate-400">ยังไม่มี role ในตาราง Role</p>
-            )}
-
-            {/* จอแคบ: การ์ดต่อ role (ไม่ต้องเลื่อนแนวนอน) */}
-            <ul className="grid gap-3 sm:grid-cols-2 lg:hidden">
-              {roles.map((role) => {
-                const scopes = roleScopes(role);
-                return (
-                  <li key={role.id} className="rounded-xl border border-slate-200 p-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800 break-all">{role.role_name}</span>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 tabular-nums">
-                        {usersInRole(role.role_name)} คน
-                      </span>
-                    </div>
-                    <dl className="space-y-1.5 text-sm">
-                      {PERMISSION_ROWS.map((row) => (
-                        <div key={row.key} className="flex items-center justify-between gap-3">
-                          <dt className="text-slate-500">{row.short}</dt>
-                          <dd><ScopeBadge scope={scopes[row.key]} /></dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {/* จอกว้าง: ตาราง */}
-            {roles.length > 0 && (
-              <table className="hidden w-full text-sm lg:table">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
-                    <th className="py-2 pr-4 font-medium">Role</th>
-                    <th className="py-2 pr-6 text-right font-medium">ผู้ใช้</th>
-                    {PERMISSION_ROWS.map((r) => (
-                      <th key={r.key} className="whitespace-nowrap py-2 pr-4 font-medium">{r.short}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {roles.map((role) => {
-                    const scopes = roleScopes(role);
-                    return (
-                      <tr key={role.id} className="hover:bg-slate-50/60">
-                        <td className="whitespace-nowrap py-2.5 pr-4 font-medium text-slate-800">{role.role_name}</td>
-                        <td className="py-2.5 pr-6 text-right tabular-nums text-slate-600">{usersInRole(role.role_name)}</td>
-                        {PERMISSION_ROWS.map((r) => (
-                          <td key={r.key} className="py-2.5 pr-4"><ScopeBadge scope={scopes[r.key]} /></td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-            <p className="mt-3 text-xs text-slate-400">
-              อ่านอย่างเดียว — การแก้ไข role ยังต้องทำในฐานข้อมูล (ตาราง Role)
-            </p>
-          </CardContent>
-        </Card>
+      {isUserAdmin && (
+        <section className="space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <Settings2 className="w-5 h-5 text-emerald-600" /> ผู้ดูแลระบบ
+          </h2>
+          <AdminPanel
+            myUserId={ctx.id}
+            users={adminUsers}
+            departments={departments.map((d) => ({
+              department_id: d.department_id,
+              label: d.department_name || d.name || d.department_id,
+            }))}
+          />
+        </section>
       )}
     </div>
   );

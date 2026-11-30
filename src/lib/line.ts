@@ -270,6 +270,40 @@ export function buildProjectQuickReply(suggested: IssueProjectOption[]): LineMes
 }
 
 /** ผลค้นหาโปรเจกต์ (กรณีพบมากกว่า 1 รายการ หรือไม่พบ) */
+/** Looks like a project code (e.g. 26LA006, 26-J001, 25M00025-2) */
+export function looksLikeProjectCode(text: string): boolean {
+  return /^\d{2}-?[A-Za-z]{1,4}-?\d{1,6}(-\d+)?$/.test(text.trim());
+}
+
+/** Same year + type, closest number first (for "code not found" suggestions) */
+export function similarProjectCodes<T extends IssueProjectOption>(projects: T[], code: string, limit = 5): T[] {
+  const key = projectCodeKey(code);
+  const m = key.match(/^(\d{2}[A-Z]+)(\d+)/);
+  if (!m) return [];
+  const [, prefix, num] = m;
+  return projects
+    .map((p) => ({ p, k: projectCodeKey(p.project_code) }))
+    .filter(({ k }) => k.startsWith(prefix) && /^\d/.test(k.slice(prefix.length)))
+    .map(({ p, k }) => ({ p, d: Math.abs(parseInt(k.slice(prefix.length), 10) - parseInt(num, 10)) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, limit)
+    .map(({ p }) => p);
+}
+
+export function buildCodeNotFoundReply(code: string, similar: IssueProjectOption[]): LineMessage {
+  const lines = [`ไม่พบโปรเจกต์รหัส ${truncateLabel(code, 20)} ในสิทธิ์ของคุณ`];
+  if (similar.length) {
+    lines.push("", "รหัสใกล้เคียง กดเลือกแล้วพิมพ์ปัญหาอีกครั้ง:", ...similar.map((p) => `• ${p.project_code} · ${truncateLabel(p.project_name, 40)}`));
+  } else {
+    lines.push("ลองพิมพ์รหัสหรือชื่อโปรเจกต์ใหม่ หรือกด 'ยกเลิก'");
+  }
+  return {
+    type: "text",
+    text: lines.join("\n"),
+    quickReply: { items: [CANCEL_BUTTON, ...projectButtons(similar)] },
+  };
+}
+
 export function buildProjectSearchResults(
   query: string,
   matches: IssueProjectOption[]

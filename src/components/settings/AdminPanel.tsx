@@ -1,4 +1,5 @@
 "use client";
+import { isPendingRole } from "@/lib/roles";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Building2, Database, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
@@ -226,15 +227,18 @@ function UserAccessManager({
   const [users, setUsers] = useState(initial);
   const [q, setQ] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const pendingCount = users.filter((u) => isPendingRole(u.role_system)).length;
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return users.filter(
       (u) =>
+        (!pendingOnly || isPendingRole(u.role_system)) &&
         (!deptFilter || (u.department_id || "") === deptFilter) &&
         (!s || [u.name_th, u.name_en, u.email, u.position, u.role_system].some((x) => String(x || "").toLowerCase().includes(s)))
     );
-  }, [users, q, deptFilter]);
+  }, [users, q, deptFilter, pendingOnly]);
 
   const save = async (u: AdminUser, patch: Partial<Pick<AdminUser, "role_system" | "department_id">>) => {
     try {
@@ -249,6 +253,14 @@ function UserAccessManager({
 
   return (
     <div className="space-y-3">
+      {pendingCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {pendingCount} access request(s) waiting — choose a role (and check the department) to approve.
+          <button type="button" onClick={() => setPendingOnly((v) => !v)} className="ml-auto text-xs font-medium underline">
+            {pendingOnly ? "Show all users" : "Show requests only"}
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />

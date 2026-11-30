@@ -93,7 +93,7 @@ export default async function IssuesPage({
           Issue Log
         </h1>
         <p className="text-slate-500 text-sm">
-          Issues by project, reported from LINE OA and the web (does not change Master Plan dates)
+          Problems reported on projects from LINE OA and the web — track them until resolved (Master Plan dates are not changed)
         </p>
       </div>
 

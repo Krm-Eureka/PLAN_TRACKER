@@ -84,7 +84,7 @@ export const taskPayload = z
     priority: zText(20).optional(),
     parent_task_id: z.string().max(100).nullable().optional(),
     percent_complete: zPercentStr,
-    custom_data: z.record(z.unknown()).nullable().optional(),
+    custom_data: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .passthrough();
 

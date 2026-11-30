@@ -21,7 +21,7 @@ export function NotificationPrefs({
       await axios.patch("/api/me/notifications", { [key]: next[key] });
     } catch {
       setPrefs(prefs);
-      showToast.error("บันทึกไม่สำเร็จ");
+      showToast.error("Could not save");
     }
   };
 
@@ -29,17 +29,17 @@ export function NotificationPrefs({
   return (
     <div className="divide-y divide-slate-100">
       <p className="pb-2 text-xs text-amber-600">
-        การส่งอีเมล/LINE ยังไม่เปิดใช้งาน (รออนุมัติ) — ตั้งค่าไว้ล่วงหน้าได้ ตอนนี้แจ้งเตือนเฉพาะในกระดิ่งของเว็บ
+        Email/LINE sending is not enabled yet (pending approval). You can set preferences now; for the moment, alerts appear only in the web notification bell.
       </p>
       <PrefRow
-        label="อีเมลสรุปปัญหารายวัน"
-        hint="19:00 น. เฉพาะวันที่มีปัญหาใหม่หรือค้างในโปรเจกต์ที่คุณดูแล"
+        label="Daily issue summary email"
+        hint="19:00, only on days with new or open issues in projects you manage"
         checked={prefs.digest_email}
         onToggle={() => toggle("digest_email")}
       />
       <PrefRow
-        label="สรุปปัญหาทาง LINE"
-        hint={lineLinked ? "วันละ 1 ข้อความ พร้อมอีเมล" : "เชื่อมต่อ LINE ก่อนจึงจะเปิดได้"}
+        label="Issue summary on LINE"
+        hint={lineLinked ? "One message a day, alongside the email" : "Connect LINE first to turn this on"}
         checked={prefs.digest_line && lineLinked}
         disabled={!lineLinked}
         onToggle={() => toggle("digest_line")}

@@ -6,7 +6,6 @@ import { getSessionContext, getProjectAccess, getRolePermissions, invalidateProj
 import { pageMeta, parsePaging } from "@/lib/paging";
 import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
-import { sanitizePhaseCodes, phaseTaskName } from "@/constants/projectPhases";
 import { v7 as uuidv7 } from "uuid";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/logger";
@@ -35,7 +34,7 @@ export async function POST(req: NextRequest) {
     const project_code = normalizeNewProjectCode(String(body.project_code));
     if (!project_code) {
       return NextResponse.json(
-        { status: "error", message: "รหัสโปรเจกต์ต้องเป็น ปี 2 หลัก + ประเภท (ตัวอักษร) + เลขที่ เช่น 26M030" },
+        { status: "error", message: "Project code must be a 2-digit year + type letters + number, e.g. 26M030" },
         { status: 400 }
       );
     }
@@ -75,7 +74,6 @@ export async function POST(req: NextRequest) {
       if (!departmentCodes.includes(mine)) departmentCodes = [mine, ...departmentCodes];
     }
     const managerIds = rel.managerIds || [];
-    const phases = sanitizePhaseCodes(body.phase_template);
 
     const newProject = await prisma.$transaction(async (tx) => {
       const created = await tx.project.create({
@@ -99,20 +97,6 @@ export async function POST(req: NextRequest) {
       });
       await syncProjectRelations(tx, id, { departmentCodes, managerIds });
 
-      // Template ขั้นงานมาตรฐาน: สร้าง task ตามลำดับ (วันที่ให้ทีมกำหนดเอง)
-      if (phases.length) {
-        await tx.task.createMany({
-          data: phases.map((code, i) => ({
-            id: uuidv7(),
-            project_id: id,
-            task_name: phaseTaskName(code),
-            status: "To Do",
-            task_order: String(i + 1).padStart(3, "0"),
-            percent_complete: "0",
-            custom_data: { phase: code },
-          })),
-        });
-      }
       return created;
     });
     invalidateProjectAccessCache();

@@ -64,8 +64,8 @@ export async function GET(req: NextRequest) {
       
       notifications.push({
         id: `near-overdue-${pId}`,
-        title: `งานใกล้เลยกำหนด: ${projectName}`,
-        message: `มี ${tasks.length} งานที่กำลังจะถึงกำหนดส่งในอีก 30 นาที: ${taskNames}`,
+        title: `Tasks due soon: ${projectName}`,
+        message: `${tasks.length} task(s) due within 30 minutes: ${taskNames}`,
         is_read: "false",
         link: `/projects/${pId}`, // assuming this links to the project view
         created_at: new Date().toISOString(),

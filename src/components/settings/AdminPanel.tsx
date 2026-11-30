@@ -9,16 +9,16 @@ import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectSt
 type Scope = "GLOBAL" | "DEPT" | "OWNED" | "NONE";
 const SCOPES: Scope[] = ["GLOBAL", "DEPT", "OWNED", "NONE"];
 const SCOPE_LABEL: Record<Scope, string> = {
-  GLOBAL: "ทั้งองค์กร",
-  DEPT: "เฉพาะแผนก",
-  OWNED: "เฉพาะของตัวเอง",
-  NONE: "ไม่มีสิทธิ์",
+  GLOBAL: "Whole organization",
+  DEPT: "Own department",
+  OWNED: "Own items only",
+  NONE: "No access",
 };
 const SCOPE_COLS = [
-  { key: "view_scope", label: "ดูโปรเจกต์/งาน" },
-  { key: "project_edit_scope", label: "แก้โปรเจกต์" },
-  { key: "task_edit_scope", label: "แก้ task" },
-  { key: "user_manage_scope", label: "จัดการผู้ใช้" },
+  { key: "view_scope", label: "View projects/tasks" },
+  { key: "project_edit_scope", label: "Edit projects" },
+  { key: "task_edit_scope", label: "Edit tasks" },
+  { key: "user_manage_scope", label: "Manage users" },
 ] as const;
 
 type RoleRow = {
@@ -57,10 +57,10 @@ const inputCls =
   "h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
 
 const TABS = [
-  { key: "roles", label: "Role และสิทธิ์", icon: ShieldCheck },
-  { key: "users", label: "ผู้ใช้", icon: Users },
-  { key: "customers", label: "ลูกค้า", icon: Building2 },
-  { key: "data", label: "ดูแลข้อมูล", icon: Database },
+  { key: "roles", label: "Roles & permissions", icon: ShieldCheck },
+  { key: "users", label: "Users", icon: Users },
+  { key: "customers", label: "Customers", icon: Building2 },
+  { key: "data", label: "Data health", icon: Database },
 ] as const;
 
 export function AdminPanel({
@@ -80,7 +80,7 @@ export function AdminPanel({
       const res = await axios.get("/api/roles");
       setRoles(res.data.data || []);
     } catch {
-      showToast.error("โหลด role ไม่สำเร็จ");
+      showToast.error("Could not load roles");
     }
   }, []);
   useEffect(() => {
@@ -123,11 +123,11 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
   const update = async (role: RoleRow, key: string, value: string) => {
     try {
       await axios.patch(`/api/roles/${role.id}`, { [key]: value });
-      showToast.success(`บันทึกสิทธิ์ ${role.role_name} แล้ว (มีผลภายใน 5 นาที)`);
+      showToast.success(`Saved permissions for ${role.role_name} (takes effect within 5 minutes)`);
       reload();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "บันทึกไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not save");
       reload();
     }
   };
@@ -139,31 +139,31 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
       reload();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "สร้าง role ไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not create the role");
     }
   };
   const remove = async (role: RoleRow) => {
-    if (!confirm(`ลบ role "${role.role_name}"?`)) return;
+    if (!confirm(`Delete role "${role.role_name}"?`)) return;
     try {
       await axios.delete(`/api/roles/${role.id}`);
       reload();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "ลบไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not delete");
     }
   };
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
-        ทั้งองค์กร = ทุกแผนก · เฉพาะแผนก = แผนกของตัวเอง + โปรเจกต์ที่เกี่ยวข้อง · เฉพาะของตัวเอง = โปรเจกต์ที่เป็นผู้รับผิดชอบหรือได้รับ task
+        Whole organization = every department · Own department = own department + related projects · Own items only = projects where the user is responsible or has a task
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
               <th className="py-2 pr-3 font-medium">Role</th>
-              <th className="py-2 pr-3 text-right font-medium">ผู้ใช้</th>
+              <th className="py-2 pr-3 text-right font-medium">Users</th>
               {SCOPE_COLS.map((c) => (
                 <th key={c.key} className="py-2 pr-3 font-medium">{c.label}</th>
               ))}
@@ -178,7 +178,7 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
                 {SCOPE_COLS.map((c) => (
                   <td key={c.key} className="py-2 pr-3">
                     <select
-                      aria-label={`${c.label} ของ ${r.role_name}`}
+                      aria-label={`${c.label} for ${r.role_name}`}
                       className={selectCls}
                       value={String(r[c.key] || "NONE").toUpperCase()}
                       onChange={(e) => update(r, c.key, e.target.value)}
@@ -191,7 +191,7 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
                 ))}
                 <td className="py-2 text-right">
                   {r.user_count === 0 && (
-                    <button type="button" aria-label={`ลบ ${r.role_name}`} onClick={() => remove(r)} className="text-slate-400 hover:text-red-600">
+                    <button type="button" aria-label={`Delete ${r.role_name}`} onClick={() => remove(r)} className="text-slate-400 hover:text-red-600">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   )}
@@ -202,9 +202,9 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
         </table>
       </div>
       <div className="flex max-w-sm gap-2">
-        <input className={inputCls} placeholder="ชื่อ role ใหม่ เช่น QA Lead" value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <input className={inputCls} placeholder="New role name, e.g. QA Lead" value={newName} onChange={(e) => setNewName(e.target.value)} />
         <button type="button" onClick={create} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700">
-          <Plus className="h-3.5 w-3.5" /> เพิ่ม role
+          <Plus className="h-3.5 w-3.5" /> Add role
         </button>
       </div>
     </div>
@@ -240,10 +240,10 @@ function UserAccessManager({
     try {
       const res = await axios.patch(`/api/users/${u.id}/access`, patch);
       setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...res.data.data } : x)));
-      showToast.success(`บันทึก ${u.name_th || u.email} แล้ว (มีผลภายใน 5 นาที)`);
+      showToast.success(`Saved ${u.name_en || u.name_th || u.email} (takes effect within 5 minutes)`);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "บันทึกไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not save");
     }
   };
 
@@ -252,10 +252,10 @@ function UserAccessManager({
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-          <input className={`${inputCls} pl-7`} placeholder="ค้นหาชื่อ อีเมล ตำแหน่ง" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={`${inputCls} pl-7`} placeholder="Search name, email, position" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <select className={selectCls} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-          <option value="">ทุกแผนก</option>
+          <option value="">All departments</option>
           {departments.map((d) => (
             <option key={d.department_id} value={d.department_id}>{d.label}</option>
           ))}
@@ -265,9 +265,9 @@ function UserAccessManager({
         <table className="w-full min-w-[640px] text-sm">
           <thead className="sticky top-0 bg-white">
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-              <th className="py-2 pr-3 font-medium">ชื่อ</th>
-              <th className="py-2 pr-3 font-medium">ตำแหน่ง</th>
-              <th className="py-2 pr-3 font-medium">แผนก</th>
+              <th className="py-2 pr-3 font-medium">Name</th>
+              <th className="py-2 pr-3 font-medium">Position</th>
+              <th className="py-2 pr-3 font-medium">Department</th>
               <th className="py-2 pr-3 font-medium">Role</th>
             </tr>
           </thead>
@@ -281,12 +281,12 @@ function UserAccessManager({
                 <td className="py-2 pr-3 text-xs text-slate-600">{u.position || "-"}</td>
                 <td className="py-2 pr-3">
                   <select
-                    aria-label={`แผนกของ ${u.name_th}`}
+                    aria-label={`Department of ${u.name_en || u.name_th}`}
                     className={selectCls}
                     value={u.department_id || ""}
                     onChange={(e) => save(u, { department_id: e.target.value })}
                   >
-                    <option value="">— ไม่มี —</option>
+                    <option value="">— None —</option>
                     {departments.map((d) => (
                       <option key={d.department_id} value={d.department_id}>{d.label}</option>
                     ))}
@@ -294,14 +294,14 @@ function UserAccessManager({
                 </td>
                 <td className="py-2 pr-3">
                   <select
-                    aria-label={`role ของ ${u.name_th}`}
+                    aria-label={`Role of ${u.name_en || u.name_th}`}
                     className={selectCls}
                     value={roles.find((r) => r.role_name.toLowerCase() === (u.role_system || "").toLowerCase())?.role_name || ""}
                     disabled={u.id === myUserId}
-                    title={u.id === myUserId ? "เปลี่ยน role ของตัวเองไม่ได้" : undefined}
+                    title={u.id === myUserId ? "You cannot change your own role" : undefined}
                     onChange={(e) => save(u, { role_system: e.target.value })}
                   >
-                    <option value="" disabled>{u.role_system || "— เลือก —"}</option>
+                    <option value="" disabled>{u.role_system || "— Choose —"}</option>
                     {roles.map((r) => (
                       <option key={r.id} value={r.role_name}>{r.role_name}</option>
                     ))}
@@ -312,7 +312,7 @@ function UserAccessManager({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-400">แสดง {shown.length} จาก {users.length} คน</p>
+      <p className="text-xs text-slate-400">Showing {shown.length} of {users.length} users</p>
     </div>
   );
 }
@@ -334,7 +334,7 @@ function CustomerManager() {
       const res = await axios.get("/api/customers");
       setList(res.data.data || []);
     } catch {
-      showToast.error("โหลดรายชื่อลูกค้าไม่สำเร็จ");
+      showToast.error("Could not load customers");
     }
   }, []);
   useEffect(() => {
@@ -353,23 +353,23 @@ function CustomerManager() {
       await axios.patch(`/api/customers/${editing.id}`, editing);
       setEditing(null);
       load();
-      showToast.success("บันทึกลูกค้าแล้ว");
+      showToast.success("Customer saved");
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "บันทึกไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not save");
     }
   };
   const doMerge = async () => {
     if (!mergeFrom || !mergeInto) return;
     try {
       const res = await axios.post(`/api/customers/${mergeFrom.id}`, { into: mergeInto });
-      showToast.success(`รวมแล้ว ย้าย ${res.data.data.moved_projects} โปรเจกต์`);
+      showToast.success(`Merged — moved ${res.data.data.moved_projects} project(s)`);
       setMergeFrom(null);
       setMergeInto("");
       load();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "รวมไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Could not merge");
     }
   };
   const runBackfill = async (apply: boolean) => {
@@ -377,14 +377,14 @@ function CustomerManager() {
     try {
       const res = await axios.post("/api/customers/backfill", { apply });
       if (apply) {
-        showToast.success(`สร้างลูกค้า ${res.data.data.createdCustomers} ราย ผูก ${res.data.data.linkedProjects} โปรเจกต์`);
+        showToast.success(`Created ${res.data.data.createdCustomers} customer(s), linked ${res.data.data.linkedProjects} project(s)`);
         setPreview(null);
         load();
       } else {
         setPreview(res.data.data.groups);
       }
     } catch {
-      showToast.error("ไม่สำเร็จ");
+      showToast.error("Failed");
     } finally {
       setBusy(false);
     }
@@ -393,25 +393,25 @@ function CustomerManager() {
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-        <p className="mb-2">สร้างรายชื่อลูกค้าจากชื่อลูกค้าในโปรเจกต์เดิม (ชื่อที่ต่างแค่ตัวพิมพ์/Co., Ltd. จะรวมเป็นรายเดียว)</p>
+        <p className="mb-2">Build the customer list from existing project customer names (names that differ only by case or Co., Ltd. are merged)</p>
         <div className="flex gap-2">
           <button type="button" disabled={busy} onClick={() => runBackfill(false)} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-100">
-            ดูตัวอย่าง
+            Preview
           </button>
           {preview && preview.length > 0 && (
             <button type="button" disabled={busy} onClick={() => runBackfill(true)} className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">
-              ยืนยันสร้าง {preview.filter((g) => !g.existing_customer).length} ราย
+              Create {preview.filter((g) => !g.existing_customer).length} customer(s)
             </button>
           )}
         </div>
         {preview && (
           <ul className="mt-2 max-h-48 overflow-y-auto space-y-0.5">
-            {preview.length === 0 && <li>ทุกโปรเจกต์ผูกลูกค้าแล้ว</li>}
+            {preview.length === 0 && <li>Every project already has a customer</li>}
             {preview.map((g) => (
               <li key={g.key}>
-                <span className="font-medium text-slate-800">{g.name}</span> · {g.project_count} โปรเจกต์
-                {g.variants.length > 1 && <span className="text-slate-400"> (รวม: {g.variants.join(" / ")})</span>}
-                {g.existing_customer && <span className="text-emerald-600"> · ผูกกับรายการเดิม</span>}
+                <span className="font-medium text-slate-800">{g.name}</span> · {g.project_count} project(s)
+                {g.variants.length > 1 && <span className="text-slate-400"> (merges: {g.variants.join(" / ")})</span>}
+                {g.existing_customer && <span className="text-emerald-600"> · links to existing customer</span>}
               </li>
             ))}
           </ul>
@@ -420,18 +420,18 @@ function CustomerManager() {
 
       <div className="relative max-w-sm">
         <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-        <input className={`${inputCls} pl-7`} placeholder="ค้นหาลูกค้า" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={`${inputCls} pl-7`} placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       <div className="max-h-[420px] overflow-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead className="sticky top-0 bg-white">
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-              <th className="py-2 pr-3 font-medium">ชื่ออังกฤษ</th>
-              <th className="py-2 pr-3 font-medium">ชื่อย่อ EN</th>
-              <th className="py-2 pr-3 font-medium">ชื่อไทย</th>
-              <th className="py-2 pr-3 font-medium">ชื่อย่อ TH</th>
-              <th className="py-2 pr-3 text-right font-medium">โปรเจกต์</th>
+              <th className="py-2 pr-3 font-medium">English name</th>
+              <th className="py-2 pr-3 font-medium">Short (EN)</th>
+              <th className="py-2 pr-3 font-medium">Thai name</th>
+              <th className="py-2 pr-3 font-medium">Short (TH)</th>
+              <th className="py-2 pr-3 text-right font-medium">Projects</th>
               <th />
             </tr>
           </thead>
@@ -446,8 +446,8 @@ function CustomerManager() {
                   ))}
                   <td />
                   <td className="whitespace-nowrap py-1.5 text-right text-xs">
-                    <button type="button" onClick={saveEdit} className="mr-2 font-medium text-emerald-700">บันทึก</button>
-                    <button type="button" onClick={() => setEditing(null)} className="text-slate-500">ยกเลิก</button>
+                    <button type="button" onClick={saveEdit} className="mr-2 font-medium text-emerald-700">Save</button>
+                    <button type="button" onClick={() => setEditing(null)} className="text-slate-500">Cancel</button>
                   </td>
                 </tr>
               ) : (
@@ -458,8 +458,8 @@ function CustomerManager() {
                   <td className="py-2 pr-3 text-slate-600">{c.short_name_th || "-"}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{c.project_count}</td>
                   <td className="whitespace-nowrap py-2 text-right text-xs">
-                    <button type="button" onClick={() => setEditing(c)} className="mr-2 text-emerald-700">แก้ไข</button>
-                    <button type="button" onClick={() => setMergeFrom(c)} className="text-slate-500">รวมเข้ากับ…</button>
+                    <button type="button" onClick={() => setEditing(c)} className="mr-2 text-emerald-700">Edit</button>
+                    <button type="button" onClick={() => setMergeFrom(c)} className="text-slate-500">Merge into…</button>
                   </td>
                 </tr>
               )
@@ -471,18 +471,18 @@ function CustomerManager() {
       {mergeFrom && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
           <span>
-            รวม <b>{mergeFrom.display_name}</b> ({mergeFrom.project_count} โปรเจกต์) เข้ากับ
+            Merge <b>{mergeFrom.display_name}</b> ({mergeFrom.project_count} project(s)) into
           </span>
           <select className={selectCls} value={mergeInto} onChange={(e) => setMergeInto(e.target.value)}>
-            <option value="">— เลือกลูกค้าปลายทาง —</option>
+            <option value="">— Choose target customer —</option>
             {list.filter((c) => c.id !== mergeFrom.id).map((c) => (
               <option key={c.id} value={c.id}>{c.display_name}</option>
             ))}
           </select>
           <button type="button" disabled={!mergeInto} onClick={doMerge} className="rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
-            รวม (ลบรายการเดิม)
+            Merge (removes this entry)
           </button>
-          <button type="button" onClick={() => setMergeFrom(null)} className="text-slate-500">ยกเลิก</button>
+          <button type="button" onClick={() => setMergeFrom(null)} className="text-slate-500">Cancel</button>
         </div>
       )}
     </div>
@@ -519,7 +519,7 @@ function DataHealth() {
       const res = await axios.get("/api/admin/data-health");
       setH(res.data.data);
     } catch {
-      showToast.error("ตรวจข้อมูลไม่สำเร็จ");
+      showToast.error("Could not run the data check");
     }
   }, []);
   useEffect(() => {
@@ -533,33 +533,33 @@ function DataHealth() {
   return (
     <div className="space-y-4">
       {!h ? (
-        <p className="text-sm text-slate-400">กำลังตรวจ…</p>
+        <p className="text-sm text-slate-400">Checking…</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <HealthItem label="โปรเจกต์ที่ยังไม่มีแผนก / แผนกจับคู่ไม่ได้" items={h.projects_without_department.map((p) => `${p.project_code}${p.raw ? ` (${p.raw})` : ""}`)} />
-          <HealthItem label="โปรเจกต์ที่ยังไม่มีผู้รับผิดชอบหลัก" items={h.projects_without_manager} />
-          <HealthItem label="ผู้ใช้ที่ยังไม่มีแผนก" items={h.users_without_department} />
-          <HealthItem label="ผู้ใช้ที่ role ไม่ตรงกับตาราง Role" items={h.users_with_unknown_role} />
+          <HealthItem label="Projects without a department / unmatched department" items={h.projects_without_department.map((p) => `${p.project_code}${p.raw ? ` (${p.raw})` : ""}`)} />
+          <HealthItem label="Projects without a responsible person" items={h.projects_without_manager} />
+          <HealthItem label="Users without a department" items={h.users_without_department} />
+          <HealthItem label="Users whose role is not in the Role table" items={h.users_with_unknown_role} />
           <div className="rounded-lg border border-slate-200 p-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-slate-700">โปรเจกต์ที่ยังไม่ผูกลูกค้า</span>
+              <span className="text-slate-700">Projects without a linked customer</span>
               <span className="font-semibold tabular-nums text-slate-700">{h.projects_without_customer} / {h.projects_total}</span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">ผูกได้จากแท็บ “ลูกค้า”</p>
+            <p className="mt-1 text-[11px] text-slate-500">Link them from the “Customers” tab</p>
           </div>
           <div className="rounded-lg border border-slate-200 p-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-slate-700">โควต้า LINE เดือนนี้</span>
+              <span className="text-slate-700">LINE quota this month</span>
               <span className={`font-semibold tabular-nums ${pct !== null && pct >= 80 ? "text-red-600" : "text-slate-700"}`}>
-                {q ? (q.limit === null ? `${q.used} (ไม่จำกัด)` : `${q.used} / ${q.limit}`) : "ตรวจไม่ได้"}
+                {q ? (q.limit === null ? `${q.used} (unlimited)` : `${q.used} / ${q.limit}`) : "Unavailable"}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">นับเฉพาะข้อความที่ระบบส่งเอง สำรอง 20% ไว้แจ้งเครื่องหยุด</p>
+            <p className="mt-1 text-[11px] text-slate-500">Counts only messages the system sends; 20% is reserved for machine-stopped alerts</p>
           </div>
         </div>
       )}
       <div className="rounded-lg border border-slate-200 p-3">
-        <p className="mb-2 text-sm text-slate-700">สถานะโปรเจกต์ไม่ตรงกับความคืบหน้าของ task</p>
+        <p className="mb-2 text-sm text-slate-700">Project status does not match task progress</p>
         <ResyncProjectStatusButton />
       </div>
     </div>

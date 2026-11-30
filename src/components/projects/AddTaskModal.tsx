@@ -1,17 +1,20 @@
 "use client"
+import { PhaseTagPicker } from "@/components/tasks/PhaseTags";
 
 import { isAdminRole } from "@/lib/roles";
 import React, { useState } from 'react'
 import { api as axios } from '@/lib/axios';
 import { showToast } from '@/utils'
 import { X, ClipboardList, Search } from 'lucide-react'
-import { UserData, TaskData } from '@/interfaces';
+import { UserData, TaskData } from '@/interfaces';
+
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { Button } from '@/components/ui/button'
 import { formatDateYYYYMMDD } from '@/utils/date'
 import { getAutoAdjustedPercent } from '@/utils/status'
 import { useSession } from 'next-auth/react'
-
+
+
 import { TaskTypeSelect } from "@/components/tasks/TaskTypeSelect";
 import { DateInput } from "@/components/ui/DateInput";
 interface AddTaskModalProps {
@@ -53,7 +56,8 @@ export function AddTaskModal({
     priority: 'Medium',
     percent_complete: 0,
     parent_task_id: '',
-    task_type: ''
+    task_type: '',
+    phase_tags: [] as string[]
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -92,11 +96,14 @@ export function AddTaskModal({
     try {
       setIsSubmitting(true)
 
-      const { task_type, ...taskFields } = formData
+      const { task_type, phase_tags, ...taskFields } = formData
       const res = await axios.post('/api/tasks', {
         ...taskFields,
         project_id: projectId,
-        custom_data: task_type ? { task_type } : {}
+        custom_data: {
+          ...(task_type ? { task_type } : {}),
+          ...(phase_tags.length ? { phase_tags } : {}),
+        }
       })
 
       if (res.data.status === 'success') {
@@ -113,7 +120,8 @@ export function AddTaskModal({
           priority: 'Medium',
           percent_complete: 0,
           parent_task_id: '',
-          task_type: ''
+          task_type: '',
+          phase_tags: []
         })
         onSaved()
         onClose()
@@ -323,6 +331,11 @@ export function AddTaskModal({
               onChange={(v) => setFormData(prev => ({ ...prev, task_type: v }))}
             />
           </div>
+
+          <PhaseTagPicker
+            value={formData.phase_tags}
+            onChange={(tags) => setFormData(prev => ({ ...prev, phase_tags: tags }))}
+          />
 
           {/* Actions */}
           <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 mt-6">

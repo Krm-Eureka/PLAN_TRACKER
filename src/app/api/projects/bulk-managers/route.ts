@@ -10,9 +10,9 @@ import { logActivity } from "@/lib/logger";
 const payload = z.object({
   projectIds: z.preprocess(
     (v) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))] : v),
-    z.array(z.string().max(100)).min(1, "ยังไม่ได้เลือกโปรเจกต์").max(200, "เลือกได้ครั้งละไม่เกิน 200 โปรเจกต์")
+    z.array(z.string().max(100)).min(1, "Select at least one project").max(200, "Select up to 200 projects at a time")
   ),
-  managerIds: zIdList.refine((a) => a.length > 0, "ยังไม่ได้เลือกผู้รับผิดชอบ"),
+  managerIds: zIdList.refine((a) => a.length > 0, "Select at least one person"),
   // add = เพิ่มต่อจากคนเดิม, replace = แทนที่ทั้งหมด
   mode: z.enum(["add", "replace"]).default("add"),
 });
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     const users = await prisma.user.findMany({ where: { id: { in: managerIds } }, select: { id: true } });
     const known = new Set(users.map((u) => u.id));
     if (managerIds.some((id) => !known.has(id))) {
-      return NextResponse.json({ status: "error", message: "ไม่พบผู้ใช้บางคนที่เลือก" }, { status: 400 });
+      return NextResponse.json({ status: "error", message: "Some selected users were not found" }, { status: 400 });
     }
 
     const projects = await prisma.project.findMany({
@@ -80,9 +80,9 @@ export async function POST(req: NextRequest) {
       status: "success",
       data: { updated, skipped, missing },
       message:
-        `อัปเดต ${updated} โปรเจกต์` +
-        (skipped.length ? ` · ไม่มีสิทธิ์แก้ ${skipped.length} โปรเจกต์` : "") +
-        (missing ? ` · ไม่พบ ${missing} โปรเจกต์` : ""),
+        `Updated ${updated} project(s)` +
+        (skipped.length ? ` · no edit rights on ${skipped.length}` : "") +
+        (missing ? ` · ${missing} not found` : ""),
     });
   } catch (error: unknown) {
     console.error("POST /api/projects/bulk-managers error:", error);

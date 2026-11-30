@@ -53,7 +53,7 @@ function Bar() {
   return (
     <div
       role="progressbar"
-      aria-label="กำลังโหลด"
+      aria-label="Loading"
       className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 overflow-hidden bg-emerald-100/60"
     >
       <div className="nav-progress-bar h-full bg-emerald-500" />

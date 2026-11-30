@@ -74,7 +74,7 @@ export function CustomerPicker({ customerId, initialLabel = "", onChange }: Prop
 
   const saveNew = async () => {
     if (!form.name_en.trim() && !form.name_th.trim()) {
-      showToast.error("กรอกชื่อลูกค้าภาษาอังกฤษหรือภาษาไทยอย่างน้อย 1 ชื่อ");
+      showToast.error("Enter at least an English or a Thai customer name");
       return;
     }
     setSaving(true);
@@ -82,16 +82,16 @@ export function CustomerPicker({ customerId, initialLabel = "", onChange }: Prop
       const res = await axios.post("/api/customers", form);
       pick(res.data.data);
       setAdding(false);
-      showToast.success("เพิ่มลูกค้าแล้ว");
+      showToast.success("Customer added");
     } catch (err: unknown) {
       const e = err as { response?: { status?: number; data?: { message?: string; data?: { id: string; display_name: string } } } };
       if (e.response?.status === 409 && e.response.data?.data) {
         // ชื่อซ้ำ → ใช้รายการเดิม
         pick(e.response.data.data);
         setAdding(false);
-        showToast.success(e.response.data.message || "ใช้ลูกค้าที่มีอยู่แล้ว");
+        showToast.success(e.response.data.message || "Using the existing customer");
       } else {
-        showToast.error(e.response?.data?.message || "เพิ่มลูกค้าไม่สำเร็จ");
+        showToast.error(e.response?.data?.message || "Could not add the customer");
       }
     } finally {
       setSaving(false);
@@ -109,13 +109,13 @@ export function CustomerPicker({ customerId, initialLabel = "", onChange }: Prop
             if (customerId) onChange(null);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="พิมพ์ชื่อหรือชื่อย่อลูกค้า"
+          placeholder="Type a customer name or short name"
           className={`${inputCls} pr-8 ${customerId ? "border-emerald-300 bg-emerald-50/40" : ""}`}
         />
         {query && (
           <button
             type="button"
-            aria-label="ล้างลูกค้า"
+            aria-label="Clear customer"
             onClick={() => {
               setQuery("");
               onChange(null);
@@ -148,27 +148,27 @@ export function CustomerPicker({ customerId, initialLabel = "", onChange }: Prop
               onClick={startAdd}
               className="flex w-full items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-left text-sm font-medium text-emerald-700 hover:bg-emerald-50"
             >
-              <Plus className="w-4 h-4" /> เพิ่มลูกค้าใหม่ “{query.trim()}”
+              <Plus className="w-4 h-4" /> Add new customer “{query.trim()}”
             </button>
           )}
           {!query.trim() && options.length === 0 && (
-            <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีรายชื่อลูกค้า พิมพ์ชื่อเพื่อเพิ่ม</p>
+            <p className="px-3 py-2 text-xs text-slate-400">No customers yet — type a name to add one</p>
           )}
         </div>
       )}
 
       {adding && (
         <div className="mt-2 space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
-          <p className="text-xs font-medium text-slate-700">ลูกค้าใหม่ (กรอกอย่างน้อยชื่ออังกฤษหรือไทย)</p>
+          <p className="text-xs font-medium text-slate-700">New customer (enter at least an English or a Thai name)</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input className={inputCls} placeholder="ชื่ออังกฤษ (ทางการ)" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />
-            <input className={inputCls} placeholder="ชื่อย่ออังกฤษ เช่น VCDA" value={form.short_name_en} onChange={(e) => setForm({ ...form, short_name_en: e.target.value })} />
-            <input className={inputCls} placeholder="ชื่อไทย (ถ้ามี)" value={form.name_th} onChange={(e) => setForm({ ...form, name_th: e.target.value })} />
-            <input className={inputCls} placeholder="ชื่อย่อไทย (ถ้ามี)" value={form.short_name_th} onChange={(e) => setForm({ ...form, short_name_th: e.target.value })} />
+            <input className={inputCls} placeholder="English name (official)" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />
+            <input className={inputCls} placeholder="English short name, e.g. VCDA" value={form.short_name_en} onChange={(e) => setForm({ ...form, short_name_en: e.target.value })} />
+            <input className={inputCls} placeholder="Thai name (optional)" value={form.name_th} onChange={(e) => setForm({ ...form, name_th: e.target.value })} />
+            <input className={inputCls} placeholder="Thai short name (optional)" value={form.short_name_th} onChange={(e) => setForm({ ...form, short_name_th: e.target.value })} />
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAdding(false)} className="rounded-md px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100">
-              ยกเลิก
+              Cancel
             </button>
             <button
               type="button"
@@ -176,7 +176,7 @@ export function CustomerPicker({ customerId, initialLabel = "", onChange }: Prop
               onClick={saveNew}
               className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
             >
-              บันทึกลูกค้า
+              Save customer
             </button>
           </div>
         </div>

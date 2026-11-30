@@ -6,12 +6,12 @@ import type { TaskTypeKey } from "@/constants/taskTypes";
 export type BoardCategory = "overdue" | "progress" | "review" | "todo" | "hold" | "done";
 
 export const BOARD_CATEGORIES: { key: BoardCategory; label: string }[] = [
-  { key: "overdue", label: "เลยกำหนด" },
-  { key: "progress", label: "กำลังทำ" },
-  { key: "review", label: "รอตรวจ" },
-  { key: "todo", label: "ยังไม่เริ่ม" },
-  { key: "hold", label: "พักไว้" },
-  { key: "done", label: "เสร็จแล้ว" },
+  { key: "overdue", label: "Overdue" },
+  { key: "progress", label: "In progress" },
+  { key: "review", label: "In review" },
+  { key: "todo", label: "Not started" },
+  { key: "hold", label: "On hold" },
+  { key: "done", label: "Done" },
 ];
 
 export interface BoardTask {
@@ -128,7 +128,7 @@ export function buildRangeBoard(tasks: BoardTask[], dates: string[], today: stri
 // Workload: คน × วัน = จำนวนงานที่ยังไม่เสร็จในวันนั้น
 // ---------------------------------------------------------------------------
 
-export const UNASSIGNED = "(ยังไม่มีผู้รับผิดชอบ)";
+export const UNASSIGNED = "(Unassigned)";
 
 export interface WorkloadRow {
   person: string;

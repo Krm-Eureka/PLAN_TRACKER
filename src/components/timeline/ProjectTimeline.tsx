@@ -24,18 +24,18 @@ export interface TimelineProject {
 type Range = "6m" | "year" | "all";
 type StatusFilter = "active" | "all" | "done";
 
-const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_MS = 86_400_000;
 
 const toMs = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
-const fmt = (d: string) => `${Number(d.slice(8, 10))} ${THAI_MONTHS[Number(d.slice(5, 7)) - 1]} ${String(d.slice(2, 4))}`;
+const fmt = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]} ${String(d.slice(2, 4))}`;
 
 function barStyle(p: TimelineProject) {
-  if (isCancelStatus(p.status)) return { bar: "bg-slate-200 border-slate-300", fill: "bg-slate-300", label: "ยกเลิก" };
-  if (isDoneStatus(p.status)) return { bar: "bg-emerald-100 border-emerald-300", fill: "bg-emerald-500", label: "เสร็จแล้ว" };
-  if (p.overdue) return { bar: "bg-rose-100 border-rose-300", fill: "bg-rose-500", label: "เลยกำหนด" };
-  if (isHoldStatus(p.status)) return { bar: "bg-amber-100 border-amber-300", fill: "bg-amber-500", label: "พักไว้" };
-  return { bar: "bg-sky-100 border-sky-300", fill: "bg-sky-500", label: "กำลังดำเนินการ" };
+  if (isCancelStatus(p.status)) return { bar: "bg-slate-200 border-slate-300", fill: "bg-slate-300", label: "Cancelled" };
+  if (isDoneStatus(p.status)) return { bar: "bg-emerald-100 border-emerald-300", fill: "bg-emerald-500", label: "Done" };
+  if (p.overdue) return { bar: "bg-rose-100 border-rose-300", fill: "bg-rose-500", label: "Overdue" };
+  if (isHoldStatus(p.status)) return { bar: "bg-amber-100 border-amber-300", fill: "bg-amber-500", label: "On hold" };
+  return { bar: "bg-sky-100 border-sky-300", fill: "bg-sky-500", label: "In progress" };
 }
 
 /** ต้นเดือนของทุกเดือนในช่วง [startMs, endMs] */
@@ -110,16 +110,16 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm print:hidden">
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-          <button type="button" className={segBtn(range === "6m")} onClick={() => setRange("6m")}>6 เดือน</button>
-          <button type="button" className={segBtn(range === "year")} onClick={() => setRange("year")}>ปีนี้</button>
-          <button type="button" className={segBtn(range === "all")} onClick={() => setRange("all")}>ทั้งหมด</button>
+          <button type="button" className={segBtn(range === "6m")} onClick={() => setRange("6m")}>6 months</button>
+          <button type="button" className={segBtn(range === "year")} onClick={() => setRange("year")}>This year</button>
+          <button type="button" className={segBtn(range === "all")} onClick={() => setRange("all")}>All</button>
         </div>
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
           <button type="button" className={segBtn(statusFilter === "active")} onClick={() => setStatusFilter("active")}>
-            กำลังทำ <span className="tabular-nums text-slate-400">{counts.active}</span>
+            Active <span className="tabular-nums text-slate-400">{counts.active}</span>
           </button>
-          <button type="button" className={segBtn(statusFilter === "done")} onClick={() => setStatusFilter("done")}>เสร็จ/ยกเลิก</button>
-          <button type="button" className={segBtn(statusFilter === "all")} onClick={() => setStatusFilter("all")}>ทั้งหมด</button>
+          <button type="button" className={segBtn(statusFilter === "done")} onClick={() => setStatusFilter("done")}>Done / cancelled</button>
+          <button type="button" className={segBtn(statusFilter === "all")} onClick={() => setStatusFilter("all")}>All</button>
         </div>
         <div className="relative flex-1 min-w-[180px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -127,13 +127,13 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหารหัส / ชื่อโปรเจกต์ / ลูกค้า / ผู้รับผิดชอบ"
+            placeholder="Search code / project / customer / responsible"
             className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
           />
         </div>
         {counts.overdue > 0 && (
           <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700">
-            เลยกำหนด {counts.overdue}
+            Overdue {counts.overdue}
           </span>
         )}
         <button
@@ -141,7 +141,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
           onClick={() => window.print()}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
-          <Printer className="w-4 h-4" /> พิมพ์
+          <Printer className="w-4 h-4" /> Print
         </button>
       </div>
 
@@ -149,7 +149,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
         <div className="min-w-[760px]">
           {/* หัวแกนเดือน */}
           <div className="flex border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-            <div className="w-56 shrink-0 px-3 py-2 font-medium sm:w-72">โปรเจกต์</div>
+            <div className="w-56 shrink-0 px-3 py-2 font-medium sm:w-72">Project</div>
             <div className="relative h-9 flex-1">
               {ticks.map((t, i) => {
                 const d = new Date(t);
@@ -162,7 +162,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
                   <div key={t} className="absolute top-0 h-full border-l border-slate-200 pl-1 pt-2 whitespace-nowrap" style={{ left: `${left}%` }}>
                     {showLabel && (
                       <>
-                        {THAI_MONTHS[d.getUTCMonth()]}
+                        {MONTHS_SHORT[d.getUTCMonth()]}
                         {isJan || i === 0 ? <span className="font-semibold text-slate-600"> {String(d.getUTCFullYear()).slice(2)}</span> : null}
                       </>
                     )}
@@ -172,7 +172,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
             </div>
           </div>
 
-          {rows.length === 0 && <div className="py-12 text-center text-sm text-slate-400">ไม่มีโปรเจกต์ในช่วงนี้</div>}
+          {rows.length === 0 && <div className="py-12 text-center text-sm text-slate-400">No projects in this range</div>}
 
           {rows.map((p) => {
             const s = barStyle(p);
@@ -204,7 +204,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
                     href={`/projects/${encodeURIComponent(p.id)}`}
                     className={`absolute top-1/2 z-20 flex h-6 -translate-y-1/2 items-center overflow-hidden rounded-md border ${s.bar} hover:shadow`}
                     style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${p.code} · ${p.name}\n${fmt(p.start)} – ${fmt(p.end)}\n${s.label} · ${p.progress}% (${p.taskCount} งาน)`}
+                    title={`${p.code} · ${p.name}\n${fmt(p.start)} – ${fmt(p.end)}\n${s.label} · ${p.progress}% (${p.taskCount} tasks)`}
                   >
                     <div className={`h-full ${s.fill} opacity-80`} style={{ width: `${p.progress}%` }} />
                     <span className="absolute inset-0 flex items-center px-1.5 text-[11px] font-medium text-slate-800 whitespace-nowrap">
@@ -220,20 +220,20 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
         {[
-          ["bg-sky-500", "กำลังดำเนินการ"],
-          ["bg-rose-500", "เลยกำหนด"],
-          ["bg-amber-500", "พักไว้"],
-          ["bg-emerald-500", "เสร็จแล้ว"],
+          ["bg-sky-500", "In progress"],
+          ["bg-rose-500", "Overdue"],
+          ["bg-amber-500", "On hold"],
+          ["bg-emerald-500", "Done"],
         ].map(([c, l]) => (
           <span key={l} className="inline-flex items-center gap-1">
             <span className={`inline-block h-3 w-3 rounded-sm ${c}`} /> {l}
           </span>
         ))}
         <span className="inline-flex items-center gap-1">
-          <span className="inline-block h-3 w-px bg-emerald-500" /> วันนี้
+          <span className="inline-block h-3 w-px bg-emerald-500" /> Today
         </span>
-        <span>· แถบทึบ = % ความคืบหน้า</span>
-        {hiddenOutside > 0 && <span>· อีก {hiddenOutside} โปรเจกต์อยู่นอกช่วงที่เลือก</span>}
+        <span>· Solid bar = % progress</span>
+        {hiddenOutside > 0 && <span>· {hiddenOutside} more project(s) outside the selected range</span>}
       </div>
     </div>
   );

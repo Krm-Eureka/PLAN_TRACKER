@@ -26,9 +26,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     if (body.role_system !== undefined) {
       const name = String(body.role_system || "").trim();
       const role = await prisma.role.findFirst({ where: { role_name: { equals: name, mode: "insensitive" } } });
-      if (!role) return NextResponse.json({ status: "error", message: "ไม่พบ role นี้" }, { status: 400 });
+      if (!role) return NextResponse.json({ status: "error", message: "Role not found" }, { status: 400 });
       if (id === auth.ctx.id && role.role_name.toLowerCase() !== (user.role_system || "").toLowerCase()) {
-        return NextResponse.json({ status: "error", message: "เปลี่ยน role ของตัวเองไม่ได้" }, { status: 400 });
+        return NextResponse.json({ status: "error", message: "You cannot change your own role" }, { status: 400 });
       }
       data.role_system = role.role_name;
     }
@@ -41,7 +41,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
         const dept = await prisma.department.findFirst({
           where: { OR: [{ department_id: code }, { id: code }] },
         });
-        if (!dept) return NextResponse.json({ status: "error", message: "ไม่พบแผนกนี้" }, { status: 400 });
+        if (!dept) return NextResponse.json({ status: "error", message: "Department not found" }, { status: 400 });
         data.department_id = dept.department_id;
       }
     }

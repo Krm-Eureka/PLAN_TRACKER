@@ -11,11 +11,11 @@ import { formatDateDDMMYYYY } from "@/utils/date";
 type Row = SheetRow & { editCode: string; skip: boolean };
 
 const GROUP_META: Record<ImportGroup | "skipped", { label: string; cls: string }> = {
-  ready: { label: "พร้อมนำเข้า", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  duplicate: { label: "รหัสชนกัน", cls: "bg-amber-50 text-amber-700 border-amber-200" },
-  invalid: { label: "รหัสผิดรูปแบบ", cls: "bg-red-50 text-red-700 border-red-200" },
-  exists: { label: "มีในระบบแล้ว (ข้าม)", cls: "bg-slate-100 text-slate-600 border-slate-200" },
-  skipped: { label: "ข้าม", cls: "bg-slate-50 text-slate-400 border-slate-200" },
+  ready: { label: "Ready", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  duplicate: { label: "Duplicate code", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+  invalid: { label: "Invalid code", cls: "bg-red-50 text-red-700 border-red-200" },
+  exists: { label: "Already exists (skipped)", cls: "bg-slate-100 text-slate-600 border-slate-200" },
+  skipped: { label: "Skipped", cls: "bg-slate-50 text-slate-400 border-slate-200" },
 };
 
 export function ProjectImport() {
@@ -36,13 +36,13 @@ export function ProjectImport() {
         setExisting(res.data.data.codes);
         setDepartments(res.data.data.departments);
       })
-      .catch(() => showToast.error("โหลดข้อมูลไม่สำเร็จ (ต้องเป็นผู้มีสิทธิ์แก้โปรเจกต์ทั้งองค์กร)"));
+      .catch(() => showToast.error("Could not load data (requires organization-wide project edit rights)"));
   }, []);
 
   const parse = (text: string, start: string) => {
     const parsed = parseSummarySheet(text, start);
     setRows(parsed.map((r) => ({ ...r, editCode: r.code || r.rawCode, skip: false })));
-    if (!parsed.length) showToast.error("ไม่พบแถวหัวตาราง 'Project No.' ในไฟล์");
+    if (!parsed.length) showToast.error("No 'Project No.' header row found in the file");
   };
 
   const groups = useMemo(
@@ -62,7 +62,7 @@ export function ProjectImport() {
 
   const doImport = async () => {
     if (blocking) return;
-    if (!confirm(`นำเข้า ${toImport.length} โปรเจกต์? (ไม่เขียนทับโปรเจกต์ที่มีอยู่)`)) return;
+    if (!confirm(`Import ${toImport.length} project(s)? Existing projects are not overwritten.`)) return;
     setBusy(true);
     try {
       const res = await axios.post("/api/projects/import", {
@@ -76,12 +76,12 @@ export function ProjectImport() {
           end: useDates ? r.end : null,
         })),
       });
-      showToast.success(`นำเข้า ${res.data.data.createdProjects} โปรเจกต์ ลูกค้าใหม่ ${res.data.data.createdCustomers} ราย`);
+      showToast.success(`Imported ${res.data.data.createdProjects} project(s), ${res.data.data.createdCustomers} new customer(s)`);
       const fresh = await axios.get("/api/projects/import");
       setExisting(fresh.data.data.codes);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast.error(e.response?.data?.message || "นำเข้าไม่สำเร็จ");
+      showToast.error(e.response?.data?.message || "Import failed");
     } finally {
       setBusy(false);
     }
@@ -95,7 +95,7 @@ export function ProjectImport() {
       <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-4">
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-3 text-sm text-slate-600 hover:bg-slate-50 md:col-span-2">
           <Upload className="h-4 w-4" />
-          เลือกไฟล์ CSV ของแท็บ Summary plan 2026
+          Choose the CSV export of the Summary plan 2026 tab
           <input
             type="file"
             accept=".csv,text/csv"
@@ -110,9 +110,9 @@ export function ProjectImport() {
           />
         </label>
         <div className="text-xs">
-          <span className="mb-1 block text-slate-500">แผนกของโปรเจกต์ที่นำเข้า</span>
+          <span className="mb-1 block text-slate-500">Department for imported projects</span>
           <select className={`${inputCls} w-full`} value={department} onChange={(e) => setDepartment(e.target.value)}>
-            <option value="">— ยังไม่ระบุ (กำหนดทีหลัง) —</option>
+            <option value="">— Not set (choose later) —</option>
             {departments.map((d) => (
               <option key={d.department_id} value={d.department_id}>{d.label}</option>
             ))}
@@ -121,10 +121,10 @@ export function ProjectImport() {
         <div className="space-y-1 text-xs">
           <label className="flex items-center gap-2 text-slate-600">
             <input type="checkbox" checked={useDates} onChange={(e) => setUseDates(e.target.checked)} />
-            ดึงวันเริ่ม–จบจากไทม์ไลน์
+            Read start/end dates from the timeline
           </label>
           <label className="block text-slate-500">
-            คอลัมน์วันแรกของไทม์ไลน์คือวันที่
+            The first timeline column is the date
             <input
               type="date"
               className={`${inputCls} ml-1`}
@@ -137,8 +137,8 @@ export function ProjectImport() {
           </label>
         </div>
         <p className="text-[11px] text-slate-400 md:col-span-4">
-          ใน Google Sheets: เปิดแท็บ Summary plan 2026 → ไฟล์ → ดาวน์โหลด → CSV (เฉพาะแผ่นงานปัจจุบัน) · ดึงแค่ Project No. / Project Name / Customer (+ วันที่) ·
-          ไม่ sync กลับไปที่ชีต
+          In Google Sheets: open the Summary plan 2026 tab → File → Download → CSV (current sheet) · Only Project No. / Project Name / Customer (+ dates) are read ·
+          nothing is written back to the sheet
         </p>
       </div>
 
@@ -154,23 +154,23 @@ export function ProjectImport() {
                   filter === g ? "border-slate-800 bg-slate-800 text-white" : g === "all" ? "border-slate-200 bg-white" : GROUP_META[g].cls
                 }`}
               >
-                {g === "all" ? `ทั้งหมด ${rows.length}` : `${GROUP_META[g].label} ${counts[g] || 0}`}
+                {g === "all" ? `All ${rows.length}` : `${GROUP_META[g].label} ${counts[g] || 0}`}
               </button>
             ))}
-            <span className="ml-auto text-xs text-slate-500">ข้ามไว้ {counts.skipped || 0}</span>
+            <span className="ml-auto text-xs text-slate-500">Skipped {counts.skipped || 0}</span>
             <button
               type="button"
               disabled={busy || blocking > 0 || toImport.length === 0}
               onClick={doImport}
-              title={blocking ? "แก้รหัสที่ชนกัน/ผิดรูปแบบ หรือกดข้ามก่อน" : undefined}
+              title={blocking ? "Fix duplicate/invalid codes or skip those rows first" : undefined}
               className="rounded-md bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              นำเข้า {toImport.length} โปรเจกต์
+              Import {toImport.length} project(s)
             </button>
           </div>
           {blocking > 0 && (
             <p className="text-xs text-amber-700">
-              ยังมี {blocking} แถวที่รหัสชนกันหรือผิดรูปแบบ — แก้รหัสในช่อง (เช่นเปลี่ยนเลขย่อย) หรือกด “ข้าม” · รหัสต้องไม่ซ้ำ
+              {blocking} row(s) have duplicate or invalid codes — edit the code (e.g. change the sub-number) or click “Skip” · codes must be unique
             </p>
           )}
 
@@ -178,13 +178,13 @@ export function ProjectImport() {
             <table className="w-full min-w-[900px] text-sm">
               <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">แถว</th>
-                  <th className="px-3 py-2 font-medium">รหัสในชีต</th>
-                  <th className="px-3 py-2 font-medium">รหัสที่จะใช้</th>
-                  <th className="px-3 py-2 font-medium">ชื่อโปรเจกต์</th>
-                  <th className="px-3 py-2 font-medium">ลูกค้า</th>
-                  <th className="px-3 py-2 font-medium">วันที่</th>
-                  <th className="px-3 py-2 font-medium">สถานะ</th>
+                  <th className="px-3 py-2 font-medium">Row</th>
+                  <th className="px-3 py-2 font-medium">Sheet code</th>
+                  <th className="px-3 py-2 font-medium">Code to use</th>
+                  <th className="px-3 py-2 font-medium">Project name</th>
+                  <th className="px-3 py-2 font-medium">Customer</th>
+                  <th className="px-3 py-2 font-medium">Dates</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
                   <th />
                 </tr>
               </thead>
@@ -197,7 +197,7 @@ export function ProjectImport() {
                       <td className="px-3 py-1.5 font-mono text-xs text-slate-500">{r.rawCode}</td>
                       <td className="px-3 py-1.5">
                         <input
-                          aria-label={`รหัสแถว ${r.rowNo}`}
+                          aria-label={`Code for row ${r.rowNo}`}
                           className={`${inputCls} w-32 font-mono`}
                           value={r.editCode}
                           disabled={r.skip || g === "exists"}
@@ -205,7 +205,7 @@ export function ProjectImport() {
                         />
                       </td>
                       <td className="px-3 py-1.5">
-                        <input aria-label={`ชื่อแถว ${r.rowNo}`} className={`${inputCls} w-full`} value={r.name} disabled={r.skip} onChange={(e) => update(i, { name: e.target.value })} />
+                        <input aria-label={`Name for row ${r.rowNo}`} className={`${inputCls} w-full`} value={r.name} disabled={r.skip} onChange={(e) => update(i, { name: e.target.value })} />
                       </td>
                       <td className="px-3 py-1.5 text-xs text-slate-700">{r.customer || "-"}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-xs text-slate-500">
@@ -217,7 +217,7 @@ export function ProjectImport() {
                       <td className="px-3 py-1.5 text-right">
                         {g !== "exists" && (
                           <button type="button" className="text-xs text-slate-500 hover:text-slate-800" onClick={() => update(i, { skip: !r.skip })}>
-                            {r.skip ? "เอากลับ" : "ข้าม"}
+                            {r.skip ? "Restore" : "Skip"}
                           </button>
                         )}
                       </td>

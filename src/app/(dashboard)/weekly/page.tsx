@@ -16,7 +16,7 @@ export default async function WeeklyPage({
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
   const sp = await searchParams;
-  // ปฏิทินทีม = แผนกของฉันเป็นค่าเริ่มต้น; ผู้มีสิทธิ์ทั้งองค์กรสลับดูทุกแผนกได้
+  // Team Calendar = แผนกของฉันเป็นค่าเริ่มต้น; ผู้มีสิทธิ์ทั้งองค์กรสลับดูทุกแผนกได้
   const canSeeAll = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
   const team: "mine" | "all" = canSeeAll && sp.team === "all" ? "all" : "mine";
 
@@ -102,9 +102,9 @@ export default async function WeeklyPage({
       <div className="flex flex-col gap-1 print:hidden">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
           <CalendarRange className="w-7 h-7 text-emerald-600" />
-          ปฏิทินทีม
+          Team Calendar
         </h1>
-        <p className="text-slate-500 text-sm">งาน แผนออกหน้างาน/ลา และประชุม ในที่เดียว — รายสัปดาห์ รายเดือน และภาระงานต่อคน</p>
+        <p className="text-slate-500 text-sm">Tasks, site visits / leave and meetings in one place — by week, by month and workload per person</p>
       </div>
       <WeeklyBoard
         tasks={tasks}

@@ -247,7 +247,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
             ) : error ? (
               <div className="px-3 py-4 text-xs text-red-500">{error}</div>
             ) : spaces.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-slate-400">ไม่พบ Spaces</div>
+              <div className="px-3 py-4 text-xs text-slate-400">No spaces found</div>
             ) : (
               spaces.map(space => (
                 <button
@@ -290,7 +290,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                       <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
                     </div>
                   ) : messages.length === 0 ? (
-                    <div className="text-center text-sm text-slate-400 py-8 bg-white/50 rounded-xl border border-dashed border-slate-200 mx-4">ยังไม่มีข้อความ</div>
+                    <div className="text-center text-sm text-slate-400 py-8 bg-white/50 rounded-xl border border-dashed border-slate-200 mx-4">No messages yet</div>
                   ) : (
                     messages.map((msg, idx) => {
                       const isMe = msg.sender === "You" || msg.sender === myName;
@@ -303,7 +303,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                           )}
                           <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[80%]`}>
                             <div className={`flex items-baseline gap-2 mb-1 px-1 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
-                              <span className="text-xs font-medium text-slate-500">{isMe ? 'คุณ' : msg.sender}</span>
+                              <span className="text-xs font-medium text-slate-500">{isMe ? 'You' : msg.sender}</span>
                               {msg.createTime && (
                                 <span className="text-[10px] text-slate-400">
                                   {formatDistanceToNow(new Date(msg.createTime), { addSuffix: true })}
@@ -330,7 +330,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                       value={newMessage}
                       onChange={e => setNewMessage(e.target.value)}
                       onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-                      placeholder="พิมพ์ข้อความ... (Enter เพื่อส่ง)"
+                      placeholder="Type a message… (Enter to send)"
                       className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-300 focus:border-emerald-400"
                     />
                     <Button
@@ -346,7 +346,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
               </>
             ) : (
               <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">
-                เลือก Space เพื่อเริ่มสนทนา
+                Choose a space to start chatting
               </div>
             )}
           </div>
@@ -359,7 +359,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowNewChatModal(false)} />
           <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <h3 className="font-semibold text-slate-800">เริ่มการสนทนาใหม่</h3>
+              <h3 className="font-semibold text-slate-800">New conversation</h3>
               <button onClick={() => setShowNewChatModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
@@ -369,7 +369,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="ค้นหาชื่อ หรือ อีเมลพนักงาน..."
+                  placeholder="Search employee name or email…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400"
@@ -381,7 +381,7 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                 {searching ? (
                   <div className="flex flex-col items-center justify-center py-8 text-slate-400">
                     <Loader2 className="w-6 h-6 animate-spin mb-2" />
-                    <span className="text-xs">กำลังค้นหา...</span>
+                    <span className="text-xs">Searching…</span>
                   </div>
                 ) : searchResults.length > 0 ? (
                   <div className="space-y-1">
@@ -406,9 +406,9 @@ export function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                     ))}
                   </div>
                 ) : searchQuery.trim() ? (
-                  <div className="py-8 text-center text-slate-400 text-sm">ไม่พบผู้ใช้งานนี้</div>
+                  <div className="py-8 text-center text-slate-400 text-sm">No matching user</div>
                 ) : (
-                  <div className="py-8 text-center text-slate-400 text-sm">พิมพ์ชื่อเพื่อค้นหาผู้ที่ต้องการแชทด้วย</div>
+                  <div className="py-8 text-center text-slate-400 text-sm">Type a name to find someone to chat with</div>
                 )}
               </div>
             </div>

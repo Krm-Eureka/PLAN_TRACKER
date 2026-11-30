@@ -47,7 +47,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         if (!data || !data.user) {
           if (!hasWarnedRef.current) {
             hasWarnedRef.current = true;
-            showToast.error('Session หมดอายุแล้ว', 'กำลัง Sign Out...');
+            showToast.error('Session expired', 'Signing out…');
             setTimeout(() => signOut({ callbackUrl: '/auth/signin' }), 2000);
           }
         }

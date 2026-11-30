@@ -278,7 +278,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
     const result = computeReorder(tasks, dragged, targetId);
     if (!result.ok) {
       if (result.reason === "different-parent") {
-        showToast.error("ย้ายได้เฉพาะในกลุ่มเดียวกัน (task หลักกับ task หลัก, subtask กับ subtask ในงานเดียวกัน)");
+        showToast.error("You can only reorder within the same level (tasks with tasks, subtasks within the same parent)");
       }
       return;
     }
@@ -296,12 +296,12 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
 
     try {
       await reorderTasks(result.updates);
-      showToast.success('บันทึกลำดับแล้ว');
+      showToast.success('Order saved');
       router.refresh();
     } catch (err) {
       console.error(err);
       setLocalTasks(previous); // บันทึกไม่สำเร็จ → คืนลำดับเดิม
-      showToast.error('บันทึกลำดับไม่สำเร็จ');
+      showToast.error('Could not save the order');
     }
   };
 
@@ -416,7 +416,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>On Hold</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block"></span>Overdue</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block"></span>Cancelled</span>
-          <span className="flex items-center gap-1.5 ml-auto text-slate-400 italic"><Lightbulb className="w-3.5 h-3.5" /> ลากแท่งเพื่อเปลี่ยนวัน &bull; ลากขอบขวาเพื่อขยายระยะเวลา</span>
+          <span className="flex items-center gap-1.5 ml-auto text-slate-400 italic"><Lightbulb className="w-3.5 h-3.5" /> Drag a bar to move dates &bull; drag its right edge to extend</span>
         </div>
       </div>
 
@@ -487,7 +487,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
                     })()}`}
                     value={(selectedTask as any).originalStatus}
                     disabled={selectedTask.type === 'project'}
-                    title={selectedTask.type === 'project' ? 'สถานะของงานหลักคำนวณจากงานย่อย' : undefined}
+                    title={selectedTask.type === 'project' ? 'A parent task\'s status comes from its subtasks' : undefined}
                     onChange={(e) => handleStatusChange(selectedTask.id, e.target.value, selectedTask.name)}
                   >
                     <option value="To Do">To Do</option>

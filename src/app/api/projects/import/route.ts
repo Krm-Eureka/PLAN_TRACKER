@@ -38,13 +38,13 @@ export async function POST(req: NextRequest) {
       start: isoDate(r.start),
       end: isoDate(r.end),
     }));
-    if (!rows.length) return NextResponse.json({ status: "error", message: "ไม่มีรายการ" }, { status: 400 });
+    if (!rows.length) return NextResponse.json({ status: "error", message: "No rows to import" }, { status: 400 });
 
     const dept = String(body.department || "").trim();
     const department = dept
       ? await prisma.department.findFirst({ where: { OR: [{ department_id: dept }, { id: dept }] } })
       : null;
-    if (dept && !department) return NextResponse.json({ status: "error", message: "ไม่พบแผนก" }, { status: 400 });
+    if (dept && !department) return NextResponse.json({ status: "error", message: "Department not found" }, { status: 400 });
 
     const existing = await prisma.project.findMany({ select: { project_code: true } });
     const groups = classifyRows(rows, existing.map((p) => p.project_code));
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       .filter((x: { group: string; name: string }) => x.group !== "ready" || !x.name);
     if (problems.length) {
       return NextResponse.json(
-        { status: "error", message: `ยังมี ${problems.length} รายการที่ต้องแก้ (รหัสซ้ำ/ผิดรูปแบบ/มีอยู่แล้ว/ไม่มีชื่อ)`, data: { problems } },
+        { status: "error", message: `${problems.length} row(s) still need fixing (duplicate, invalid or existing code, or missing name)`, data: { problems } },
         { status: 400 }
       );
     }
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
     await logActivity(ctx.token, {
       action: "IMPORT PROJECTS",
       project_id: "",
-      project_name: `นำเข้า ${result.createdProjects} โปรเจกต์ (ลูกค้าใหม่ ${result.createdCustomers})`,
+      project_name: `Imported ${result.createdProjects} project(s) (${result.createdCustomers} new customer(s))`,
       user_name: ctx.name_en || ctx.email,
       user_email: ctx.email,
     });

@@ -46,7 +46,7 @@ export async function resolveProjectRelations(body: Record<string, unknown>) {
       result.customer = null;
     } else {
       const c = await prisma.customer.findUnique({ where: { id } });
-      if (!c) result.error = "ไม่พบลูกค้าที่เลือก";
+      if (!c) result.error = "Selected customer not found";
       else result.customer = { id: c.id, display: customerDisplayName(c) };
     }
   }
@@ -60,7 +60,7 @@ export async function resolveProjectRelations(body: Record<string, unknown>) {
         where: { OR: [{ id }, { project_code: id }] },
         select: { id: true },
       });
-      if (!p) result.error = "ไม่พบโปรเจกต์อ้างอิง";
+      if (!p) result.error = "Referenced project not found";
       else result.parentProjectId = p.id;
     }
   }

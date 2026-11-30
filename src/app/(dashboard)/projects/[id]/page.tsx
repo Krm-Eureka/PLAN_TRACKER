@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/utils/personName";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
@@ -82,7 +83,7 @@ export default async function ProjectDetailsPage({
         }),
       ]);
       summary = {
-        managers: mgrs.map((m) => m.user.name_th || m.user.name_en),
+        managers: mgrs.map((m) => shortPersonName(m.user)),
         departments: depts.map((d) => d.department.department_name || d.department.name),
       };
       project = {
@@ -239,15 +240,15 @@ export default async function ProjectDetailsPage({
             <span className="min-w-0 break-words">{project.project_name}</span>
           </h1>
           <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-sm max-w-xl">
-            <dt className="text-slate-500">รหัส</dt><dd className="font-mono text-slate-800">{project.project_code}</dd>
-            <dt className="text-slate-500">ลูกค้า</dt><dd className="text-slate-800">{project.client_name || "-"}</dd>
-            <dt className="text-slate-500">สถานะ</dt><dd className="text-slate-800">{project.status}</dd>
-            <dt className="text-slate-500">แผนก</dt><dd className="text-slate-800">{summary.departments.join(", ") || "-"}</dd>
-            <dt className="text-slate-500">ผู้รับผิดชอบหลัก</dt><dd className="text-slate-800">{summary.managers.join(", ") || "-"}</dd>
+            <dt className="text-slate-500">Code</dt><dd className="font-mono text-slate-800">{project.project_code}</dd>
+            <dt className="text-slate-500">Customer</dt><dd className="text-slate-800">{project.client_name || "-"}</dd>
+            <dt className="text-slate-500">Status</dt><dd className="text-slate-800">{project.status}</dd>
+            <dt className="text-slate-500">Departments</dt><dd className="text-slate-800">{summary.departments.join(", ") || "-"}</dd>
+            <dt className="text-slate-500">Responsible</dt><dd className="text-slate-800">{summary.managers.join(", ") || "-"}</dd>
           </dl>
           <p className="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 max-w-xl">
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            คุณไม่ได้อยู่ในโปรเจกต์นี้ จึงเห็นเฉพาะข้อมูลสรุป แจ้งปัญหาได้ และเห็นเฉพาะปัญหาที่คุณแจ้ง
+            You are not on this project, so you see a summary only. You can report issues and see the ones you reported.
           </p>
         </div>
         <IssueListSection

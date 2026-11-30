@@ -24,7 +24,7 @@ function toDisplay(value?: string | null) {
  * ค่าที่ส่งออกยังเป็น YYYY-MM-DD และ onChange ได้ event เดิม — ใช้แทน input type="date" ได้ทันที
  */
 export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function DateInput(
-  { value, className = "", placeholder = "วว/ดด/ปปปป", disabled, onClick, ...rest },
+  { value, className = "", placeholder = "dd/mm/yyyy", disabled, onClick, ...rest },
   ref
 ) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,7 +47,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
         type="date"
         value={value ?? ""}
         disabled={disabled}
-        aria-label={rest["aria-label"] ?? (display ? `วันที่ ${display}` : placeholder)}
+        aria-label={rest["aria-label"] ?? (display ? `Date ${display}` : placeholder)}
         onClick={(e) => {
           onClick?.(e);
           try {

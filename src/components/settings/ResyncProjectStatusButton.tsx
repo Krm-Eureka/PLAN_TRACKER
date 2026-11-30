@@ -12,16 +12,16 @@ export function ResyncProjectStatusButton() {
   const [changed, setChanged] = useState<Changed[]>([]);
 
   const run = async () => {
-    if (!confirm("คำนวณสถานะทุกโปรเจกต์ใหม่จาก task? (On Hold / Cancelled จะไม่ถูกเปลี่ยน)")) return;
+    if (!confirm("Recalculate every project status from its tasks? (On Hold / Cancelled are not changed)")) return;
     setBusy(true);
     setResult(null);
     try {
       const res = await axios.post("/api/projects/resync-status");
       const data = res.data?.data;
       setChanged(data?.changed || []);
-      setResult(`ตรวจ ${data?.checked ?? 0} โปรเจกต์ เปลี่ยน ${data?.changed?.length ?? 0} รายการ`);
+      setResult(`Checked ${data?.checked ?? 0} projects, changed ${data?.changed?.length ?? 0}`);
     } catch {
-      setResult("ไม่สำเร็จ ลองใหม่อีกครั้ง");
+      setResult("Failed. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -36,7 +36,7 @@ export function ResyncProjectStatusButton() {
         className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
       >
         <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-        คำนวณสถานะโปรเจกต์ใหม่จาก task
+        Recalculate project status from tasks
       </button>
       {result && <p className="text-sm text-slate-600">{result}</p>}
       {changed.length > 0 && (

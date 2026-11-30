@@ -168,9 +168,9 @@ export default async function TasksPage({
           {(hiddenClosed > 0 || showAllClosed) && (
             <p className="-mt-2 text-xs text-slate-500">
               {showAllClosed ? (
-                <>แสดงงานที่ปิดแล้วทั้งหมด · <Link href="/tasks" className="text-emerald-700 hover:underline">ซ่อนงานที่ปิดเกิน 60 วัน</Link></>
+                <>Showing all closed tasks · <Link href="/tasks" className="text-emerald-700 hover:underline">Hide tasks closed over 60 days ago</Link></>
               ) : (
-                <>ซ่อนงานที่ปิดไปแล้วเกิน 60 วัน {hiddenClosed} รายการ · <Link href="/tasks?closed=all" className="text-emerald-700 hover:underline">แสดงทั้งหมด</Link></>
+                <>{hiddenClosed} tasks closed over 60 days ago are hidden · <Link href="/tasks?closed=all" className="text-emerald-700 hover:underline">Show all</Link></>
               )}
             </p>
           )}

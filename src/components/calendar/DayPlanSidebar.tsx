@@ -92,9 +92,9 @@ export function DayPlanSidebar({
   // ใช้ confirm แบบ toast ของแอป (เหมือนปุ่ม Sign out) แทน window.confirm ของเบราว์เซอร์
   const handleDelete = (plan: Plan) => {
     showToast.confirm(
-      "ลบแผนนี้?",
+      "Delete this plan?",
       () => { void deletePlan(plan); },
-      plan.location ? `"${plan.location}" จะถูกลบถาวร` : "แผนนี้จะถูกลบถาวร"
+      plan.location ? `"${plan.location}" will be deleted permanently` : "This plan will be deleted permanently"
     );
   };
 

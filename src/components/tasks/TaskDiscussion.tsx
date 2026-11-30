@@ -130,7 +130,7 @@ export function TaskDiscussion({ taskId }: TaskDiscussionProps) {
     } catch (error) {
       console.error("Failed to post comment", error);
       setNewComment(content); // คืนข้อความให้ผู้ใช้ส่งใหม่ได้
-      showToast.error("ส่งข้อความไม่สำเร็จ", "กรุณาลองใหม่อีกครั้ง");
+      showToast.error("Message not sent", "Please try again.");
     }
   };
 

@@ -165,7 +165,7 @@ export function RecipientInput({ label, value, onChange, suggestions = [], exclu
                   remove(r.email);
                 }}
                 className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-white hover:text-slate-700"
-                aria-label={`ลบ ${r.name || r.email}`}
+                aria-label={`Remove ${r.name || r.email}`}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -246,12 +246,12 @@ export function RecipientInput({ label, value, onChange, suggestions = [], exclu
               }}
               className="cursor-pointer px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-50"
             >
-              + เพิ่ม <span className="font-medium">{query}</span>
+              + Add <span className="font-medium">{query}</span>
             </li>
           )}
           {searching && options.length === 0 && (
             <li className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-400">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> กำลังค้นหา…
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching…
             </li>
           )}
         </ul>

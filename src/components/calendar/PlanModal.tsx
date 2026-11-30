@@ -436,23 +436,23 @@ export function PlanModal({ isOpen, onClose, selectedDate, onSaved, projects = [
                 className="mr-auto border-rose-200 text-rose-600 hover:bg-rose-50"
                 disabled={isSubmitting}
                 onClick={() =>
-                  showToast.confirm("ลบแผนนี้?", async () => {
+                  showToast.confirm("Delete this plan?", async () => {
                     try {
                       setIsSubmitting(true);
                       await deletePlanRequest(initialData.id);
-                      showToast.success("ลบแผนแล้ว");
+                      showToast.success("Plan deleted");
                       onSaved();
                       onClose();
                     } catch (e: unknown) {
                       const err = e as { response?: { data?: { message?: string } }; message?: string };
-                      showToast.error("ลบแผนไม่สำเร็จ", err.response?.data?.message || err.message);
+                      showToast.error("Could not delete the plan", err.response?.data?.message || err.message);
                     } finally {
                       setIsSubmitting(false);
                     }
-                  }, initialData.location ? `"${initialData.location}" จะถูกลบถาวร` : undefined)
+                  }, initialData.location ? `"${initialData.location}" will be deleted permanently` : undefined)
                 }
               >
-                ลบแผน
+                Delete plan
               </Button>
             )}
             <Button type="button" variant="outline" onClick={onClose}>

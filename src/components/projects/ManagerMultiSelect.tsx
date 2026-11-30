@@ -1,4 +1,5 @@
 "use client";
+import { shortPersonName } from "@/utils/personName";
 
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
@@ -19,7 +20,7 @@ type Props = {
   onChange: (ids: string[]) => void;
 };
 
-const label = (u: UserLite) => u.name_th || u.name_en || u.nickname || u.id || "";
+const label = (u: UserLite) => shortPersonName(u) || u.id || "";
 
 /** เลือกผู้รับผิดชอบหลักได้หลายคน: พิมพ์ค้นหาชื่อ/ชื่อเล่น/แผนก แล้วกดเพิ่ม */
 export function ManagerMultiSelect({ users, value, onChange }: Props) {
@@ -48,11 +49,11 @@ export function ManagerMultiSelect({ users, value, onChange }: Props) {
               key={id}
               className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
             >
-              {i === 0 && <span className="text-[10px] text-emerald-600">หลัก ·</span>}
+              {i === 0 && <span className="text-[10px] text-emerald-600">Lead ·</span>}
               {u ? label(u) : id}
               <button
                 type="button"
-                aria-label={`เอา ${u ? label(u) : id} ออก`}
+                aria-label={`Remove ${u ? label(u) : id}`}
                 onClick={() => onChange(value.filter((x) => x !== id))}
                 className="text-emerald-600 hover:text-emerald-900"
               >
@@ -61,7 +62,7 @@ export function ManagerMultiSelect({ users, value, onChange }: Props) {
             </span>
           );
         })}
-        {value.length === 0 && <span className="text-xs text-slate-400">ยังไม่ได้เลือก</span>}
+        {value.length === 0 && <span className="text-xs text-slate-400">None selected</span>}
       </div>
       <div className="relative">
         <input
@@ -74,7 +75,7 @@ export function ManagerMultiSelect({ users, value, onChange }: Props) {
               setQuery("");
             }
           }}
-          placeholder="พิมพ์ชื่อ ชื่อเล่น หรือแผนก เพื่อเพิ่มผู้รับผิดชอบ"
+          placeholder="Type a name, nickname or department to add someone"
           className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
         />
         {matches.length > 0 && (

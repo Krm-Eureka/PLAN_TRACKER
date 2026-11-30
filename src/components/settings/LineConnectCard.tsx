@@ -73,17 +73,17 @@ export function LineConnectCard({
     const errFlag = searchParams.get("lineError");
     if (linkedFlag === "1") {
       window.dispatchEvent(new Event("line-link-updated"));
-      showToast.success("เชื่อมต่อ LINE OA สำเร็จแล้ว");
+      showToast.success("LINE OA connected");
       router.replace("/settings");
     } else if (errFlag) {
       const msgMap: Record<string, string> = {
-        cancelled: "ยกเลิกการเชื่อมต่อ LINE แล้ว",
-        invalid_state: "คำขอเชื่อมต่อหมดอายุหรือ state ไม่ถูกต้อง กรุณาลองใหม่",
-        not_configured: "ยังไม่ได้ตั้งค่า LINE Login Channel บนเซิร์ฟเวอร์",
-        user_not_found: "ไม่พบข้อมูลบัญชีผู้ใช้ในระบบ",
-        oauth_failed: "ไม่สามารถเชื่อมต่อ LINE Login ได้ กรุณาลองใหม่หรือใช้รหัส LINK-",
+        cancelled: "LINE connection cancelled",
+        invalid_state: "The connection request expired or was invalid. Please try again.",
+        not_configured: "LINE Login channel is not configured on the server",
+        user_not_found: "Your user account was not found",
+        oauth_failed: "Could not connect with LINE Login. Try again or use a LINK- code",
       };
-      showToast.error(msgMap[errFlag] || "เกิดข้อผิดพลาดในการเชื่อมต่อ LINE");
+      showToast.error(msgMap[errFlag] || "Something went wrong connecting LINE");
       router.replace("/settings");
     }
   }, [searchParams, router]);
@@ -126,7 +126,7 @@ export function LineConnectCard({
           },
         }));
         window.dispatchEvent(new Event("line-link-updated"));
-        showToast.success("สร้างรหัสเชื่อมต่อ LINE OA แล้ว", "รหัสมีอายุ 10 นาที");
+        showToast.success("LINE OA link code created", "The code is valid for 10 minutes");
 
         const targetUrl = buildLineAddFriendUrl(nextOaId);
         if (targetUrl) {
@@ -134,7 +134,7 @@ export function LineConnectCard({
         }
       }
     } catch {
-      showToast.error("ไม่สามารถสร้างรหัสเชื่อมต่อได้");
+      showToast.error("Could not create a link code");
     } finally {
       setLoading(false);
     }
@@ -155,11 +155,11 @@ export function LineConnectCard({
         }));
         sessionStorage.removeItem("line-link-reminder-dismissed");
         window.dispatchEvent(new Event("line-link-updated"));
-        showToast.success("ยกเลิกการเชื่อมต่อ LINE OA แล้ว");
+        showToast.success("LINE OA disconnected");
         router.refresh();
       }
     } catch {
-      showToast.error("ไม่สามารถยกเลิกการเชื่อมต่อได้");
+      showToast.error("Could not disconnect");
     } finally {
       setLoading(false);
     }
@@ -171,7 +171,7 @@ export function LineConnectCard({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      showToast.error("คัดลอกไม่สำเร็จ");
+      showToast.error("Could not copy");
     }
   };
 
@@ -181,7 +181,7 @@ export function LineConnectCard({
         <CardTitle className="flex items-center justify-between gap-2 text-base">
           <span className="flex items-center gap-2">
             <MessageCircle className="w-5 h-5 text-emerald-600" />
-            เชื่อมต่อ LINE OA
+            Connect LINE OA
           </span>
           <span
             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${
@@ -190,7 +190,7 @@ export function LineConnectCard({
                 : "bg-slate-50 text-slate-600 border-slate-200"
             }`}
           >
-            {status.linked ? "เชื่อมต่อแล้ว" : "ยังไม่เชื่อมต่อ"}
+            {status.linked ? "Connected" : "Not connected"}
           </span>
         </CardTitle>
       </CardHeader>
@@ -198,11 +198,11 @@ export function LineConnectCard({
         {status.linked ? (
           <div className="space-y-3">
             <dl className="grid grid-cols-[110px_1fr] gap-y-2">
-              <dt className="text-slate-500">ชื่อ LINE</dt>
+              <dt className="text-slate-500">LINE name</dt>
               <dd className="font-medium text-slate-800">
                 {status.lineDisplayName || "LINE User"}
               </dd>
-              <dt className="text-slate-500">เชื่อมต่อเมื่อ</dt>
+              <dt className="text-slate-500">Connected on</dt>
               <dd className="text-slate-700">
                 {status.linkedAt
                   ? formatDateTime(status.linkedAt)
@@ -210,13 +210,13 @@ export function LineConnectCard({
               </dd>
             </dl>
             <p className="text-xs text-slate-500">
-              ใช้งานใน LINE OA ได้ทันที: พิมพ์{" "}
+              Ready to use in LINE OA: send{" "}
               <code className="rounded bg-slate-100 px-1 py-0.5">งานของฉัน</code>{" "}
-              เพื่อดู/เปลี่ยนสถานะงาน หรือพิมพ์{" "}
+              to see or update your tasks, or send{" "}
               <code className="rounded bg-slate-100 px-1 py-0.5">
-                รหัสโปรเจกต์ รายละเอียดปัญหา
+                project-code issue-details
               </code>{" "}
-              เพื่อแจ้งปัญหา
+              to report an issue
             </p>
             <Button
               variant="outline"
@@ -226,13 +226,13 @@ export function LineConnectCard({
               className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
             >
               <Unlink className="w-4 h-4 mr-1.5" />
-              ยกเลิกการเชื่อมต่อ
+              Disconnect
             </Button>
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-slate-600">
-              เชื่อมต่อบัญชีบริษัทกับ LINE OA เพื่อรับแจ้งปัญหาและอัปเดตสถานะงานจากมือถือโดยตรง
+              Connect your company account to LINE OA to report issues and update task status from your phone
             </p>
 
             {status.lineLoginEnabled && (
@@ -240,10 +240,10 @@ export function LineConnectCard({
                 <div className="text-xs text-emerald-900">
                   <span className="font-semibold flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    วิธีแนะนำ: เชื่อมต่ออัตโนมัติใน 1 คลิก
+                    Recommended: connect automatically in one click
                   </span>
                   <span className="text-emerald-700">
-                    ไม่ต้องก๊อปหรือส่งรหัส พร้อมเพิ่มเพื่อน LINE OA ให้อัตโนมัติ
+                    No code to copy or send; LINE OA is added as a friend automatically
                   </span>
                 </div>
                 <a
@@ -251,7 +251,7 @@ export function LineConnectCard({
                   className="inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors shrink-0"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  เชื่อมต่อด้วย LINE (1 คลิก)
+                  Connect with LINE (1 click)
                 </a>
               </div>
             )}
@@ -261,10 +261,10 @@ export function LineConnectCard({
                 <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    รหัสหมดอายุแล้ว กรุณากดสร้างรหัสใหม่
+                    The code expired. Create a new one.
                   </div>
                   <p className="text-xs text-amber-700">
-                    รหัส <code className="font-mono">{status.activeToken.token}</code> หมดอายุเมื่อ{" "}
+                    Code <code className="font-mono">{status.activeToken.token}</code> expired at{" "}
                     {formatDateTime(status.activeToken.expiresAt, { timeOnly: true })}
                   </p>
                 </div>
@@ -272,11 +272,11 @@ export function LineConnectCard({
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-emerald-800 font-medium">
-                      เพิ่มเพื่อน LINE OA (ถ้ายังไม่เคยแอด) แล้วส่งรหัสนี้เข้าแชตภายใน 10 นาที:
+                      Add LINE OA as a friend (if you haven't) and send this code in the chat within 10 minutes:
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
                       <Clock className="w-3 h-3" />
-                      เหลือเวลา {formatRemaining(remainingMs)}
+                      {formatRemaining(remainingMs)} left
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 rounded-md bg-white border border-emerald-200 px-3 py-2">
@@ -292,11 +292,11 @@ export function LineConnectCard({
                     >
                       {copied ? (
                         <>
-                          <Check className="w-3.5 h-3.5 mr-1" /> คัดลอกแล้ว
+                          <Check className="w-3.5 h-3.5 mr-1" /> Copied
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 mr-1" /> คัดลอก
+                          <Copy className="w-3.5 h-3.5 mr-1" /> Copy
                         </>
                       )}
                     </Button>
@@ -312,7 +312,7 @@ export function LineConnectCard({
                           className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 transition-colors"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
-                          เพิ่มเพื่อน LINE OA
+                          Add LINE OA as friend
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
@@ -324,7 +324,7 @@ export function LineConnectCard({
                           className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 transition-colors"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          เปิดแชตส่งรหัส
+                          Open chat to send code
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
@@ -332,7 +332,7 @@ export function LineConnectCard({
                   )}
 
                   <div className="text-[11px] text-emerald-700">
-                    หมดอายุเวลา{" "}
+                    Expires at{" "}
                     {formatDateTime(status.activeToken.expiresAt, { timeOnly: true })}
                   </div>
                 </div>
@@ -354,12 +354,12 @@ export function LineConnectCard({
               >
                 <Link2 className="w-4 h-4 mr-1.5" />
                 {status.activeToken
-                  ? "สร้างรหัสใหม่"
+                  ? "Create new code"
                   : status.lineLoginEnabled
-                  ? "สร้างรหัสเชื่อมต่อ LINK- (สำรอง)"
+                  ? "Create LINK- code (fallback)"
                   : addFriendUrl
-                  ? "เชื่อมต่อ & เพิ่มเพื่อน LINE OA"
-                  : "สร้างรหัสเชื่อมต่อ LINE OA"}
+                  ? "Connect & add LINE OA"
+                  : "Create LINE OA link code"}
               </Button>
               {!status.activeToken && addFriendUrl && (
                 <a
@@ -369,7 +369,7 @@ export function LineConnectCard({
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                   <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
-                  เพิ่มเพื่อน LINE OA
+                  Add LINE OA as friend
                 </a>
               )}
             </div>

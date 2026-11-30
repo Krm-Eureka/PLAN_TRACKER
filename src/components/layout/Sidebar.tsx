@@ -29,7 +29,7 @@ const navigation = [
   { name: 'Tasks & Workspace', href: '/tasks', icon: ListTodo },
   { name: 'Projects', href: '/projects', icon: FolderKanban },
   { name: 'Issue Log', href: '/issues', icon: AlertTriangle },
-  { name: 'ปฏิทินทีม', href: '/weekly', icon: CalendarRange },
+  { name: 'Team Calendar', href: '/weekly', icon: CalendarRange },
   { name: 'Timeline', href: '/timeline', icon: GanttChartSquare },
   { name: 'Reports', href: '/reports', icon: PieChart, managerOnly: true },
 ];

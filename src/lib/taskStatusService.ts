@@ -76,7 +76,7 @@ export async function updateTaskStatusCore(params: {
     return {
       ok: false,
       status: 400,
-      message: "สถานะของงานหลักคำนวณจากงานย่อย กรุณาเปลี่ยนสถานะที่งานย่อยแทน",
+      message: "A parent task's status comes from its subtasks. Change the subtasks instead.",
     };
   }
 

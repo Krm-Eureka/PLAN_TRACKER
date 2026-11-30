@@ -50,8 +50,8 @@ export function NotificationDropdown() {
             // Push to local notifications list
             setNotifications(prev => [{
               id: `gcal-reminder-${ev.id}`,
-              title: `ใกล้ถึงเวลาประชุม`,
-              message: `${ev.summary} ใน ${minLeft} นาที${ev.location ? ` — ${ev.location}` : ''}`,
+              title: `Meeting starting soon`,
+              message: `${ev.summary} in ${minLeft} min${ev.location ? ` — ${ev.location}` : ''}`,
               is_read: "false",
               link: ev.hangoutLink || ev.htmlLink || null,
               created_at: new Date().toISOString(),
@@ -124,8 +124,8 @@ export function NotificationDropdown() {
           return [
             {
               id: "line-link-reminder",
-              title: "ยังไม่ได้เชื่อมต่อ LINE OA",
-              message: "คลิกเพื่อไปหน้า Settings เชื่อมต่อบัญชีสำหรับแจ้งปัญหาและอัปเดตงานผ่าน LINE",
+              title: "LINE OA not connected",
+              message: "Open Settings to connect your account for reporting issues and updating tasks via LINE",
               is_read: "false",
               link: "/settings",
               created_at: new Date().toISOString(),
@@ -233,7 +233,7 @@ export function NotificationDropdown() {
       window.dispatchEvent(new Event('refresh-tasks'));
     } catch (error) {
       console.error("Failed to execute action:", error);
-      alert("ไม่สามารถดำเนินการได้ โปรดลองอีกครั้ง");
+      alert("Something went wrong. Please try again.");
     }
   };
 

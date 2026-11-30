@@ -80,7 +80,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       const normalized = normalizeNewProjectCode(String(rawProjectCode));
       if (!normalized) {
         return NextResponse.json(
-          { status: "error", message: "รหัสโปรเจกต์ต้องเป็น ปี 2 หลัก + ประเภท (ตัวอักษร) + เลขที่ เช่น 26M030" },
+          { status: "error", message: "Project code must be a 2-digit year + type letters + number, e.g. 26M030" },
           { status: 400 }
         );
       }

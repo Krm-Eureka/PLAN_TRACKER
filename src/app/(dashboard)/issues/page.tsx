@@ -93,7 +93,7 @@ export default async function IssuesPage({
           Issue Log
         </h1>
         <p className="text-slate-500 text-sm">
-          รายการปัญหาแยกตามโปรเจกต์ (รับแจ้งจาก LINE OA และเว็บ โดยไม่กระทบวันที่ใน Master Plan)
+          Issues by project, reported from LINE OA and the web (does not change Master Plan dates)
         </p>
       </div>
 
@@ -105,7 +105,7 @@ export default async function IssuesPage({
       {totalPages > 1 && (
         <>
           <p className="text-center text-xs text-slate-500">
-            ทั้งหมด {issueTotal} รายการ · หน้าละ {ISSUES_PER_PAGE} (ใหม่สุดก่อน)
+            {issueTotal} issues · {ISSUES_PER_PAGE} per page (newest first)
           </p>
           <Pagination currentPage={page} totalPages={totalPages} />
         </>

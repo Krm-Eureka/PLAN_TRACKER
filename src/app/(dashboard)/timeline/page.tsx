@@ -62,7 +62,7 @@ export default async function TimelinePage() {
           <GanttChartSquare className="w-7 h-7 text-emerald-600" />
           Project Timeline
         </h1>
-        <p className="text-slate-500 text-sm">ทุกโปรเจกต์บนแกนเวลาเดียวกัน — เห็นงานซ้อน ช่วงว่าง และโปรเจกต์ที่เลยกำหนด</p>
+        <p className="text-slate-500 text-sm">All projects on one timeline — see overlaps, gaps and overdue projects</p>
       </div>
       <ProjectTimeline projects={projects} />
     </div>

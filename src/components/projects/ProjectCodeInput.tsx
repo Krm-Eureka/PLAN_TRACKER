@@ -64,9 +64,9 @@ export function ProjectCodeInput({ value, onChange }: Props) {
     <div>
       <div className="grid grid-cols-[60px_1fr_1fr_80px] gap-2">
         <div>
-          <span className="block text-[11px] text-slate-500 mb-0.5">ปี</span>
+          <span className="block text-[11px] text-slate-500 mb-0.5">Year</span>
           <input
-            aria-label="ปี (2 หลัก)"
+            aria-label="Year (2 digits)"
             inputMode="numeric"
             maxLength={2}
             value={year}
@@ -75,9 +75,9 @@ export function ProjectCodeInput({ value, onChange }: Props) {
           />
         </div>
         <div>
-          <span className="block text-[11px] text-slate-500 mb-0.5">ประเภท</span>
+          <span className="block text-[11px] text-slate-500 mb-0.5">Type</span>
           <input
-            aria-label="รหัสประเภท (ตัวอักษร)"
+            aria-label="Type code (letters)"
             list={listId}
             maxLength={4}
             value={type}
@@ -92,9 +92,9 @@ export function ProjectCodeInput({ value, onChange }: Props) {
           </datalist>
         </div>
         <div>
-          <span className="block text-[11px] text-slate-500 mb-0.5">เลขที่</span>
+          <span className="block text-[11px] text-slate-500 mb-0.5">Number</span>
           <input
-            aria-label="เลขที่"
+            aria-label="Number"
             inputMode="numeric"
             maxLength={5}
             value={no}
@@ -104,20 +104,20 @@ export function ProjectCodeInput({ value, onChange }: Props) {
           />
         </div>
         <div>
-          <span className="block text-[11px] text-slate-500 mb-0.5">เลขย่อย</span>
+          <span className="block text-[11px] text-slate-500 mb-0.5">Sub</span>
           <input
-            aria-label="เลขย่อย (ถ้ามี)"
+            aria-label="Sub-number (optional)"
             inputMode="decimal"
             maxLength={7}
             value={sub}
-            placeholder="ไม่มี"
+            placeholder="None"
             onChange={(e) => update({ sub: e.target.value.replace(/[^\d.]/g, "").slice(0, 7) })}
             className={inputCls}
           />
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-slate-500">รหัส:</span>
+        <span className="text-slate-500">Code:</span>
         <span className={`font-mono font-semibold ${code ? "text-emerald-700" : "text-slate-300"}`}>
           {code || `${year || "YY"}${type || "X"}000${sub ? `-${sub}` : ""}`}
         </span>
@@ -127,10 +127,10 @@ export function ProjectCodeInput({ value, onChange }: Props) {
             onClick={() => update({ no: String(nextNo) })}
             className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700 hover:bg-emerald-100"
           >
-            ใช้เลขถัดไป {buildProjectCode(year, type, nextNo, sub)}
+            Use next number {buildProjectCode(year, type, nextNo, sub)}
           </button>
         )}
-        {partial && <span className="text-amber-600">กรอกปี 2 หลัก, ประเภทเป็นตัวอักษร, เลขที่ และเลขย่อยเป็นตัวเลข (เช่น 1 หรือ 1.2)</span>}
+        {partial && <span className="text-amber-600">Enter a 2-digit year, letters for the type, and numbers for the number and sub-number (e.g. 1 or 1.2)</span>}
       </div>
     </div>
   );

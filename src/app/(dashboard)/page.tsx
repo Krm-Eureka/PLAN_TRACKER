@@ -211,7 +211,7 @@ export default async function Dashboard() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
-        <p className="text-slate-500">ภาพรวมโปรเจกต์และงานของคุณและแผนก</p>
+        <p className="text-slate-500">Overview of your and your department's projects and tasks</p>
       </div>
 
       <StatCards tasks={tasks} projects={projects} />

@@ -70,13 +70,13 @@ export async function POST(req: NextRequest) {
     };
     if (!names.name_en && !names.name_th) {
       return NextResponse.json(
-        { status: "error", message: "ต้องมีชื่อลูกค้าภาษาอังกฤษหรือภาษาไทยอย่างน้อย 1 ชื่อ" },
+        { status: "error", message: "Enter at least an English or a Thai customer name" },
         { status: 400 }
       );
     }
     const normalized_name = customerKey(names);
     if (!normalized_name) {
-      return NextResponse.json({ status: "error", message: "ชื่อลูกค้าไม่ถูกต้อง" }, { status: 400 });
+      return NextResponse.json({ status: "error", message: "Invalid customer name" }, { status: 400 });
     }
 
     const existing = await prisma.customer.findUnique({ where: { normalized_name } });
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           status: "error",
-          message: `มีลูกค้านี้อยู่แล้ว: ${customerDisplayName(existing)}`,
+          message: `Customer already exists: ${customerDisplayName(existing)}`,
           data: { ...existing, display_name: customerDisplayName(existing) },
         },
         { status: 409 }

@@ -37,14 +37,14 @@ export interface IssueItem {
 }
 
 const SEVERITY_OPTIONS = [
-  { value: "normal", label: "ทั่วไป" },
-  { value: "impact", label: "กระทบการผลิต" },
-  { value: "stop", label: "เครื่องหยุด (แจ้งหัวหน้าทันที)" },
+  { value: "normal", label: "Normal" },
+  { value: "impact", label: "Affects production" },
+  { value: "stop", label: "Machine stopped (alerts supervisors now)" },
 ] as const;
 
 const SEVERITY_BADGE: Record<string, { label: string; cls: string }> = {
-  stop: { label: "เครื่องหยุด", cls: "bg-red-600 text-white border-red-600" },
-  impact: { label: "กระทบการผลิต", cls: "bg-orange-50 text-orange-700 border-orange-200" },
+  stop: { label: "Machine stopped", cls: "bg-red-600 text-white border-red-600" },
+  impact: { label: "Affects production", cls: "bg-orange-50 text-orange-700 border-orange-200" },
 };
 
 export interface IssueProjectOption {
@@ -132,7 +132,7 @@ export function IssueListSection({
     e.preventDefault();
     const targetProjectId = fixedProjectId || selectedProjectId;
     if (!targetProjectId || !description.trim()) {
-      showToast.error("กรุณาเลือกโปรเจกต์และกรอกรายละเอียดปัญหา");
+      showToast.error("Choose a project and describe the issue");
       return;
     }
 
@@ -168,12 +168,12 @@ export function IssueListSection({
         setDescription("");
         setSeverity("normal");
         setShowForm(false);
-        showToast.success(`บันทึกปัญหา ${created.issue_code} เรียบร้อยแล้ว`);
+        showToast.success(`Issue ${created.issue_code} saved`);
         router.refresh();
       }
     } catch (error: any) {
       showToast.error(
-        error?.response?.data?.message || "ไม่สามารถบันทึกปัญหาได้"
+        error?.response?.data?.message || "Could not save the issue"
       );
     } finally {
       setSubmitting(false);
@@ -198,12 +198,12 @@ export function IssueListSection({
               : item
           )
         );
-        showToast.success(`อัปเดตสถานะเป็น ${nextStatus} แล้ว`);
+        showToast.success(`Status updated to ${nextStatus}`);
         router.refresh();
       }
     } catch (error: any) {
       showToast.error(
-        error?.response?.data?.message || "ไม่สามารถอัปเดตสถานะได้"
+        error?.response?.data?.message || "Could not update the status"
       );
     } finally {
       setUpdatingId(null);
@@ -247,14 +247,14 @@ export function IssueListSection({
           {item.description}
         </p>
         <p className="text-xs text-slate-500">
-          ผู้แจ้ง: {item.reporter_name} ·{" "}
+          Reported by: {item.reporter_name} ·{" "}
           {formatDateTime(item.created_at)}
         </p>
       </div>
 
       <div className="shrink-0">
         <select
-          aria-label={`สถานะของ ${item.issue_code}`}
+          aria-label={`Status of ${item.issue_code}`}
           value={item.status}
           disabled={updatingId === item.id}
           onChange={(e) => handleStatusChange(item.id, e.target.value)}
@@ -285,7 +285,7 @@ export function IssueListSection({
                   : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               }`}
             >
-              {st === "ALL" ? "ทั้งหมด" : st}
+              {st === "ALL" ? "All" : st}
             </button>
           ))}
         </div>
@@ -297,7 +297,7 @@ export function IssueListSection({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="ค้นหารหัส / ปัญหา / ผู้แจ้ง..."
+              placeholder="Search code / issue / reporter…"
               className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
           </div>
@@ -308,7 +308,7 @@ export function IssueListSection({
             className="bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
           >
             <Plus className="w-4 h-4 mr-1" />
-            แจ้งปัญหาใหม่
+            Report issue
           </Button>
         </div>
       </div>
@@ -336,7 +336,7 @@ export function IssueListSection({
                       );
                       setSelectedProjectId(hit ? hit.id : "");
                     }}
-                    placeholder="พิมพ์รหัสหรือชื่อโปรเจกต์ เช่น 26LA004"
+                    placeholder="Type a project code or name, e.g. 26LA004"
                     className="w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
                   />
                   <datalist id="issue-project-options">
@@ -345,13 +345,13 @@ export function IssueListSection({
                     ))}
                   </datalist>
                   {projectQuery && !selectedProjectId && (
-                    <p className="mt-1 text-[11px] text-amber-600">เลือกโปรเจกต์จากรายการที่แสดง</p>
+                    <p className="mt-1 text-[11px] text-amber-600">Choose a project from the list</p>
                   )}
                 </div>
               )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  ความรุนแรง
+                  Severity
                 </label>
                 <select
                   value={severity}
@@ -367,14 +367,14 @@ export function IssueListSection({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  รายละเอียดปัญหา (ไม่กระทบวันที่ Master Plan)
+                  Issue details (does not change Master Plan dates)
                 </label>
                 <textarea
                   rows={3}
                   maxLength={MAX_ISSUE_DESCRIPTION_LENGTH}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="ระบุปัญหาที่พบ..."
+                  placeholder="Describe the problem…"
                   className="w-full rounded-md border border-slate-200 bg-white p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
                 <div className="mt-1 text-right text-[11px] text-slate-400 tabular-nums">
@@ -388,7 +388,7 @@ export function IssueListSection({
                   size="sm"
                   onClick={() => setShowForm(false)}
                 >
-                  ยกเลิก
+                  Cancel
                 </Button>
                 <Button
                   type="submit"
@@ -396,7 +396,7 @@ export function IssueListSection({
                   disabled={submitting || !description.trim()}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
-                  {submitting ? "กำลังบันทึก..." : "บันทึกปัญหา"}
+                  {submitting ? "Saving…" : "Save issue"}
                 </Button>
               </div>
             </form>
@@ -407,7 +407,7 @@ export function IssueListSection({
       {filteredIssues.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center text-slate-400">
           <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-40" />
-          <p className="text-sm">ยังไม่มีรายการปัญหาในเงื่อนไขที่เลือก</p>
+          <p className="text-sm">No issues match the current filters</p>
         </div>
       ) : groupByProject ? (
         <div className="space-y-4">
@@ -430,8 +430,8 @@ export function IssueListSection({
                     </Link>
                     <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                       {openCount > 0
-                        ? `ค้าง ${openCount} / ทั้งหมด ${group.items.length}`
-                        : `ทั้งหมด ${group.items.length}`}
+                        ? `${openCount} open / ${group.items.length} total`
+                        : `${group.items.length} total`}
                     </span>
                   </CardTitle>
                 </CardHeader>

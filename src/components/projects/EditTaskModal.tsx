@@ -1,4 +1,6 @@
 "use client"
+import { PhaseTagPicker } from "@/components/tasks/PhaseTags";
+import { phaseTagsOf } from "@/constants/phaseTags";
 
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -12,7 +14,8 @@ import { formatDateYYYYMMDD } from '@/utils/date'
 import { getAutoAdjustedPercent } from '@/utils/status'
 import { useSession } from 'next-auth/react'
 import { TaskDiscussion } from '@/components/tasks/TaskDiscussion'
-
+
+
 import { TaskTypeSelect } from "@/components/tasks/TaskTypeSelect";
 import { DateInput } from "@/components/ui/DateInput";
 interface EditTaskModalProps {
@@ -362,6 +365,14 @@ export function EditTaskModal({
               onChange={(v) => handleCustomDataChange('task_type', v || undefined)}
             />
           </div>
+
+          <PhaseTagPicker
+            value={phaseTagsOf(formData.custom_data)}
+            onChange={(tags) => {
+              handleCustomDataChange('phase_tags', tags);
+              handleCustomDataChange('phase', undefined);
+            }}
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="md:col-span-1">

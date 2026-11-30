@@ -1,7 +1,9 @@
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterProjectsByDepartment } from "@/lib/permissions";
+import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
+import { ReportDeptSelect } from "@/components/reports/ReportDeptSelect";
+import Link from "next/link";
 import { ExportDepartmentPDFButton } from "@/components/projects/ExportDepartmentPDFButton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileText, PieChart, Activity, CheckCircle2, AlertTriangle, AlertCircle, PauseCircle } from "lucide-react";
@@ -12,8 +14,13 @@ import { isDoneStatus, isProgressStatus, isReviewStatus, isHoldStatus, isCancelS
 
 export const dynamic = 'force-dynamic';
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const ctx = await getSessionContext();
+  const sp = await searchParams;
 
   if (!ctx?.email) {
     return (
@@ -47,11 +54,27 @@ export default async function ReportsPage() {
   let tasks: any[] = [];
   let rawUsers: any[] = [];
   let departments: any[] = [];
+  let allTasks: any[] = [];
+  let accessible: any[] = [];
+
+  // Scope: own department by default; organization-wide viewers can pick a department or all
+  const canSeeAll = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
+  let myDept = (ctx.department || "").toLowerCase();
+  let selected = myDept;
 
   try {
     const [rawProjects, rawTasks, fetchedUsers, fetchedDepts] = await Promise.all([
-      prisma.project.findMany({ orderBy: { created_at: 'desc' } }),
-      prisma.task.findMany(),
+      prisma.project.findMany({
+        orderBy: { created_at: 'desc' },
+        include: { departments: { select: { department_id: true } } },
+      }),
+      prisma.task.findMany({
+        select: {
+          id: true, project_id: true, task_name: true, status: true, start_date: true, due_date: true,
+          update_date: true, assignee_id: true, assignee_name: true, percent_complete: true,
+          parent_task_id: true, custom_data: true, created_at: true, updated_at: true,
+        },
+      }),
       prisma.user.findMany(),
       prisma.department.findMany()
     ]);
@@ -64,50 +87,81 @@ export default async function ReportsPage() {
       name: dept.department_name
     }));
 
-    // Serialize dates for client
+    if (!myDept) {
+      const me = rawUsers.find(u => (u.email || '').toLowerCase() === ctx.email.toLowerCase());
+      myDept = String(me?.department_id || '').toLowerCase();
+    }
+    const wanted = String(sp.dept || '').toLowerCase();
+    selected = canSeeAll && wanted ? wanted : myDept;
+
     const formattedProjects = rawProjects.map((proj: any) => ({
       ...proj,
       start_date: proj.start_date || "",
       end_date: proj.end_date || "",
       created_at: proj.created_at ? proj.created_at.toISOString() : "",
       updated_at: proj.updated_at ? proj.updated_at.toISOString() : "",
+      _deptCodes: projectDepartmentCodes(proj, fetchedDepts as any[]).map((c: string) => c.toLowerCase()),
     }));
 
-    filteredProjects = await filterProjectsByDepartment(ctx, formattedProjects);
+    accessible = await filterProjectsByDepartment(ctx, formattedProjects);
+    filteredProjects = selected === 'all'
+      ? accessible
+      : accessible.filter((p: any) => (p._deptCodes as string[]).includes(selected));
 
-    const validProjectIds = new Set(filteredProjects.map((proj: any) => String(proj.id)));
-    tasks = rawTasks.filter((rawTask: any) => rawTask.project_id && validProjectIds.has(rawTask.project_id)).map((rawTask: any) => ({
+    allTasks = rawTasks.map((rawTask: any) => ({
       ...rawTask,
       start_date: rawTask.start_date || "",
       due_date: rawTask.due_date || "",
       created_at: rawTask.created_at ? rawTask.created_at.toISOString() : "",
       updated_at: rawTask.updated_at ? rawTask.updated_at.toISOString() : "",
     }));
+    const validProjectIds = new Set(filteredProjects.map((proj: any) => String(proj.id)));
+    tasks = allTasks.filter((t: any) => t.project_id && validProjectIds.has(t.project_id));
   } catch (err) {
     console.error("Failed to fetch data for report:", err);
   }
 
-  let myDept = ctx.department;
-  if (!myDept && ctx.email) {
-    const me = rawUsers.find(u => (u.email || '').toLowerCase() === ctx.email.toLowerCase());
-    if (me) myDept = me.department_id || '';
+  const deptName = (code: string) =>
+    departments.find(d => String(d.department_id).toLowerCase() === code || String(d.id).toLowerCase() === code)?.department_name || code;
+  const scopeLabel = selected === 'all' ? 'all departments' : (deptName(selected) || 'your department');
+  const myDeptName = selected === 'all' ? 'All' : deptName(selected);
+
+  // Department comparison (organization-wide viewers): projects can belong to several departments
+  const tasksByProject = new Map<string, any[]>();
+  for (const t of allTasks) {
+    if (!t.project_id) continue;
+    const arr = tasksByProject.get(t.project_id) || [];
+    arr.push(t);
+    tasksByProject.set(t.project_id, arr);
   }
-  let myDeptName = myDept;
-  if (myDept && myDept !== 'All') {
-    const deptInfo = departments.find(d => d.id === myDept || d.department_id === myDept);
-    if (deptInfo && deptInfo.department_name) myDeptName = deptInfo.department_name;
-  }
+  const deptRows = canSeeAll
+    ? departments
+        .map(d => {
+          const code = String(d.department_id).toLowerCase();
+          const ps = accessible.filter((p: any) => (p._deptCodes as string[]).includes(code));
+          let open = 0, overdue = 0;
+          for (const p of ps) for (const t of tasksByProject.get(p.id) || []) {
+            const cat = getTaskReportCategory(t as any);
+            if (cat === 'OVERDUE') overdue++;
+            if (cat === 'OVERDUE' || cat === 'IN_PROGRESS' || cat === 'TO_DO' || cat === 'HOLD') open++;
+          }
+          const active = ps.filter((p: any) => !isDoneStatus(p.status) && !isCancelStatus(p.status)).length;
+          return { code, name: d.department_name || code, projects: ps.length, active, open, overdue };
+        })
+        .filter(r => r.projects > 0)
+        .sort((a, b) => b.projects - a.projects)
+    : [];
 
   const totalProjects = filteredProjects.length;
   const completedProjects = filteredProjects.filter(p => isDoneStatus(p.status)).length;
   const inProgressProjects = filteredProjects.filter(p => isProgressStatus(p.status)).length;
-  
+
   // Tasks breakdown
   const totalTasks = tasks.length;
   let completedTasks = 0, inProgressTasks = 0, holdTasks = 0, overdueTasks = 0;
-  
+
   const taskStatusCounts = { todo: 0, inProgress: 0, review: 0, done: 0, hold: 0, cancel: 0 };
-  
+
   tasks.forEach(t => {
     // 1. Calculate for Top Summary Cards
     const cat = getTaskReportCategory(t as any);
@@ -158,12 +212,18 @@ export default async function ReportsPage() {
             Reports & Analytics
           </h1>
           <p className="text-slate-500 mt-1">
-            {(!myDeptName || myDeptName === 'All') 
-              ? 'Overview of all projects and tasks across all departments'
-              : `Overview of ${myDeptName} department projects and tasks`}
+            {selected === 'all'
+              ? 'Projects and tasks across all departments'
+              : `Projects and tasks of ${scopeLabel}`}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {canSeeAll && (
+            <ReportDeptSelect
+              value={selected || 'all'}
+              options={deptRows.map(r => ({ code: r.code, name: r.name, count: r.projects }))}
+            />
+          )}
           <ExportDepartmentPDFButton
             projects={filteredProjects}
             users={rawUsers as any[]}
@@ -270,7 +330,7 @@ export default async function ReportsPage() {
         <Card className="border-slate-200 shadow-sm col-span-1">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Tasks Status Overview</CardTitle>
-            <CardDescription>Breakdown of all {tasks.length} tasks in department</CardDescription>
+            <CardDescription>Breakdown of all {tasks.length} tasks in {scopeLabel}</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
             <TaskStatusPieChart data={pieData} />
@@ -287,6 +347,43 @@ export default async function ReportsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {deptRows.length > 0 && (
+        <Card className="border-slate-200 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-base sm:text-lg">Departments</CardTitle>
+            <CardDescription>A project shared by several departments counts in each of them</CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-slate-500">
+                <tr className="border-b border-slate-100">
+                  <th className="py-2 pr-3 font-medium">Department</th>
+                  <th className="py-2 pr-3 text-right font-medium">Projects</th>
+                  <th className="py-2 pr-3 text-right font-medium">Active</th>
+                  <th className="py-2 pr-3 text-right font-medium">Open tasks</th>
+                  <th className="py-2 text-right font-medium">Overdue tasks</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {deptRows.map(r => (
+                  <tr key={r.code} className={r.code === selected ? 'bg-indigo-50/50' : ''}>
+                    <td className="py-2 pr-3">
+                      <Link href={`/reports?dept=${encodeURIComponent(r.code)}`} className="font-medium text-slate-800 hover:text-indigo-700 hover:underline">
+                        {r.name}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{r.projects}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{r.active}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{r.open}</td>
+                    <td className={`py-2 text-right tabular-nums ${r.overdue ? 'font-semibold text-rose-600' : 'text-slate-400'}`}>{r.overdue}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

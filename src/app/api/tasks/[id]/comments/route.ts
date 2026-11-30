@@ -92,7 +92,7 @@ export async function POST(
           data: {
             id: crypto.randomUUID(),
             user_id: mentionId,
-            title: `มีการพูดถึงคุณใน Task`,
+            title: `You were mentioned in a task`,
             message: content.length > 50 ? content.substring(0, 50) + "..." : content,
             type: "mention",
             related_task_id: task_id,

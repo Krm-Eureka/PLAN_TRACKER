@@ -39,13 +39,13 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       short_name_th: body.short_name_th !== undefined ? clean(body.short_name_th, 40) : current.short_name_th,
     };
     if (!names.name_en && !names.name_th) {
-      return NextResponse.json({ status: "error", message: "ต้องมีชื่ออังกฤษหรือไทย" }, { status: 400 });
+      return NextResponse.json({ status: "error", message: "Enter an English or a Thai name" }, { status: 400 });
     }
     const normalized_name = customerKey(names);
     const clash = await prisma.customer.findUnique({ where: { normalized_name } });
     if (clash && clash.id !== id) {
       return NextResponse.json(
-        { status: "error", message: `ชื่อซ้ำกับ ${customerDisplayName(clash)} — ใช้ "รวมลูกค้า" แทน` },
+        { status: "error", message: `Same name as ${customerDisplayName(clash)} — use "Merge" instead` },
         { status: 409 }
       );
     }
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const body: any = parsed.data;
     const into = String(body.into || "");
     if (!into || into === id) {
-      return NextResponse.json({ status: "error", message: "ต้องระบุลูกค้าปลายทาง" }, { status: 400 });
+      return NextResponse.json({ status: "error", message: "Choose the customer to merge into" }, { status: 400 });
     }
     const [from, target] = await Promise.all([
       prisma.customer.findUnique({ where: { id } }),

@@ -1,4 +1,6 @@
 "use client"
+import { PhaseTagList } from "@/components/tasks/PhaseTags";
+import { phaseTagsOf } from "@/constants/phaseTags";
 
 import React, { useState } from "react"
 import Link from "next/link"
@@ -22,9 +24,9 @@ interface TasksTableProps {
 }
 
 const STATUS_FILTER_LABEL: Record<string, string> = {
-  all: "ทั้งหมด",
-  open: "ยังไม่เสร็จ",
-  overdue: "เลยกำหนด",
+  all: "All",
+  open: "Not done",
+  overdue: "Overdue",
   Hold: "On Hold",
   Cancel: "Cancelled",
 }
@@ -79,7 +81,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
     // 3. ค้นหา: ชื่องาน รหัส/ชื่อโปรเจกต์ ผู้รับผิดชอบ
     if (!searchTerm) return true
     const q = searchTerm.toLowerCase()
-    return [t.task_name, t.project_code, t.project_name, t.assignee, t.assignee_name]
+    return [t.task_name, t.project_code, t.project_name, t.assignee, t.assignee_name, ...phaseTagsOf((t as { custom_data?: unknown }).custom_data)]
       .some(v => String(v || "").toLowerCase().includes(q))
   })
 
@@ -125,7 +127,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
           <input
             type="text"
             className="block w-full pl-10 pr-3 py-2 border border-slate-200 rounded-lg leading-5 bg-slate-50 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 sm:text-sm transition-colors"
-            placeholder="ค้นหาชื่องาน, รหัส/ชื่อโปรเจกต์ หรือผู้รับผิดชอบ..."
+            placeholder="Search task, project code/name, assignee or tag…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -170,9 +172,9 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
               {STATUS_FILTER_LABEL[statusFilter] ?? statusFilter}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[160px]">
-              <DropdownMenuItem onClick={() => setStatusFilter("open")} className="cursor-pointer font-medium">ยังไม่เสร็จ</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("overdue")} className="cursor-pointer font-medium text-rose-600">เลยกำหนด</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("all")} className="cursor-pointer">ทั้งหมด</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setStatusFilter("open")} className="cursor-pointer font-medium">Not done</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setStatusFilter("overdue")} className="cursor-pointer font-medium text-rose-600">Overdue</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setStatusFilter("all")} className="cursor-pointer">All</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setStatusFilter("To Do")} className={`cursor-pointer ${getStatusTextColor("To Do")} font-medium`}>To Do</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setStatusFilter("In Progress")} className={`cursor-pointer ${getStatusTextColor("In Progress")} font-medium`}>In Progress</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setStatusFilter("Review")} className={`cursor-pointer ${getStatusTextColor("Review")} font-medium`}>Review</DropdownMenuItem>
@@ -289,9 +291,12 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                               <span className="font-medium text-slate-900 group-hover:text-emerald-600 transition-colors block w-full max-w-xs truncate" title={task.task_name}>
                                 {task.task_name || "Untitled Task"}
                               </span>
-                              {task.task_order && (
-                                <span className="text-[10px] text-slate-400 font-mono">#{task.task_order}</span>
-                              )}
+                              <span className="flex items-center gap-1.5">
+                                <PhaseTagList tags={phaseTagsOf((task as { custom_data?: unknown }).custom_data)} size="xs" />
+                                {task.task_order && (
+                                  <span className="text-[10px] text-slate-400 font-mono">#{task.task_order}</span>
+                                )}
+                              </span>
                             </td>
                             <td className="px-6 py-4 text-center whitespace-nowrap w-[1%]">
                               {projectId ? (
@@ -382,6 +387,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                         <span className="font-medium text-slate-900 group-hover:text-emerald-600 transition-colors block w-full max-w-xs truncate" title={task.task_name}>
                           {task.task_name || "Untitled Task"}
                         </span>
+                        <PhaseTagList tags={phaseTagsOf((task as { custom_data?: unknown }).custom_data)} size="xs" />
                         {task.task_order && (
                           <span className="text-[10px] text-slate-400 font-mono">#{task.task_order}</span>
                         )}

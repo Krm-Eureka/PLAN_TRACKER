@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
  * เนื้อหาถูก render ค้างไว้ (แค่ซ่อน) เพื่อให้ modal ของแต่ละปุ่มไม่หายตอนเมนูปิด
  * ใส่ data-keep-open ให้ส่วนที่ต้องเปิดเมนูค้างไว้ (เช่น dropdown ย่อย)
  */
-export function MoreActions({ children, label = "เพิ่มเติม" }: { children: ReactNode; label?: string }) {
+export function MoreActions({ children, label = "More" }: { children: ReactNode; label?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 

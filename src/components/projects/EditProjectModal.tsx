@@ -158,7 +158,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">รหัสโปรเจกต์ <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">ปี + ประเภท + เลขที่ เช่น 26M030</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project code <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">year + type + number, e.g. 26M030</span></label>
               <input
                 name="project_code"
                 type="text"
@@ -170,7 +170,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">ชื่อโปรเจกต์ <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project name <span className="text-red-500">*</span></label>
               <input
                 name="project_name"
                 type="text"
@@ -185,7 +185,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">ลูกค้า</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Customer</label>
               <CustomerPicker
                 customerId={formData.customer_id}
                 initialLabel={project.client_name || ''}
@@ -197,7 +197,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
             
             {/* Departments Multi-select Checkboxes */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">แผนกที่ร่วมงาน <span className="text-xs font-normal text-slate-400">เลือกได้หลายแผนก · แผนกในรายการนี้เห็นรายละเอียดโปรเจกต์</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Departments <span className="text-xs font-normal text-slate-400">choose one or more · these departments can see project details</span></label>
               <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 max-h-44 overflow-y-auto">
                 <div className="flex flex-wrap gap-2">
                   {departments.length > 0 ? departments.map(dept => {
@@ -230,7 +230,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบหลัก (Responsible)</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Responsible</label>
             <ManagerMultiSelect
               users={users}
               value={formData.manager_ids}
@@ -275,7 +275,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
                 <option value="Cancelled">Cancelled</option>
               </select>
               <p className="mt-1 text-xs text-slate-400">
-                ถ้ามี task ระบบจะตั้งสถานะตามความคืบหน้าให้เอง (ตั้งเองได้เฉพาะ On Hold / Cancelled)
+                With tasks, status follows task progress automatically (you can only set On Hold / Cancelled yourself)
               </p>
             </div>
             <div>

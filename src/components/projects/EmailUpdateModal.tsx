@@ -9,7 +9,8 @@ import { exportToPDF } from '@/utils/export';
 import { Task } from 'gantt-task-react';
 import { useSession } from 'next-auth/react';
 
-import { useEscapeToClose } from "@/hooks/useEscapeToClose";
+import { useEscapeToClose } from "@/hooks/useEscapeToClose";
+
 import { RecipientInput } from "@/components/ui/RecipientInput";
 import { formatRecipients, mergeRecipients, parseRecipients } from "@/utils/recipients";
 interface EmailUpdateModalProps {
@@ -280,7 +281,7 @@ export function EmailUpdateModal({ isOpen, onClose, project, tasks, ganttTasks }
                 onChange={setTo}
                 suggestions={threadPeople}
                 exclude={[session?.user?.email || '']}
-                placeholder="พิมพ์ชื่อหรืออีเมล เช่น sukit แล้วเลือกจากรายการ"
+                placeholder="Type a name or email, then pick from the list"
               />
             </div>
             <div>

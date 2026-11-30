@@ -29,11 +29,11 @@ export function RescheduleProjectButton({ project }: RescheduleProjectButtonProp
         }}
         variant="outline"
         size="sm"
-        title="เลื่อนแผนโปรเจกต์"
+        title="Reschedule project"
         className="gap-1.5 text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
       >
         <CalendarClock className="w-4 h-4" />
-        <span className="hidden sm:inline">เลื่อนแผน</span>
+        <span className="hidden sm:inline">Reschedule</span>
       </Button>
 
       <RescheduleProjectModal

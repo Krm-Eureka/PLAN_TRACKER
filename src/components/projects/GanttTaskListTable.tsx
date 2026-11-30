@@ -1,3 +1,5 @@
+import { PhaseTagList } from "@/components/tasks/PhaseTags";
+import { phaseTagsOf } from "@/constants/phaseTags";
 import React from 'react';
 import { Task } from 'gantt-task-react';
 import { ChevronDown, ChevronRight, Clock } from 'lucide-react';
@@ -102,6 +104,7 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
                   {expandedParents.has(t.id) ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                 </div>
               )}
+              <PhaseTagList tags={phaseTagsOf(taskDataMap.get(t.id)?.custom_data)} size="xs" max={2} />
               {t.isOverdue && !isCancelled && <span title="Overdue"><Clock className="w-3.5 h-3.5 text-red-500 shrink-0" /></span>}
               {/* คลิกครั้งเดียวเปิดรายละเอียด (เดิมต้องดับเบิลคลิกโดยไม่มีอะไรบอก) */}
               <button
@@ -109,7 +112,7 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
                 draggable={false}
                 onClick={(e) => { e.stopPropagation(); onTaskDoubleClick(t); }}
                 className={`truncate text-left cursor-pointer hover:underline hover:text-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 rounded-sm ${isCancelled ? 'line-through text-slate-400' : t.isOverdue ? 'text-red-600' : ''}`}
-                title={`${t.name} — คลิกเพื่อดูรายละเอียด`}
+                title={`${t.name} — click for details`}
               >
                 {t.name}
               </button>
@@ -144,7 +147,7 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
             <div className="w-[120px] hidden sm:flex items-center justify-center px-1 gap-1 group/row">
               <select
                 disabled={isCancelled || t.type === 'project'}
-                title={t.type === 'project' ? 'สถานะของงานหลักคำนวณจากงานย่อย' : undefined}
+                title={t.type === 'project' ? 'A parent task\'s status comes from its subtasks' : undefined}
                 className={`flex-1 text-xs rounded border outline-none h-7 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${statusClass(t.originalStatus || '', t.isOverdue)} cursor-pointer`}
                 value={t.originalStatus}
                 onChange={(e) => onStatusChange(t.id, e.target.value, t.name)}

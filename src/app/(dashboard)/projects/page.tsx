@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/utils/personName";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
@@ -206,12 +207,12 @@ export default async function ProjectsPage({
             <FolderKanban className="w-8 h-8 text-emerald-600" />
             Projects Portfolio
           </h1>
-          <p className="text-slate-500 mt-1">ติดตามโปรเจกต์ของทุกแผนกในที่เดียว</p>
+          <p className="text-slate-500 mt-1">Track every department's projects in one place</p>
         </div>
         <div className="flex items-center gap-2">
           {canImport && (
             <Link href="/projects/import" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              นำเข้าจากชีต
+              Import from sheet
             </Link>
           )}
           <AddProjectButton users={users} departments={departments} />
@@ -221,12 +222,12 @@ export default async function ProjectsPage({
       <div className="flex flex-wrap items-center gap-2">
         <Link href={qs({ scope: 'mine', page: undefined })}>
           <Badge variant={scope === 'mine' ? 'default' : 'outline'} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full ${scope === 'mine' ? 'bg-emerald-600 hover:bg-emerald-700' : 'hover:bg-slate-100 text-slate-600'}`}>
-            โปรเจกต์ของฉัน / แผนก
+            My projects / department
           </Badge>
         </Link>
         <Link href={qs({ scope: 'all', page: undefined })}>
           <Badge variant={scope === 'all' ? 'default' : 'outline'} className={`cursor-pointer px-3 py-1.5 text-sm rounded-full ${scope === 'all' ? 'bg-slate-800 hover:bg-slate-900' : 'hover:bg-slate-100 text-slate-600'}`}>
-            ทุกแผนก (ดูรายชื่อ / แจ้งปัญหา)
+            All departments (list / report issues)
           </Badge>
         </Link>
       </div>
@@ -238,7 +239,7 @@ export default async function ProjectsPage({
           <input
             name="search"
             defaultValue={search}
-            placeholder="ค้นหารหัส ชื่อโปรเจกต์ หรือลูกค้า"
+            placeholder="Search code, project name or customer"
             className="h-9 w-full rounded-lg border border-slate-200 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
           />
           {scope === "all" && <input type="hidden" name="scope" value="all" />}
@@ -248,7 +249,7 @@ export default async function ProjectsPage({
           {sort !== "code" && <input type="hidden" name="sort" value={sort} />}
         </form>
         <div className="flex flex-wrap items-center gap-1">
-          {([["", "ทั้งหมด"], ["active", "กำลังทำ"], ["overdue", "เลยกำหนด"], ["hold", "พักไว้"], ["done", "เสร็จแล้ว"]] as const).map(([k, label]) => (
+          {([["", "All"], ["active", "Active"], ["overdue", "Overdue"], ["hold", "On hold"], ["done", "Done"]] as const).map(([k, label]) => (
             <Link
               key={k || "all"}
               href={qs({ status: k || undefined, page: undefined })}
@@ -259,7 +260,7 @@ export default async function ProjectsPage({
           ))}
         </div>
         <div className="flex items-center gap-1">
-          {([["code", "รหัส"], ["due", "กำหนดส่ง"], ["updated", "แก้ล่าสุด"]] as const).map(([k, label]) => (
+          {([["code", "Code"], ["due", "Due date"], ["updated", "Last updated"]] as const).map(([k, label]) => (
             <Link
               key={k}
               href={qs({ sort: k === "code" ? undefined : k, page: undefined })}
@@ -269,17 +270,17 @@ export default async function ProjectsPage({
             </Link>
           ))}
           <span className="mx-1 h-5 w-px bg-slate-200" />
-          <Link href={qs({ view: undefined, page: undefined })} title="รายการ" aria-label="มุมมองรายการ"
+          <Link href={qs({ view: undefined, page: undefined })} title="List" aria-label="List view"
             className={`rounded-md p-1.5 ${view === "list" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
             <List className="h-4 w-4" />
           </Link>
-          <Link href={qs({ view: "cards", page: undefined })} title="การ์ด" aria-label="มุมมองการ์ด"
+          <Link href={qs({ view: "cards", page: undefined })} title="Cards" aria-label="Card view"
             className={`rounded-md p-1.5 ${view === "cards" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
             <LayoutGrid className="h-4 w-4" />
           </Link>
         </div>
       </div>
-      <p className="-mt-3 px-1 text-xs text-slate-400">พบ {total} โปรเจกต์</p>
+      <p className="-mt-3 px-1 text-xs text-slate-400">{total} projects</p>
 
       {scope === 'all' && departments.length > 0 && (
         <div className="flex flex-wrap gap-2 items-center bg-slate-50/50 p-3 rounded-xl border border-slate-100">
@@ -362,7 +363,7 @@ export default async function ProjectsPage({
                       {isOverdue && (
                         <div className="bg-rose-500 text-white text-[11px] font-bold px-3 py-1.5 flex items-center justify-center gap-1.5 shadow-sm relative z-10">
                           <AlertCircle className="w-3.5 h-3.5 animate-pulse" />
-                          โปรเจกต์ล่าช้า! โปรดเร่งติดตามความคืบหน้าด่วน
+                          Project overdue — follow up on progress now
                         </div>
                       )}
                       <CardHeader className="pb-4 relative pt-5 z-10">
@@ -376,8 +377,8 @@ export default async function ProjectsPage({
                             </Badge>
                           </div>
                           {project._locked ? (
-                            <span title="แผนกอื่น: ดูข้อมูลสรุปและแจ้งปัญหาได้" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-                              <Lock className="w-3 h-3" /> แผนกอื่น
+                            <span title="Other department: summary view and issue reporting only" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                              <Lock className="w-3 h-3" /> Other dept.
                             </span>
                           ) : (
                             <div className="flex items-center gap-1 z-10 relative">
@@ -453,12 +454,12 @@ export default async function ProjectsPage({
                                 })}
                                 {(project._managerIds as string[]).length > 0 && (
                                   <div className="flex gap-2">
-                                    <span className="font-medium text-slate-700 shrink-0">ผู้รับผิดชอบหลัก:</span>
+                                    <span className="font-medium text-slate-700 shrink-0">Responsible:</span>
                                     <span className="truncate">
                                       {(project._managerIds as string[])
                                         .map((mid) => {
                                           const mUser = users.find(u => String(u.id) === mid || String(u.emp_id) === mid);
-                                          return mUser ? (mUser.name_en || mUser.name_th || mUser.email) : mid;
+                                          return mUser ? shortPersonName(mUser) : mid;
                                         })
                                         .join(', ')}
                                     </span>

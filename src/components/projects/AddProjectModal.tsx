@@ -16,8 +16,6 @@ import { DateInput } from "@/components/ui/DateInput";
 import { ProjectCodeInput } from "@/components/projects/ProjectCodeInput";
 import { CustomerPicker } from "@/components/projects/CustomerPicker";
 import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
-import { PhaseTemplatePicker } from "@/components/projects/PhaseTemplatePicker";
-import { DEFAULT_PHASES, type ProjectPhaseCode } from "@/constants/projectPhases";
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -42,7 +40,6 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     manager_ids: [] as string[],
     customer_id: '',
     client_name: '',
-    phase_template: DEFAULT_PHASES as ProjectPhaseCode[],
     start_date: formatDateYYYYMMDD(new Date()),
     end_date: formatDateYYYYMMDD(new Date(Date.now() + 30 * 86400000)), // Default 1 month
     status: 'Planning',
@@ -75,7 +72,6 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
         manager_ids: session?.id ? [session.id as string] : [],
         customer_id: '',
         client_name: '',
-        phase_template: DEFAULT_PHASES,
         start_date: formatDateYYYYMMDD(new Date()),
         end_date: formatDateYYYYMMDD(new Date(Date.now() + 30 * 86400000)),
         status: 'Planning',
@@ -97,7 +93,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     e.preventDefault()
 
     if (!formData.project_code || !formData.project_name) {
-      showToast.error("Missing fields", "กรอกรหัสโปรเจกต์ (ปี + ประเภท + เลขที่) และชื่อโปรเจกต์ให้ครบ")
+      showToast.error("Missing fields", "Enter the project code (year + type + number) and the project name")
       return
     }
 
@@ -146,14 +142,14 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">รหัสโปรเจกต์ <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">ปี + ประเภท + เลขที่ เช่น 26M030</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project code <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">year + type + number, e.g. 26M030</span></label>
               <ProjectCodeInput
                 value={formData.project_code}
                 onChange={(code) => setFormData((f) => ({ ...f, project_code: code }))}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">ชื่อโปรเจกต์ <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project name <span className="text-red-500">*</span></label>
               <input
                 name="project_name"
                 type="text"
@@ -168,7 +164,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">ลูกค้า</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Customer</label>
               <CustomerPicker
                 customerId={formData.customer_id}
                 onChange={(c) =>
@@ -179,7 +175,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
             
             {/* Departments Multi-select Checkboxes */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">แผนกที่ร่วมงาน <span className="text-xs font-normal text-slate-400">เลือกได้หลายแผนก · แผนกในรายการนี้เห็นรายละเอียดโปรเจกต์</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Departments <span className="text-xs font-normal text-slate-400">choose one or more · these departments can see project details</span></label>
               <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 max-h-44 overflow-y-auto">
                 <div className="flex flex-wrap gap-2">
                   {departments.length > 0 ? departments.map(dept => {
@@ -213,19 +209,12 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบหลัก (Responsible)</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Responsible</label>
             <ManagerMultiSelect
               users={users}
               value={formData.manager_ids}
               onChange={(ids) => setFormData((f) => ({ ...f, manager_ids: ids }))}
             />
-            <div className="mt-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">ขั้นงานมาตรฐาน (Template)</label>
-              <PhaseTemplatePicker
-                value={formData.phase_template}
-                onChange={(codes) => setFormData((f) => ({ ...f, phase_template: codes }))}
-              />
-            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

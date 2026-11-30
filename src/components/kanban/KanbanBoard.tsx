@@ -62,7 +62,7 @@ function StatusPickerModal({
         {/* Header */}
         <div className="flex items-start justify-between mb-4">
           <div className="flex-1 min-w-0 pr-2">
-            <p className="text-xs text-slate-400 mb-0.5">เปลี่ยนสถานะ</p>
+            <p className="text-xs text-slate-400 mb-0.5">Change status</p>
             <p className="text-sm font-semibold text-slate-800 leading-tight line-clamp-2">
               {task.task_name}
             </p>
@@ -94,7 +94,7 @@ function StatusPickerModal({
                 <span>{COLUMN_LABEL[col] ?? col}</span>
                 {isCurrent ? (
                   <span className="text-[10px] font-semibold bg-white/60 px-2 py-0.5 rounded-full border border-current opacity-70">
-                    สถานะปัจจุบัน
+                    Current status
                   </span>
                 ) : (
                   <ChevronRight className="w-4 h-4 opacity-40" />
@@ -189,14 +189,14 @@ export function KanbanBoard() {
         new_status: newStatus,
         task_name: movedTask.task_name,
       });
-      showToast.success(`เปลี่ยนสถานะเป็น ${newStatus}`);
+      showToast.success(`Status changed to ${newStatus}`);
     } catch (err: any) {
       // คืนสถานะเดิมทันที แล้วโหลดใหม่จาก server
       setTasks(prev => prev.map(t =>
         String(t.task_id || t.id || '') === taskId ? { ...t, status: previousStatus } : t
       ));
       const msg = err?.response?.data?.message || (err instanceof Error ? err.message : undefined);
-      showToast.error('เปลี่ยนสถานะไม่สำเร็จ', msg);
+      showToast.error('Could not change status', msg);
       fetchTasks();
     } finally {
       setUpdatingId(null);
@@ -307,7 +307,7 @@ export function KanbanBoard() {
                                             href={`/projects/${encodeURIComponent(String(task.project_id))}`}
                                             onClick={(e) => e.stopPropagation()}
                                             className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded hover:bg-emerald-100 hover:underline"
-                                            title="เปิดหน้าโปรเจกต์"
+                                            title="Open project"
                                           >
                                             {task.project_code || task.project_id}
                                           </Link>

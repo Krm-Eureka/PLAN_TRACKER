@@ -1,4 +1,5 @@
 "use client";
+import { shortPersonName } from "@/utils/personName";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -48,13 +49,13 @@ export function ProjectListTable({
         managerIds: bulkManagers,
         mode: bulkMode,
       });
-      setBulkMsg(res.data?.message || "บันทึกแล้ว");
+      setBulkMsg(res.data?.message || "Saved");
       setSelected([]);
       setBulkManagers([]);
       router.refresh();
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setBulkMsg(msg || "บันทึกไม่สำเร็จ");
+      setBulkMsg(msg || "Could not save");
     } finally {
       setBulkBusy(false);
     }
@@ -63,7 +64,7 @@ export function ProjectListTable({
     ((p._managerIds as string[]) || [])
       .map((id) => {
         const u = users.find((x) => String(x.id) === id || String(x.emp_id) === id);
-        return u ? u.nickname || u.name_th || u.name_en || u.email : id;
+        return u ? shortPersonName(u) : id;
       })
       .join(", ");
   const deptNames = (p: Row) =>
@@ -78,7 +79,7 @@ export function ProjectListTable({
       <div className="sticky top-2 z-20 mb-2 hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm md:block">
         {selected.length > 0 ? (
           <div className="flex flex-wrap items-start gap-3">
-            <div className="pt-1.5 text-sm font-medium text-emerald-800">เลือก {selected.length} โปรเจกต์</div>
+            <div className="pt-1.5 text-sm font-medium text-emerald-800">{selected.length} selected</div>
             <div className="min-w-[280px] flex-1">
               <ManagerMultiSelect users={users as never} value={bulkManagers} onChange={setBulkManagers} />
             </div>
@@ -86,10 +87,10 @@ export function ProjectListTable({
               value={bulkMode}
               onChange={(e) => setBulkMode(e.target.value as "add" | "replace")}
               className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
-              aria-label="วิธีกำหนด"
+              aria-label="Assignment mode"
             >
-              <option value="add">เพิ่มต่อจากคนเดิม</option>
-              <option value="replace">แทนที่คนเดิมทั้งหมด</option>
+              <option value="add">Add to current people</option>
+              <option value="replace">Replace current people</option>
             </select>
             <button
               type="button"
@@ -97,17 +98,17 @@ export function ProjectListTable({
               onClick={applyBulk}
               className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              {bulkBusy ? "กำลังบันทึก…" : "กำหนดผู้รับผิดชอบ"}
+              {bulkBusy ? "Saving…" : "Assign responsible"}
             </button>
             <button type="button" onClick={() => setSelected([])} className="px-2 py-1.5 text-sm text-slate-500 hover:underline">
-              ยกเลิก
+              Cancel
             </button>
             {bulkMsg && <p className="w-full text-xs text-rose-600">{bulkMsg}</p>}
           </div>
         ) : (
           <div className="flex items-center justify-between text-sm text-emerald-800">
             {bulkMsg}
-            <button type="button" onClick={() => setBulkMsg("")} className="text-xs text-slate-500 hover:underline">ปิด</button>
+            <button type="button" onClick={() => setBulkMsg("")} className="text-xs text-slate-500 hover:underline">Dismiss</button>
           </div>
         )}
       </div>
@@ -124,13 +125,13 @@ export function ProjectListTable({
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.color || "#10b981" }} />
                   <span className="font-mono text-xs font-semibold text-emerald-700">{p.project_code}</span>
                   <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${getStatusColor(p.status)}`}>{p.status}</span>
-                  {p._locked && <Lock className="ml-auto h-3 w-3 text-slate-400" aria-label="แผนกอื่น" />}
+                  {p._locked && <Lock className="ml-auto h-3 w-3 text-slate-400" aria-label="Other department" />}
                 </div>
                 <p className="mt-0.5 truncate text-sm font-medium text-slate-800">{p.project_name}</p>
                 <p className="truncate text-[11px] text-slate-500">
-                  {[p.client_name, p.end_date ? `ส่ง ${formatDateDDMMYYYY(p.end_date)}` : null, managerNames(p)].filter(Boolean).join(" · ")}
+                  {[p.client_name, p.end_date ? `Due ${formatDateDDMMYYYY(p.end_date)}` : null, managerNames(p)].filter(Boolean).join(" · ")}
                 </p>
-                {overdue && <p className="text-[11px] font-medium text-rose-600">เลยกำหนด</p>}
+                {overdue && <p className="text-[11px] font-medium text-rose-600">Overdue</p>}
               </Link>
             </li>
           );
@@ -145,19 +146,19 @@ export function ProjectListTable({
               <th className="w-8 px-3 py-2">
                 <input
                   type="checkbox"
-                  aria-label="เลือกทุกโปรเจกต์ในหน้านี้"
+                  aria-label="Select all projects on this page"
                   checked={allOn}
                   onChange={() => setSelected(allOn ? [] : editable)}
                 />
               </th>
             )}
-            <th className="px-3 py-2 font-medium">รหัส</th>
-            <th className="px-3 py-2 font-medium">โปรเจกต์ / ลูกค้า</th>
-            <th className="px-3 py-2 font-medium">สถานะ</th>
-            <th className="hidden px-3 py-2 font-medium lg:table-cell">เริ่ม</th>
-            <th className="px-3 py-2 font-medium">กำหนดส่ง</th>
-            <th className="hidden px-3 py-2 font-medium xl:table-cell">ผู้รับผิดชอบหลัก</th>
-            <th className="hidden px-3 py-2 font-medium xl:table-cell">แผนก</th>
+            <th className="px-3 py-2 font-medium">Code</th>
+            <th className="px-3 py-2 font-medium">Project / customer</th>
+            <th className="px-3 py-2 font-medium">Status</th>
+            <th className="hidden px-3 py-2 font-medium lg:table-cell">Start</th>
+            <th className="px-3 py-2 font-medium">Due</th>
+            <th className="hidden px-3 py-2 font-medium xl:table-cell">Responsible</th>
+            <th className="hidden px-3 py-2 font-medium xl:table-cell">Department</th>
             <th className="w-20 px-3 py-2" />
           </tr>
         </thead>
@@ -171,7 +172,7 @@ export function ProjectListTable({
                     {!p._locked && (
                       <input
                         type="checkbox"
-                        aria-label={`เลือก ${p.project_code}`}
+                        aria-label={`Select ${p.project_code}`}
                         checked={selected.includes(String(p.id))}
                         onChange={() => toggleRow(String(p.id))}
                       />
@@ -207,8 +208,8 @@ export function ProjectListTable({
                 <td className="hidden max-w-[160px] truncate px-3 py-2 text-xs text-slate-600 xl:table-cell">{deptNames(p) || "-"}</td>
                 <td className="whitespace-nowrap px-3 py-1 text-right">
                   {p._locked ? (
-                    <span title="แผนกอื่น: ดูข้อมูลสรุปและแจ้งปัญหาได้" className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                      <Lock className="h-3 w-3" /> แผนกอื่น
+                    <span title="Other department: summary view and issue reporting only" className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                      <Lock className="h-3 w-3" /> Other dept.
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 opacity-70 group-hover:opacity-100">

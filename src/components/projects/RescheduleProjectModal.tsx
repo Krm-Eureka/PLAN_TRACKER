@@ -8,7 +8,8 @@ import { CalendarClock, X, ChevronRight, AlertTriangle, CalendarOff, ArrowRight,
 import { Button } from '@/components/ui/button'
 import { showToast } from '@/utils'
 import { ProjectData } from '@/interfaces'
-import { formatDateDDMMYYYY } from '@/utils/date'
+import { formatDateDDMMYYYY } from '@/utils/date'
+
 import { DateInput } from "@/components/ui/DateInput";
 
 type Mode = 'shift_days' | 'set_end_date' | 'on_hold'
@@ -109,22 +110,22 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
   const modeOptions: { value: Mode; label: string; desc: string; icon: React.ReactNode; color: string }[] = [
     {
       value: 'shift_days',
-      label: 'เลื่อนตามจำนวนวัน',
-      desc: 'เลื่อนวันที่ทั้งหมดไปข้างหน้าตามจำนวนวันที่กำหนด',
+      label: 'Shift by days',
+      desc: 'Move all dates forward by a number of days',
       icon: <Clock className="w-5 h-5" />,
       color: 'border-indigo-200 bg-indigo-50 text-indigo-700',
     },
     {
       value: 'set_end_date',
-      label: 'กำหนดวันสิ้นสุดใหม่',
-      desc: 'ระบุวันที่สิ้นสุดใหม่ ระบบจะคำนวณวันที่เลื่อนให้อัตโนมัติ',
+      label: 'Set a new end date',
+      desc: 'Pick a new end date; the shift is calculated for you',
       icon: <CalendarClock className="w-5 h-5" />,
       color: 'border-emerald-200 bg-emerald-50 text-emerald-700',
     },
     {
       value: 'on_hold',
-      label: 'เลื่อนไม่มีกำหนด (On Hold)',
-      desc: 'ระงับโปรเจกต์ชั่วคราว สถานะจะเปลี่ยนเป็น On Hold ทั้ง Project และ Task',
+      label: 'Postpone indefinitely (On Hold)',
+      desc: 'Pause the project; the project and its tasks become On Hold',
       icon: <CalendarOff className="w-5 h-5" />,
       color: 'border-amber-200 bg-amber-50 text-amber-700',
     },
@@ -148,7 +149,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
               <CalendarClock className="w-5 h-5 text-indigo-600" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-800">เลื่อนแผนโปรเจกต์</h3>
+              <h3 className="text-base font-semibold text-slate-800">Reschedule project</h3>
               <p className="text-xs text-slate-500 mt-0.5 truncate max-w-[260px]">{project.project_name}</p>
             </div>
           </div>
@@ -164,7 +165,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
 
           {/* Mode selection */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">เลือกวิธีเลื่อน</label>
+            <label className="text-sm font-medium text-slate-700">How to reschedule</label>
             <div className="space-y-2">
               {modeOptions.map((opt) => (
                 <button
@@ -192,7 +193,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {mode === 'shift_days' && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                จำนวนวันที่เลื่อน
+                Days to shift
               </label>
               <div className="flex items-center gap-3">
                 <div className="flex-1 flex items-center gap-2 border border-slate-200 rounded-xl overflow-hidden">
@@ -217,7 +218,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
                     +
                   </button>
                 </div>
-                <span className="text-slate-500 font-medium text-sm">วัน</span>
+                <span className="text-slate-500 font-medium text-sm">days</span>
               </div>
               <div className="flex gap-2 mt-2 flex-wrap">
                 {[7, 14, 30, 60, 90].map(d => (
@@ -231,7 +232,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
                         : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    +{d} วัน
+                    +{d} days
                   </button>
                 ))}
               </div>
@@ -241,7 +242,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {mode === 'set_end_date' && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                วันที่สิ้นสุดใหม่
+                New end date
               </label>
               <DateInput
                 value={newEndDate}
@@ -257,11 +258,11 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
               <div className="text-sm text-amber-800">
-                <p className="font-semibold mb-1">การตั้งค่า On Hold จะ:</p>
+                <p className="font-semibold mb-1">Setting On Hold will:</p>
                 <ul className="list-disc list-inside space-y-1 text-amber-700">
-                  <li>เปลี่ยนสถานะ Project เป็น "On Hold"</li>
-                  <li>เปลี่ยน Tasks ที่ยังไม่เสร็จทุกตัวเป็น "On Hold"</li>
-                  <li>Tasks ที่เป็น Done หรือ Cancel จะไม่ถูกเปลี่ยน</li>
+                  <li>Set the project status to "On Hold"</li>
+                  <li>Set every unfinished task to "On Hold"</li>
+                  <li>Leave Done and Cancelled tasks unchanged</li>
                 </ul>
               </div>
             </div>
@@ -271,17 +272,17 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {mode !== 'on_hold' && (project.start_date || project.end_date) && (
             <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-                ตัวอย่างผลลัพธ์
+                Preview
                 {computedDelta !== null && computedDelta !== 0 && (
                   <span className={`ml-2 font-bold ${computedDelta > 0 ? 'text-indigo-600' : 'text-rose-600'}`}>
-                    {computedDelta > 0 ? `+${computedDelta}` : computedDelta} วัน
+                    {computedDelta > 0 ? `+${computedDelta}` : computedDelta} days
                   </span>
                 )}
               </p>
               <div className="grid grid-cols-2 gap-4">
                 {project.start_date && (
                   <div>
-                    <p className="text-xs text-slate-500 mb-1">วันเริ่มต้น</p>
+                    <p className="text-xs text-slate-500 mb-1">Start date</p>
                     <div className="flex items-center gap-1.5 text-sm">
                       <span className="text-slate-400 line-through">{formatDateDDMMYYYY(project.start_date)}</span>
                       <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
@@ -291,7 +292,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
                 )}
                 {project.end_date && (
                   <div>
-                    <p className="text-xs text-slate-500 mb-1">วันสิ้นสุด</p>
+                    <p className="text-xs text-slate-500 mb-1">End date</p>
                     <div className="flex items-center gap-1.5 text-sm">
                       <span className="text-slate-400 line-through">{formatDateDDMMYYYY(project.end_date)}</span>
                       <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
@@ -301,7 +302,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-3">
-                * Tasks ที่มีสถานะ Done หรือ Cancel จะไม่ถูกเลื่อน
+                * Done and Cancelled tasks are not moved
               </p>
             </div>
           )}
@@ -309,7 +310,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-              ยกเลิก
+              Cancel
             </Button>
             <Button
               type="submit"
@@ -321,10 +322,10 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
               }`}
             >
               {isSubmitting
-                ? 'กำลังดำเนินการ...'
+                ? 'Working…'
                 : mode === 'on_hold'
-                  ? 'ตั้งเป็น On Hold'
-                  : 'ยืนยันการเลื่อน'}
+                  ? 'Set On Hold'
+                  : 'Confirm reschedule'}
             </Button>
           </div>
         </form>

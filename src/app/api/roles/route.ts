@@ -37,9 +37,9 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const body: any = parsed.data;
     const role_name = String(body.role_name || "").replace(/\s+/g, " ").trim().slice(0, 50);
-    if (!role_name) return NextResponse.json({ status: "error", message: "ต้องระบุชื่อ role" }, { status: 400 });
+    if (!role_name) return NextResponse.json({ status: "error", message: "Enter a role name" }, { status: 400 });
     const exists = await prisma.role.findFirst({ where: { role_name: { equals: role_name, mode: "insensitive" } } });
-    if (exists) return NextResponse.json({ status: "error", message: "มี role ชื่อนี้แล้ว" }, { status: 409 });
+    if (exists) return NextResponse.json({ status: "error", message: "A role with this name already exists" }, { status: 409 });
 
     const role = await prisma.role.create({
       data: {

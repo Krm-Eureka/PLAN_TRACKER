@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
                       displayName = "Bot";
                     } else {
                       // This is a note-to-self DM — label clearly to avoid duplicates
-                      displayName = sessionName ? `${sessionName} (ตัวเอง)` : "Note to Self";
+                      displayName = sessionName ? `${sessionName} (you)` : "Note to Self";
                     }
                   }
                 }

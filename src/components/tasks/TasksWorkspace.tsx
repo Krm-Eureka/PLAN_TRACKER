@@ -16,8 +16,8 @@ interface TasksWorkspaceProps {
 type View = 'table' | 'board';
 
 const VIEWS: { key: View; label: string; hint: string; icon: typeof ListTodo }[] = [
-  { key: 'table', label: 'รายการ', hint: 'งานทั้งหมดที่คุณมีสิทธิ์เห็น', icon: ListTodo },
-  { key: 'board', label: 'บอร์ดของฉัน', hint: 'เฉพาะงานที่คุณเป็นผู้รับผิดชอบ — ลากการ์ดเพื่อเปลี่ยนสถานะ', icon: LayoutGrid },
+  { key: 'table', label: 'List', hint: 'All tasks you can see', icon: ListTodo },
+  { key: 'board', label: 'My board', hint: 'Only tasks assigned to you — drag a card to change its status', icon: LayoutGrid },
 ];
 
 export function TasksWorkspace({ tasks, users, department }: TasksWorkspaceProps) {
@@ -40,7 +40,7 @@ export function TasksWorkspace({ tasks, users, department }: TasksWorkspaceProps
   return (
     <div className="space-y-3 h-[calc(100vh-140px)] flex flex-col">
       <div className="flex flex-wrap items-center gap-3 shrink-0">
-        <div className="flex bg-slate-100/80 p-1.5 rounded-xl w-fit border border-slate-200/60 shadow-sm" role="tablist" aria-label="มุมมองงาน">
+        <div className="flex bg-slate-100/80 p-1.5 rounded-xl w-fit border border-slate-200/60 shadow-sm" role="tablist" aria-label="Task views">
           {VIEWS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}

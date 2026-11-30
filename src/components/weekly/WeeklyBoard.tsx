@@ -61,24 +61,24 @@ const CATEGORY_STYLE: Record<BoardCategory, { chip: string; card: string; dot: s
   done: { chip: "border-emerald-200 bg-emerald-50 text-emerald-700", card: "border-l-emerald-500 bg-emerald-50/40", dot: "bg-emerald-500" },
 };
 
-const THAI_DAYS = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
-const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const THAI_MONTHS_FULL = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const NO_TYPE = "none";
 
 function dayLabel(date: string) {
   const [, m, d] = date.split("-").map(Number);
-  return `${d} ${THAI_MONTHS[m - 1]}`;
+  return `${d} ${MONTHS_SHORT[m - 1]}`;
 }
 
 function weekRangeLabel(monday: string) {
   const sunday = addDays(monday, 6);
   const [y1, m1, d1] = monday.split("-").map(Number);
   const [y2, m2, d2] = sunday.split("-").map(Number);
-  if (y1 !== y2) return `${d1} ${THAI_MONTHS[m1 - 1]} ${y1} – ${d2} ${THAI_MONTHS[m2 - 1]} ${y2}`;
-  if (m1 !== m2) return `${d1} ${THAI_MONTHS[m1 - 1]} – ${d2} ${THAI_MONTHS[m2 - 1]} ${y2}`;
-  return `${d1}–${d2} ${THAI_MONTHS[m2 - 1]} ${y2}`;
+  if (y1 !== y2) return `${d1} ${MONTHS_SHORT[m1 - 1]} ${y1} – ${d2} ${MONTHS_SHORT[m2 - 1]} ${y2}`;
+  if (m1 !== m2) return `${d1} ${MONTHS_SHORT[m1 - 1]} – ${d2} ${MONTHS_SHORT[m2 - 1]} ${y2}`;
+  return `${d1}–${d2} ${MONTHS_SHORT[m2 - 1]} ${y2}`;
 }
 
 function parseMonthKey(key: string | null): string | null {
@@ -139,7 +139,7 @@ export function WeeklyBoard({
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set());
   const [assignee, setAssignee] = useState("");
   const [query, setQuery] = useState("");
-  // งานยาวหลายเดือนจะซ้ำทุกวัน → ถ้ามีงานเยอะ เริ่มที่ "เฉพาะวันเริ่ม/วันส่ง"
+  // งานยาวหลายเดือนจะซ้ำทุกวัน → ถ้ามีงานเยอะ เริ่มที่ "Start/due days only"
   const [keyDaysOnly, setKeyDaysOnly] = useState(tasks.length > 40);
   const [layers, setLayers] = useState<Record<Layer, boolean>>({ tasks: true, plans: true, meetings: true });
   const [planModal, setPlanModal] = useState<{ date: Date; initial: RawPlan | null } | null>(null);
@@ -306,15 +306,15 @@ export function WeeklyBoard({
 
   const isCurrentPeriod = view === "month" ? monthKey === today.slice(0, 7) : monday === startOfIsoWeek(today);
   const [mY, mM] = monthKey.split("-").map(Number);
-  const periodLabel = view === "month" ? `${THAI_MONTHS_FULL[mM - 1]} ${mY}` : `W${week.week} · ${weekRangeLabel(monday)}`;
+  const periodLabel = view === "month" ? `${MONTHS_FULL[mM - 1]} ${mY}` : `W${week.week} · ${weekRangeLabel(monday)}`;
   const goPrev = () => (view === "month" ? goToMonth(shiftMonth(monthKey, -1)) : goToWeek(addDays(monday, -7)));
   const goNext = () => (view === "month" ? goToMonth(shiftMonth(monthKey, 1)) : goToWeek(addDays(monday, 7)));
   const goNow = () => (view === "month" ? goToMonth(today.slice(0, 7)) : goToWeek(startOfIsoWeek(today)));
 
   const viewTabs: { key: View; label: string; icon: typeof LayoutGrid }[] = [
-    { key: "week", label: "สัปดาห์", icon: LayoutGrid },
-    { key: "month", label: "เดือน", icon: CalendarDays },
-    { key: "workload", label: "ภาระงานต่อคน", icon: Users },
+    { key: "week", label: "Week", icon: LayoutGrid },
+    { key: "month", label: "Month", icon: CalendarDays },
+    { key: "workload", label: "Workload", icon: Users },
   ];
 
   return (
@@ -323,14 +323,14 @@ export function WeeklyBoard({
       <div className="hidden print:block">
         <h1 className="text-xl font-bold">Team Board · {periodLabel}</h1>
         <p className="text-xs text-slate-500">
-          {countBoard.counts.all} งาน · {countBoard.projectCount} โปรเจกต์ · พิมพ์เมื่อ {dayLabel(today)}
+          {countBoard.counts.all} tasks · {countBoard.projectCount} projects · printed {dayLabel(today)}
         </p>
       </div>
 
       {/* แถบควบคุม */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm print:hidden">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="มุมมอง">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="View">
             {viewTabs.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -349,7 +349,7 @@ export function WeeklyBoard({
           </div>
 
           <div className="flex items-center rounded-lg border border-slate-200">
-            <button type="button" onClick={goPrev} className="p-2 text-slate-600 hover:bg-slate-50 rounded-l-lg" aria-label="ก่อนหน้า">
+            <button type="button" onClick={goPrev} className="p-2 text-slate-600 hover:bg-slate-50 rounded-l-lg" aria-label="Previous">
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
@@ -358,9 +358,9 @@ export function WeeklyBoard({
               disabled={isCurrentPeriod}
               className="px-3 py-1.5 text-sm font-medium text-slate-700 border-x border-slate-200 hover:bg-slate-50 disabled:text-slate-400 disabled:hover:bg-transparent"
             >
-              {view === "month" ? "เดือนนี้" : "สัปดาห์นี้"}
+              {view === "month" ? "This month" : "This week"}
             </button>
-            <button type="button" onClick={goNext} className="p-2 text-slate-600 hover:bg-slate-50 rounded-r-lg" aria-label="ถัดไป">
+            <button type="button" onClick={goNext} className="p-2 text-slate-600 hover:bg-slate-50 rounded-r-lg" aria-label="Next">
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -368,7 +368,7 @@ export function WeeklyBoard({
           <div className="min-w-0">
             <div className="text-base font-semibold text-slate-900">{periodLabel}</div>
             <div className="text-xs text-slate-500">
-              {countBoard.counts.all} งาน · {countBoard.projectCount} โปรเจกต์
+              {countBoard.counts.all} tasks · {countBoard.projectCount} projects
             </div>
           </div>
 
@@ -382,7 +382,7 @@ export function WeeklyBoard({
                   if (k) goToMonth(k);
                 }}
                 className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-700"
-                aria-label="เลือกเดือน"
+                aria-label="Choose month"
               />
             ) : (
               <input
@@ -393,7 +393,7 @@ export function WeeklyBoard({
                   if (picked) goToWeek(mondayOfIsoWeek(picked));
                 }}
                 className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-700"
-                aria-label="เลือกสัปดาห์"
+                aria-label="Choose week"
               />
             )}
             <button
@@ -401,7 +401,7 @@ export function WeeklyBoard({
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <Printer className="w-4 h-4" /> พิมพ์
+              <Printer className="w-4 h-4" /> Print
             </button>
           </div>
         </div>
@@ -413,7 +413,7 @@ export function WeeklyBoard({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นหา task / รหัสโปรเจกต์ / ลูกค้า / ผู้รับผิดชอบ"
+              placeholder="Search task / project code / customer / assignee"
               className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
           </div>
@@ -432,7 +432,7 @@ export function WeeklyBoard({
                   }}
                   className={`px-2.5 py-1.5 ${team === t ? "bg-emerald-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
                 >
-                  {t === "mine" ? "แผนกของฉัน" : "ทุกแผนก"}
+                  {t === "mine" ? "My department" : "All departments"}
                 </button>
               ))}
             </div>
@@ -441,9 +441,9 @@ export function WeeklyBoard({
             value={assignee}
             onChange={(e) => setAssignee(e.target.value)}
             className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-700"
-            aria-label="กรองตามผู้รับผิดชอบ"
+            aria-label="Filter by assignee"
           >
-            <option value="">ทุกคน</option>
+            <option value="">Everyone</option>
             {assignees.map((a) => (
               <option key={a} value={a}>{a}</option>
             ))}
@@ -451,23 +451,23 @@ export function WeeklyBoard({
           {view === "week" && (
             <label className="inline-flex items-center gap-1.5 text-sm text-slate-600 select-none">
               <input type="checkbox" checked={keyDaysOnly} onChange={(e) => setKeyDaysOnly(e.target.checked)} className="rounded border-slate-300" />
-              เฉพาะวันเริ่ม/วันส่ง
+              Start/due days only
             </label>
           )}
           {hasFilters && (
             <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-              <X className="w-3.5 h-3.5" /> ล้างตัวกรอง
+              <X className="w-3.5 h-3.5" /> Clear filters
             </button>
           )}
         </div>
 
         {/* ชั้นข้อมูล */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-400 w-14">แสดง</span>
+          <span className="text-xs font-medium text-slate-400 w-14">Show</span>
           {([
-            { key: "tasks", label: "งาน", icon: LayoutGrid, on: "border-emerald-300 bg-emerald-50 text-emerald-800", count: countBoard.counts.all },
-            { key: "plans", label: "แผน/ออกหน้างาน", icon: MapPin, on: "border-teal-300 bg-teal-50 text-teal-800", count: layerCounts.plans },
-            { key: "meetings", label: "ประชุม", icon: Video, on: "border-indigo-300 bg-indigo-50 text-indigo-800", count: layerCounts.meetings },
+            { key: "tasks", label: "Tasks", icon: LayoutGrid, on: "border-emerald-300 bg-emerald-50 text-emerald-800", count: countBoard.counts.all },
+            { key: "plans", label: "Plans / site visits", icon: MapPin, on: "border-teal-300 bg-teal-50 text-teal-800", count: layerCounts.plans },
+            { key: "meetings", label: "Meetings", icon: Video, on: "border-indigo-300 bg-indigo-50 text-indigo-800", count: layerCounts.meetings },
           ] as const).map(({ key, label, icon: Icon, on, count }) => (
             <button
               key={key}
@@ -484,20 +484,20 @@ export function WeeklyBoard({
             </button>
           ))}
           {layerData?.meetingsFailed && layers.meetings && (
-            <span className="text-xs text-amber-600">โหลดปฏิทิน Google ไม่ได้ (ลอง login ใหม่)</span>
+            <span className="text-xs text-amber-600">Could not load Google Calendar (try signing in again)</span>
           )}
           <button
             type="button"
             onClick={() => openNewPlan(defaultPlanDate)}
             className="ml-auto inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 print:hidden"
           >
-            <Plus className="w-4 h-4" /> เพิ่มแผน
+            <Plus className="w-4 h-4" /> Add plan
           </button>
         </div>
 
         {/* สถานะ */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-400 w-14">สถานะ</span>
+          <span className="text-xs font-medium text-slate-400 w-14">Status</span>
           {BOARD_CATEGORIES.map(({ key, label }) => {
             const active = activeCategories.has(key);
             return (
@@ -520,8 +520,8 @@ export function WeeklyBoard({
 
         {/* ประเภทงาน */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-400 w-14">ประเภท</span>
-          {[...TASK_TYPES, { key: NO_TYPE, code: "—", label: "ไม่ระบุ", chip: "bg-white text-slate-500 border-slate-200 border-dashed", dot: "bg-slate-300" }].map((t) => {
+          <span className="text-xs font-medium text-slate-400 w-14">Type</span>
+          {[...TASK_TYPES, { key: NO_TYPE, code: "—", label: "Not set", chip: "bg-white text-slate-500 border-slate-200 border-dashed", dot: "bg-slate-300" }].map((t) => {
             const active = activeTypes.has(t.key);
             const count = typeCounts[t.key] || 0;
             if (count === 0 && !active) return null;
@@ -542,7 +542,7 @@ export function WeeklyBoard({
               </button>
             );
           })}
-          {Object.keys(typeCounts).length === 0 && <span className="text-xs text-slate-400">— ไม่มีงานในช่วงนี้ —</span>}
+          {Object.keys(typeCounts).length === 0 && <span className="text-xs text-slate-400">— No tasks in this range —</span>}
         </div>
       </div>
 
@@ -599,9 +599,9 @@ function TaskCard({ item }: { item: BoardItem }) {
         <span className="font-semibold text-slate-700 truncate">{item.task.project_code || "—"}</span>
         <span className="ml-auto flex shrink-0 gap-1">
           {(item.kind === "start" || item.kind === "single") && (
-            <span className="rounded bg-slate-800/80 px-1 text-[10px] text-white">เริ่ม</span>
+            <span className="rounded bg-slate-800/80 px-1 text-[10px] text-white">Start</span>
           )}
-          {item.kind === "due" && <span className="rounded bg-rose-600/90 px-1 text-[10px] text-white">ส่ง</span>}
+          {item.kind === "due" && <span className="rounded bg-rose-600/90 px-1 text-[10px] text-white">Due</span>}
         </span>
       </div>
       <div className="mt-0.5 text-slate-800 line-clamp-2">{item.task.task_name}</div>
@@ -641,8 +641,8 @@ function WeekGrid({
           >
             <header className={`flex items-baseline justify-between border-b px-3 py-2 ${isToday ? "border-emerald-200 bg-emerald-50/70" : "border-slate-100"}`}>
               <h2 className="text-sm font-semibold text-slate-800">
-                {THAI_DAYS[i]} {dayLabel(day.date)}
-                {isToday && <span className="ml-1.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-medium text-white">วันนี้</span>}
+                {DAY_NAMES[i]} {dayLabel(day.date)}
+                {isToday && <span className="ml-1.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-medium text-white">Today</span>}
               </h2>
               <span className="flex items-center gap-1">
                 <span className="text-xs text-slate-400 tabular-nums">{total}</span>
@@ -650,8 +650,8 @@ function WeekGrid({
                   type="button"
                   onClick={() => onAddPlan(day.date)}
                   className="rounded p-0.5 text-slate-400 hover:bg-teal-50 hover:text-teal-700 print:hidden"
-                  title="เพิ่มแผนวันนี้"
-                  aria-label={`เพิ่มแผน ${dayLabel(day.date)}`}
+                  title="Add a plan for this day"
+                  aria-label={`Add plan ${dayLabel(day.date)}`}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -706,7 +706,7 @@ function MonthGrid({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm print:shadow-none">
       <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-medium text-slate-500">
-        {THAI_DAYS.map((d) => (
+        {DAY_NAMES.map((d) => (
           <div key={d} className="py-2">{d}</div>
         ))}
       </div>
@@ -743,8 +743,8 @@ function MonthGrid({
                       type="button"
                       onClick={() => onAddPlan(day.date)}
                       className="rounded p-0.5 text-slate-300 opacity-0 hover:bg-teal-50 hover:text-teal-700 group-hover/cell:opacity-100 focus:opacity-100 print:hidden"
-                      title="เพิ่มแผน"
-                      aria-label={`เพิ่มแผน ${dayLabel(day.date)}`}
+                      title="Add plan"
+                      aria-label={`Add plan ${dayLabel(day.date)}`}
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -783,7 +783,7 @@ function MonthGrid({
                         onClick={() => onOpenWeek(day.date)}
                         className="w-full rounded px-1 text-left text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 print:hidden"
                       >
-                        +{more} ดูทั้งสัปดาห์
+                        +{more} see whole week
                       </button>
                     </li>
                   )}
@@ -814,29 +814,29 @@ function WorkloadTable({ board, today }: { board: RangeBoard; today: string }) {
     <div className="space-y-3">
       {busiest.length > 0 && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 print:hidden">
-          มีงานพร้อมกัน 4 งานขึ้นไปในบางวัน: <span className="font-semibold">{busiest.join(", ")}</span> — ลองกระจายงานหรือเลื่อนกำหนดส่ง
+          Has 4 or more tasks on the same day: <span className="font-semibold">{busiest.join(", ")}</span> — consider spreading the work or moving due dates
         </div>
       )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm print:shadow-none">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-              <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left font-medium">ผู้รับผิดชอบ</th>
+              <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left font-medium">Assignee</th>
               {board.days.map((d, i) => (
                 <th key={d.date} className={`px-1 py-2 text-center font-medium ${d.date === today ? "text-emerald-700" : ""}`}>
-                  <div>{THAI_DAYS[i % 7]}</div>
+                  <div>{DAY_NAMES[i % 7]}</div>
                   <div className="text-[10px] font-normal">{dayLabel(d.date)}</div>
                 </th>
               ))}
-              <th className="px-3 py-2 text-right font-medium">งานค้าง</th>
-              <th className="px-3 py-2 text-right font-medium">เลยกำหนด</th>
+              <th className="px-3 py-2 text-right font-medium">Open</th>
+              <th className="px-3 py-2 text-right font-medium">Overdue</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && (
               <tr>
                 <td colSpan={board.days.length + 3} className="py-8 text-center text-slate-400">
-                  ไม่มีงานที่ยังไม่เสร็จในช่วงนี้
+                  No open tasks in this range
                 </td>
               </tr>
             )}
@@ -862,7 +862,7 @@ function WorkloadTable({ board, today }: { board: RangeBoard; today: string }) {
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>จำนวนงานที่ยังไม่เสร็จต่อวัน:</span>
+        <span>Open tasks per day:</span>
         {[1, 2, 3, 4].map((n) => (
           <span key={n} className="inline-flex items-center gap-1">
             <span className={`inline-block h-4 w-6 rounded ${loadClass(n)}`} /> {n === 4 ? "4+" : n}

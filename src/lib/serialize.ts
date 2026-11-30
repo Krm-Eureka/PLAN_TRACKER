@@ -1,3 +1,4 @@
+import { phaseTagsOf } from "@/constants/phaseTags";
 import { formatDateYYYYMMDD } from "@/utils/date";
 
 /**
@@ -36,6 +37,7 @@ export function serializeTask<T extends Record<string, unknown>>(t: T) {
     due_date: apiDate(t.due_date),
     update_date: apiDate(t.update_date),
     assignee_ids: idList(t.assignee_id),
+    phase_tags: phaseTagsOf(t.custom_data),
     percent: pct(t.percent_complete),
     created_at: apiDateTime(t.created_at),
     updated_at: apiDateTime(t.updated_at),

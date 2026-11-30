@@ -1,17 +1,18 @@
+import { phaseTagsOf } from "@/constants/phaseTags";
 /**
  * ประเภทงาน (ใช้ได้ทุกแผนก) — เก็บใน Task.custom_data.task_type (ไม่ต้องเปลี่ยน schema)
  * code สั้น 2 ตัวอักษรใช้บนการ์ดในบอร์ด, สีใช้คลาส Tailwind ที่กำหนดตายตัว
  */
 export const TASK_TYPES = [
-  { key: "dev", code: "DV", label: "พัฒนา/ออกแบบ", chip: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500" },
-  { key: "config", code: "CF", label: "ตั้งค่า/ปรับแต่ง", chip: "bg-cyan-50 text-cyan-700 border-cyan-200", dot: "bg-cyan-500" },
-  { key: "install", code: "IN", label: "ติดตั้งหน้างาน", chip: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" },
-  { key: "test", code: "TS", label: "ทดสอบ", chip: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200", dot: "bg-fuchsia-500" },
-  { key: "support", code: "SP", label: "ซัพพอร์ต/แก้ปัญหา", chip: "bg-rose-50 text-rose-700 border-rose-200", dot: "bg-rose-500" },
-  { key: "service", code: "SV", label: "Service / PM หลังส่งมอบ", chip: "bg-violet-50 text-violet-700 border-violet-200", dot: "bg-violet-500" },
-  { key: "doc", code: "DC", label: "เอกสาร/อบรม", chip: "bg-lime-50 text-lime-700 border-lime-200", dot: "bg-lime-600" },
-  { key: "meeting", code: "MT", label: "ประชุม", chip: "bg-teal-50 text-teal-700 border-teal-200", dot: "bg-teal-500" },
-  { key: "other", code: "OT", label: "อื่น ๆ", chip: "bg-slate-50 text-slate-600 border-slate-200", dot: "bg-slate-400" },
+  { key: "dev", code: "DV", label: "Development / design", chip: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500" },
+  { key: "config", code: "CF", label: "Configuration", chip: "bg-cyan-50 text-cyan-700 border-cyan-200", dot: "bg-cyan-500" },
+  { key: "install", code: "IN", label: "On-site installation", chip: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" },
+  { key: "test", code: "TS", label: "Testing", chip: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200", dot: "bg-fuchsia-500" },
+  { key: "support", code: "SP", label: "Support / troubleshooting", chip: "bg-rose-50 text-rose-700 border-rose-200", dot: "bg-rose-500" },
+  { key: "service", code: "SV", label: "Service / PM after handover", chip: "bg-violet-50 text-violet-700 border-violet-200", dot: "bg-violet-500" },
+  { key: "doc", code: "DC", label: "Documents / training", chip: "bg-lime-50 text-lime-700 border-lime-200", dot: "bg-lime-600" },
+  { key: "meeting", code: "MT", label: "Meeting", chip: "bg-teal-50 text-teal-700 border-teal-200", dot: "bg-teal-500" },
+  { key: "other", code: "OT", label: "Other", chip: "bg-slate-50 text-slate-600 border-slate-200", dot: "bg-slate-400" },
 ] as const;
 
 export type TaskTypeKey = (typeof TASK_TYPES)[number]["key"];
@@ -41,6 +42,13 @@ export function sanitizeCustomData(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input)) return {};
   const out: Record<string, unknown> = { ...(input as Record<string, unknown>) };
   if ("task_type" in out && !isTaskTypeKey(out.task_type)) delete out.task_type;
+  // tag ขั้นงาน: เก็บเฉพาะรหัสที่รู้จัก; รหัสเดี่ยวจาก template เดิม (phase) ย้ายมาเป็น phase_tags
+  if ("phase_tags" in out || "phase" in out) {
+    const tags = phaseTagsOf(out);
+    delete out.phase;
+    if (tags.length) out.phase_tags = tags;
+    else delete out.phase_tags;
+  }
   return out;
 }
 

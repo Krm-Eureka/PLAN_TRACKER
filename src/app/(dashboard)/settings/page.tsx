@@ -10,10 +10,10 @@ import { AdminPanel } from "@/components/settings/AdminPanel";
 import { NotificationPrefs } from "@/components/settings/NotificationPrefs";
 
 const SCOPE_LABEL: Record<RbacScope, string> = {
-  GLOBAL: "ทั้งองค์กร",
-  DEPT: "เฉพาะแผนก",
-  OWNED: "เฉพาะของตัวเอง",
-  NONE: "ไม่มีสิทธิ์",
+  GLOBAL: "Whole organization",
+  DEPT: "Own department",
+  OWNED: "Own items only",
+  NONE: "No access",
 };
 
 const SCOPE_STYLE: Record<RbacScope, string> = {
@@ -26,10 +26,10 @@ const SCOPE_STYLE: Record<RbacScope, string> = {
 type PermissionKey = "viewScope" | "projectEditScope" | "taskEditScope" | "userManageScope";
 
 const PERMISSION_ROWS: { key: PermissionKey; label: string; short: string }[] = [
-  { key: "viewScope", label: "ดูโปรเจกต์และ task", short: "ดูงาน" },
-  { key: "projectEditScope", label: "แก้ไข/เลื่อนแผนโปรเจกต์", short: "แก้โปรเจกต์" },
-  { key: "taskEditScope", label: "แก้ไข task", short: "แก้ task" },
-  { key: "userManageScope", label: "จัดการผู้ใช้", short: "จัดการผู้ใช้" },
+  { key: "viewScope", label: "View projects and tasks", short: "View" },
+  { key: "projectEditScope", label: "Edit / reschedule projects", short: "Edit projects" },
+  { key: "taskEditScope", label: "Edit tasks", short: "Edit tasks" },
+  { key: "userManageScope", label: "Manage users", short: "Manage users" },
 ];
 
 function toScope(v: string | null | undefined): RbacScope {
@@ -117,25 +117,25 @@ export default async function SettingsPage() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Settings</h1>
-        <p className="text-slate-500 text-sm">บัญชีของคุณ การแจ้งเตือน และสิทธิ์การใช้งานในระบบ</p>
+        <p className="text-slate-500 text-sm">Your account, notifications and permissions</p>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <UserCircle2 className="w-5 h-5 text-emerald-600" /> บัญชีของฉัน
+              <UserCircle2 className="w-5 h-5 text-emerald-600" /> My account
             </CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-[96px_1fr] gap-y-2 text-sm">
-              <dt className="text-slate-500">ชื่อ</dt>
+              <dt className="text-slate-500">Name</dt>
               <dd className="font-medium text-slate-800">{me?.name_th || ctx.name_th || "-"} {me?.name_en ? <span className="text-slate-500 font-normal">({me.name_en})</span> : null}</dd>
-              <dt className="text-slate-500">อีเมล</dt>
+              <dt className="text-slate-500">Email</dt>
               <dd className="text-slate-800 break-all">{ctx.email}</dd>
-              <dt className="text-slate-500">ตำแหน่ง</dt>
+              <dt className="text-slate-500">Position</dt>
               <dd className="text-slate-800">{me?.position || "-"}</dd>
-              <dt className="text-slate-500">แผนก</dt>
+              <dt className="text-slate-500">Department</dt>
               <dd className="text-slate-800">{deptName}</dd>
               <dt className="text-slate-500">Role</dt>
               <dd className="text-slate-800">{ctx.role_system || "member"}</dd>
@@ -146,7 +146,7 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" /> สิทธิ์ของฉัน
+              <ShieldCheck className="w-5 h-5 text-emerald-600" /> My permissions
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -159,7 +159,7 @@ export default async function SettingsPage() {
               ))}
             </ul>
             <p className="mt-3 text-xs text-slate-400">
-              ถ้าสิทธิ์ไม่ถูกต้อง ติดต่อผู้ดูแลระบบ การเปลี่ยน role มีผลภายใน 5 นาที
+              If your permissions look wrong, contact an administrator. Role changes take effect within 5 minutes.
             </p>
           </CardContent>
         </Card>
@@ -167,7 +167,7 @@ export default async function SettingsPage() {
         <Card className="md:col-span-2 xl:col-span-1">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Bell className="w-5 h-5 text-emerald-600" /> การแจ้งเตือน
+              <Bell className="w-5 h-5 text-emerald-600" /> Notifications
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -177,7 +177,7 @@ export default async function SettingsPage() {
                 lineLinked={initialLineStatus.linked}
               />
             ) : (
-              <p className="text-sm text-slate-400">ไม่พบข้อมูลผู้ใช้</p>
+              <p className="text-sm text-slate-400">User record not found</p>
             )}
           </CardContent>
         </Card>
@@ -188,7 +188,7 @@ export default async function SettingsPage() {
       {isUserAdmin && (
         <section className="space-y-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-            <Settings2 className="w-5 h-5 text-emerald-600" /> ผู้ดูแลระบบ
+            <Settings2 className="w-5 h-5 text-emerald-600" /> Administration
           </h2>
           <AdminPanel
             myUserId={ctx.id}

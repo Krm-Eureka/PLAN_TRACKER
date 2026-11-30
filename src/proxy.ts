@@ -43,6 +43,16 @@ const authMiddleware = withAuth(
     pages: {
       signIn: "/auth/signin",
     },
+    callbacks: {
+      // ต้องมี token, ยังไม่เกิน 12 ชม. หลัง login และไม่ติดสถานะให้ login ใหม่
+      authorized: ({ token }) => {
+        if (!token) return false;
+        const loginAt = Number((token as { loginAt?: number }).loginAt || 0);
+        const err = (token as { error?: string }).error;
+        if (err === "SessionExpired" || err === "GoogleReconnectRequired") return false;
+        return !loginAt || Date.now() - loginAt <= 12 * 60 * 60 * 1000;
+      },
+    },
   }
 );
 

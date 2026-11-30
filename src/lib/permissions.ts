@@ -46,6 +46,9 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   // Only require a valid session with user email — accessToken may be absent
   // if the Google token expired but the NextAuth session (JWT) is still valid
   if (!session?.user?.email) return null;
+  // หมดอายุ 12 ชม. หลัง login หรือ Google ต้องอนุญาตใหม่ → ถือว่ายังไม่ได้ login
+  const sessErr = (session as { error?: string }).error;
+  if (sessErr === "SessionExpired" || sessErr === "GoogleReconnectRequired") return null;
 
   const token = (session as { accessToken?: string })?.accessToken || "";
 

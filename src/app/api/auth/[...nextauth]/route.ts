@@ -10,6 +10,8 @@ import {
 } from "@/lib/googleCredential";
 
 const PROFILE_REFRESH_MS = 5 * 60 * 1000;
+/** อายุ session: หมดอายุ 12 ชั่วโมงหลัง login (ไม่ต่ออายุอัตโนมัติ) */
+const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   // ไม่มี refresh token ใน session (login โดยไม่ผ่านหน้าขอสิทธิ์) → ใช้ตัวที่เก็บไว้ใน DB
@@ -103,6 +105,12 @@ export const authOptions: NextAuthOptions = {
       return true;
     },
     async jwt({ token, account }) {
+      // นับอายุจากเวลา login (token เก่าที่ยังไม่มีเวลา login เริ่มนับจากตอนนี้)
+      if (account || !token.loginAt) token.loginAt = Date.now();
+      if (Date.now() - (token.loginAt as number) > SESSION_MAX_MS) {
+        return { ...token, error: "SessionExpired" };
+      }
+
       if (account) {
         token.accessToken = account.access_token;
         token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : Date.now() + 3600 * 1000;
@@ -191,15 +199,14 @@ export const authOptions: NextAuthOptions = {
   pages: {
     signIn: '/auth/signin',
   },
-  // อยู่ในระบบต่อเนื่อง: หมดอายุเมื่อไม่ได้ใช้งาน 30 วัน (ต่ออายุอัตโนมัติเมื่อใช้งาน วันละครั้ง)
-  // สิทธิ์/role ยังอ่านจาก DB ใหม่ทุก 5 นาที และผู้ใช้ที่ถูกลบจะถูกลดสิทธิ์ทันที
+  // session หมดอายุ 12 ชั่วโมงหลัง login (ตรวจ loginAt ใน jwt callback และใน proxy)
+  // สิทธิ์/role ยังอ่านจาก DB ใหม่ทุก 5 นาที
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60,
-    updateAge: 24 * 60 * 60,
+    maxAge: 12 * 60 * 60,
   },
   jwt: {
-    maxAge: 30 * 24 * 60 * 60,
+    maxAge: 12 * 60 * 60,
   },
 };
 

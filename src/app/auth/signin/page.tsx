@@ -41,7 +41,12 @@ export default function SignInPage() {
             
             <Button 
               className="w-full h-12 text-base font-medium shadow-sm transition"
-              onClick={() => signIn('google', { callbackUrl: '/' })}
+              onClick={() => {
+                // มาจาก "Google ต้องอนุญาตใหม่" → ขอหน้าอนุญาตสิทธิ์อีกครั้ง (ได้ refresh token ใหม่)
+                const reconsent =
+                  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reconsent') === '1';
+                signIn('google', { callbackUrl: '/' }, reconsent ? { prompt: 'consent' } : undefined);
+              }}
             >
               <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24">
                 <path

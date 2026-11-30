@@ -18,6 +18,7 @@ import {
   buildProjectQuickReply,
   buildProjectSearchResults,
   searchIssueProjects,
+  splitProjectAndDetails,
   ISSUE_SEARCH_PENDING,
   type IssueProjectOption,
   buildMyTasksCarousel,
@@ -518,6 +519,27 @@ async function handleLineEvent(event: LineWebhookEvent) {
     // กำลังค้นหาโปรเจกต์: ใช้ข้อความเป็นคำค้น
     if (isSearching) {
       const matches = searchIssueProjects(visibleProjects, text);
+      // "asrs เทสระบบ": project words + issue details in one message
+      const split = matches.length === 0 ? splitProjectAndDetails(visibleProjects, text) : null;
+      if (split) {
+        const created = await createProjectIssue({
+          ctx,
+          projectIdOrCode: split.project.id,
+          description: split.description,
+          source: "LINE",
+          lineMessageId: event.message.id,
+        });
+        await prisma.lineAccount.update({
+          where: { id: lineAccount.id },
+          data: { pending_project_id: null, pending_expires_at: null },
+        });
+        await replyLineMessage(event.replyToken, [
+          created.ok
+            ? buildIssueCreatedReply(created.issue)
+            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+        ]);
+        return;
+      }
       if (matches.length === 1) {
         await replyProjectPicked(lineAccount.id, matches[0], event.replyToken);
         return;

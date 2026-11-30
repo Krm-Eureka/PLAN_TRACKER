@@ -11,6 +11,7 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  splitProjectAndDetails,
   buildProjectSearchResults,
 } from "../line";
 
@@ -197,5 +198,19 @@ describe("searchIssueProjects with typed variants", () => {
       { id: "2", project_code: "26LA005", project_name: "AGV", client_name: "" },
     ];
     expect(searchIssueProjects(projects, "26La0000004").map((p) => p.id)).toEqual(["1"]);
+  });
+});
+
+describe("splitProjectAndDetails", () => {
+  const projects = [
+    { id: "1", project_code: "26LA004", project_name: "ASRS for Gravure Printing Cylinders", client_name: "CPPC" },
+    { id: "2", project_code: "26LA003", project_name: "Addition PTTOR - AGV Mapping", client_name: "PTTOR" },
+  ];
+  it("uses leading words as the project and the rest as details", () => {
+    expect(splitProjectAndDetails(projects, "asrs เทสระบบ")).toEqual({ project: projects[0], description: "เทสระบบ" });
+    expect(splitProjectAndDetails(projects, "pttor agv มอเตอร์ไม่หมุน")?.project.id).toBe("2");
+  });
+  it("returns null when no leading words identify one project", () => {
+    expect(splitProjectAndDetails(projects, "เครื่องเสีย")).toBeNull();
   });
 });

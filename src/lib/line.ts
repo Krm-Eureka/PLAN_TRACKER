@@ -394,6 +394,23 @@ export function buildMyTasksCarousel(
   };
 }
 
+/**
+ * "asrs เทสระบบ" while choosing a project: the leading words name the project
+ * (exactly one match, or an exact code) and the rest is the issue details.
+ */
+export function splitProjectAndDetails<T extends IssueProjectOption>(projects: T[], text: string): { project: T; description: string } | null {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  for (let k = tokens.length - 1; k >= 1; k--) {
+    const prefix = tokens.slice(0, k).join(" ");
+    const description = tokens.slice(k).join(" ");
+    const matches = searchIssueProjects(projects, prefix);
+    if (matches.length === 1) return { project: matches[0], description };
+    const exact = matches.find((p) => projectCodeKey(p.project_code) === projectCodeKey(prefix));
+    if (exact) return { project: exact, description };
+  }
+  return null;
+}
+
 export function buildIssueCreatedReply(issue: {
   id: string;
   issue_code: string;
@@ -444,35 +461,6 @@ export function buildIssueCreatedReply(issue: {
             size: "xs",
             color: "#64748b",
             wrap: true,
-          },
-        ],
-      },
-      footer: {
-        type: "box",
-        layout: "horizontal",
-        spacing: "sm",
-        contents: [
-          {
-            type: "button",
-            style: "secondary",
-            height: "sm",
-            action: {
-              type: "postback",
-              label: "กำลังแก้ไข",
-              data: `action=issue_status&issueId=${encodeURIComponent(issue.id)}&status=${encodeURIComponent("In Progress")}`,
-              displayText: `อัปเดต ${issue.issue_code} → In Progress`,
-            },
-          },
-          {
-            type: "button",
-            style: "primary",
-            height: "sm",
-            action: {
-              type: "postback",
-              label: "แก้ไขแล้ว",
-              data: `action=issue_status&issueId=${encodeURIComponent(issue.id)}&status=${encodeURIComponent("Resolved")}`,
-              displayText: `ปิด ${issue.issue_code} → Resolved`,
-            },
           },
         ],
       },

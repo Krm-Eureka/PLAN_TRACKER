@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { filterProjectsByDepartment, type SessionContext } from "@/lib/permissions";
 import { updateTaskStatusCore } from "@/lib/taskStatusService";
 import { createProjectIssue, updateProjectIssueStatus } from "@/lib/issueService";
+import { digestTextForUser, myIssuesText } from "@/lib/issueNotifyJob";
 import { isDoneStatus, isCancelStatus } from "@/constants/status";
 import {
   verifyLineSignature,
@@ -428,6 +429,20 @@ async function handleLineEvent(event: LineWebhookEvent) {
         });
       }
       await handleMyTasks(ctx, event.replyToken);
+      return;
+    }
+
+    if (["สรุปปัญหา", "summary", "สรุป"].includes(lower)) {
+      await replyLineMessage(event.replyToken, [
+        { type: "text", text: await digestTextForUser(ctx.id), quickReply: buildDefaultQuickReply() },
+      ]);
+      return;
+    }
+
+    if (["ปัญหาของฉัน", "my issues"].includes(lower)) {
+      await replyLineMessage(event.replyToken, [
+        { type: "text", text: await myIssuesText(ctx.id), quickReply: buildDefaultQuickReply() },
+      ]);
       return;
     }
 

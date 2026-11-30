@@ -41,6 +41,10 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+vi.mock("@/lib/issueNotifyJob", () => ({
+  notifyNewIssue: vi.fn(async () => {}),
+}));
+
 vi.mock("@/lib/logger", () => ({
   logActivity: vi.fn(async () => {}),
 }));

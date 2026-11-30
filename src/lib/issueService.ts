@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/logger";
+import { notifyNewIssue } from "@/lib/issueNotifyJob";
 import { canEditProject, type SessionContext } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import {
@@ -151,6 +152,18 @@ export async function createProjectIssue(params: {
       line_message_id: params.lineMessageId || null,
     },
   });
+
+  // แจ้งหัวหน้าในกระดิ่งเว็บ (+ LINE ทันทีถ้าเครื่องหยุด) — ไม่ให้การแจ้งเตือนทำให้การบันทึกล้ม
+  await notifyNewIssue({
+    id: created.id,
+    issue_code: created.issue_code,
+    project_id: project.id,
+    project_code: project.project_code,
+    description: created.description,
+    severity: created.severity,
+    reporter_id: params.ctx.id || null,
+    reporter_name: reporterName,
+  }).catch(() => undefined);
 
   await logActivity(params.ctx.token, {
     action: `CREATE ISSUE (${params.source})`,

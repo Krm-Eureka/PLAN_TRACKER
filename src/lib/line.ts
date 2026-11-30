@@ -189,6 +189,8 @@ export function buildHelpReply(
       "   26M018 มอเตอร์แกน X เสียงดัง",
       "2) แจ้งปัญหาแบบค้นหาโปรเจกต์: กด 'แจ้งปัญหา' แล้วพิมพ์รหัส/ชื่อโปรเจกต์/ลูกค้าบางส่วน",
       "3) ดู/อัปเดตงานของฉัน: กดปุ่ม 'งานของฉัน' ด้านล่าง",
+      "4) ดูปัญหาที่ตัวเองแจ้ง: พิมพ์ 'ปัญหาของฉัน'",
+      "5) หัวหน้า/ผู้รับผิดชอบ: พิมพ์ 'สรุปปัญหา' ดูภาพรวมปัญหาวันนี้",
     ].join("\n"),
     quickReply: buildDefaultQuickReply(projects),
   };
@@ -535,5 +537,33 @@ export async function getLineUserProfile(
     return { displayName: data.displayName };
   } catch {
     return {};
+  }
+}
+
+/**
+ * ส่งข้อความ push ถึงผู้ใช้คนเดียว (นับโควต้ารายเดือนของ LINE OA)
+ * ใช้เฉพาะสรุปรายวันและแจ้งเครื่องหยุด — ผู้เรียกต้องเช็กโควต้าก่อน (lineQuota.canSpendQuota)
+ */
+export async function pushLineMessage(to: string, messages: LineMessage[]): Promise<boolean> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!to || !token || messages.length === 0) return false;
+  try {
+    const res = await axios.post(
+      "https://api.line.me/v2/bot/message/push",
+      { to, messages: messages.slice(0, 5) },
+      {
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        timeout: 10_000,
+        validateStatus: () => true,
+      }
+    );
+    if (res.status < 200 || res.status >= 300) {
+      console.error("LINE push API failed:", res.status, res.data);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("LINE push API error:", error);
+    return false;
   }
 }

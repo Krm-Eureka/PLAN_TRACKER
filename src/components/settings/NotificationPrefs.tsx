@@ -28,6 +28,9 @@ export function NotificationPrefs({
 
   return (
     <div className="divide-y divide-slate-100">
+      <p className="pb-2 text-xs text-amber-600">
+        การส่งอีเมล/LINE ยังไม่เปิดใช้งาน (รออนุมัติ) — ตั้งค่าไว้ล่วงหน้าได้ ตอนนี้แจ้งเตือนเฉพาะในกระดิ่งของเว็บ
+      </p>
       <PrefRow
         label="อีเมลสรุปปัญหารายวัน"
         hint="19:00 น. เฉพาะวันที่มีปัญหาใหม่หรือค้างในโปรเจกต์ที่คุณดูแล"

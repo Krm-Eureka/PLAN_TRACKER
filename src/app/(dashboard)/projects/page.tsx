@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, getProjectAccess, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
+import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { isProjectOverdue } from '@/utils/status';
 import { Badge } from "@/components/ui/badge"
@@ -137,6 +137,7 @@ export default async function ProjectsPage({
     return parseInt(b) - parseInt(a);
   });
 
+  const canImport = ctx ? (await getRolePermissions(ctx)).projectEditScope === "GLOBAL" : false;
   const qs = (extra: Record<string, string | undefined>) => {
     const u = new URLSearchParams();
     const merged = { scope, search: search || undefined, dept_filter: filterDept, ...extra };
@@ -155,7 +156,14 @@ export default async function ProjectsPage({
           </h1>
           <p className="text-slate-500 mt-1">ติดตามโปรเจกต์ของทุกแผนกในที่เดียว</p>
         </div>
-        <AddProjectButton users={users} departments={departments} />
+        <div className="flex items-center gap-2">
+          {canImport && (
+            <Link href="/projects/import" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              นำเข้าจากชีต
+            </Link>
+          )}
+          <AddProjectButton users={users} departments={departments} />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

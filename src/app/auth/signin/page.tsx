@@ -28,7 +28,7 @@ export default function SignInPage() {
           <CardHeader className="space-y-1 text-center pb-6">
             <CardTitle className="text-2xl font-bold tracking-tight">Welcome back</CardTitle>
             <CardDescription className="text-sm text-slate-500">
-              เข้าสู่ระบบเพื่อติดตามโปรเจกต์ งาน และแจ้งปัญหาของทุกแผนก
+              ดูความคืบหน้า วางแผนงาน และแจ้งปัญหาร่วมกันได้ในที่เดียว
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

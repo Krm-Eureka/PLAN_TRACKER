@@ -316,3 +316,12 @@ model ProjectIssue {
   @@index([status])
   @@index([created_at])
 }
+
+/// Google refresh token ของผู้ใช้ (เข้ารหัส AES-256-GCM) — ให้ขอสิทธิ์ Google แค่ครั้งแรก ไม่ต้อง consent ทุกครั้งที่ login
+model GoogleCredential {
+  user_email        String   @id
+  refresh_token_enc String   @db.Text
+  scope             String?  @db.Text
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+}

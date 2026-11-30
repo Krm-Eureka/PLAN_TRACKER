@@ -3,10 +3,23 @@ import type { JWT } from "next-auth/jwt";
 import GoogleProvider from "next-auth/providers/google";
 import axios from "axios";
 import { prisma } from "@/lib/prisma";
+import {
+  saveGoogleRefreshToken,
+  loadGoogleRefreshToken,
+  deleteGoogleRefreshToken,
+} from "@/lib/googleCredential";
 
 const PROFILE_REFRESH_MS = 5 * 60 * 1000;
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
+  // ไม่มี refresh token ใน session (login โดยไม่ผ่านหน้าขอสิทธิ์) → ใช้ตัวที่เก็บไว้ใน DB
+  if (!token.refreshToken && token.email) {
+    token.refreshToken = (await loadGoogleRefreshToken(token.email).catch(() => null)) || undefined;
+  }
+  if (!token.refreshToken) {
+    // ยังใช้เว็บได้ตามปกติ เฉพาะฟีเจอร์ Google (ปฏิทิน/อีเมล) ที่ต้องอนุญาตใหม่
+    return { ...token, error: "GoogleReconnectRequired" };
+  }
   try {
     const url = "https://oauth2.googleapis.com/token";
     const response = await axios.post(
@@ -25,17 +38,28 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
     );
 
     const refreshedTokens = response.data;
-    if (response.status < 200 || response.status >= 300) throw refreshedTokens;
+    if (response.status < 200 || response.status >= 300) {
+      // invalid_grant = ผู้ใช้ถอนสิทธิ์/token หมดอายุ → ลบตัวที่เก็บไว้ ให้กดอนุญาตใหม่
+      if (refreshedTokens?.error === "invalid_grant" && token.email) {
+        await deleteGoogleRefreshToken(token.email).catch(() => undefined);
+      }
+      throw refreshedTokens;
+    }
+    if (refreshedTokens.refresh_token && token.email) {
+      await saveGoogleRefreshToken(token.email, refreshedTokens.refresh_token).catch(() => undefined);
+    }
 
     return {
       ...token,
       accessToken: refreshedTokens.access_token,
       accessTokenExpires: Date.now() + refreshedTokens.expires_in * 1000,
       refreshToken: refreshedTokens.refresh_token ?? token.refreshToken, // Fall back to old refresh token
+      error: undefined,
     };
   } catch (error) {
     console.error("RefreshAccessTokenError", error);
-    return { ...token, error: "RefreshAccessTokenError" };
+    // ไม่บังคับออกจากระบบ — แค่ฟีเจอร์ Google ต้องอนุญาตใหม่
+    return { ...token, refreshToken: undefined, error: "GoogleReconnectRequired" };
   }
 }
 
@@ -46,8 +70,10 @@ export const authOptions: NextAuthOptions = {
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
       authorization: {
         params: {
-          prompt: "consent",
+          // ไม่บังคับหน้าขอสิทธิ์ทุกครั้ง: Google ถามเฉพาะครั้งแรก (หรือเมื่อมีสิทธิ์ใหม่)
+          // ถ้าต้องขอใหม่ เว็บจะเรียก signIn("google", ..., { prompt: "consent" }) เอง
           access_type: "offline",
+          include_granted_scopes: "true",
           response_type: "code",
           scope: [
             "openid",
@@ -79,8 +105,18 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, account }) {
       if (account) {
         token.accessToken = account.access_token;
-        token.refreshToken = account.refresh_token;
         token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : Date.now() + 3600 * 1000;
+        token.error = undefined;
+        if (account.refresh_token && token.email) {
+          // ได้ refresh token (ครั้งแรกที่ให้สิทธิ์) → เก็บแบบเข้ารหัสไว้ใช้ครั้งต่อไป
+          token.refreshToken = account.refresh_token;
+          await saveGoogleRefreshToken(token.email, account.refresh_token, account.scope).catch((e) =>
+            console.error("saveGoogleRefreshToken failed:", e)
+          );
+        } else if (token.email) {
+          token.refreshToken = (await loadGoogleRefreshToken(token.email).catch(() => null)) || undefined;
+          if (!token.refreshToken) token.error = "GoogleReconnectRequired";
+        }
       }
 
       // อ่าน role/โปรไฟล์จาก DB ใหม่ทุก PROFILE_REFRESH_MS
@@ -127,6 +163,11 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
 
+      // ต้องอนุญาต Google ใหม่อยู่แล้ว → ไม่ต้องลอง refresh ทุก request
+      if (token.error === "GoogleReconnectRequired") {
+        return token;
+      }
+
       // Access token has expired, try to update it
       return refreshAccessToken(token);
     },
@@ -150,12 +191,15 @@ export const authOptions: NextAuthOptions = {
   pages: {
     signIn: '/auth/signin',
   },
+  // อยู่ในระบบต่อเนื่อง: หมดอายุเมื่อไม่ได้ใช้งาน 30 วัน (ต่ออายุอัตโนมัติเมื่อใช้งาน วันละครั้ง)
+  // สิทธิ์/role ยังอ่านจาก DB ใหม่ทุก 5 นาที และผู้ใช้ที่ถูกลบจะถูกลดสิทธิ์ทันที
   session: {
     strategy: "jwt",
-    maxAge: 8 * 60 * 60, // 8 hours
+    maxAge: 30 * 24 * 60 * 60,
+    updateAge: 24 * 60 * 60,
   },
   jwt: {
-    maxAge: 8 * 60 * 60, // 8 hours
+    maxAge: 30 * 24 * 60 * 60,
   },
 };
 

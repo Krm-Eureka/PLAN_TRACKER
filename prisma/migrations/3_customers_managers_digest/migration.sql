@@ -84,6 +84,17 @@ ALTER TABLE "ProjectManager" ADD CONSTRAINT "ProjectManager_user_id_fkey" FOREIG
 -- AddForeignKey
 ALTER TABLE "DigestLog" ADD CONSTRAINT "DigestLog_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+-- CreateTable
+CREATE TABLE "GoogleCredential" (
+    "user_email" TEXT NOT NULL,
+    "refresh_token_enc" TEXT NOT NULL,
+    "scope" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "GoogleCredential_pkey" PRIMARY KEY ("user_email")
+);
+
 -- ---------------------------------------------------------------------------
 -- Backfill (ข้อมูลเดิมไม่ถูกลบหรือแก้ — เพิ่มแถวในตารางใหม่เท่านั้น)
 -- ---------------------------------------------------------------------------

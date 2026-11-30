@@ -7,7 +7,7 @@ import { Header } from './Header';
 import { cn } from '@/lib/utils';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useSession, signOut } from 'next-auth/react';
+import { useSession, signOut, signIn } from 'next-auth/react';
 import { api as axios } from '@/lib/axios';
 import { showToast } from '@/utils';
 
@@ -29,11 +29,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       signOut({ callbackUrl: '/auth/signin' });
       return;
     }
-    // Check for token error (RefreshAccessTokenError = google revoked)
-    if (session?.error === 'RefreshAccessTokenError') {
-      signOut({ callbackUrl: '/auth/signin' });
-      return;
-    }
+    // Google token ใช้ไม่ได้ ไม่ต้องออกจากระบบ — แสดงแถบให้กดอนุญาต Google ใหม่แทน (ดูด้านล่าง)
 
     // Poll every 60s to catch expiry
     const interval = setInterval(async () => {
@@ -99,6 +95,18 @@ export function MainLayout({ children }: MainLayoutProps) {
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none opacity-40"></div>
 
           <div className="w-full px-2 py-4 sm:px-4 md:py-6 lg:px-8 relative">
+            {session?.error === 'GoogleReconnectRequired' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <span>ฟีเจอร์ที่ใช้ Google (ปฏิทินประชุม / ส่งอีเมล) ต้องอนุญาตสิทธิ์ Google อีกครั้ง — ใช้งานส่วนอื่นได้ตามปกติ</span>
+                <button
+                  type="button"
+                  onClick={() => signIn('google', { callbackUrl: pathname || '/' }, { prompt: 'consent' })}
+                  className="rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700"
+                >
+                  อนุญาต Google
+                </button>
+              </div>
+            )}
             {children}
           </div>
         </main>

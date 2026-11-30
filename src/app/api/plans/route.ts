@@ -1,6 +1,6 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, canEditTaskById } from "@/lib/permissions";
+import { getSessionContext, canEditTaskById, getRolePermissions, getProjectAccess } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -145,7 +145,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Use Prisma to fetch plans and users
-    const plans = await prisma.plan.findMany({
+    const allPlans = await prisma.plan.findMany({
       where: whereClause
     });
     const users = await prisma.user.findMany({
@@ -154,9 +154,35 @@ export async function GET(req: NextRequest) {
         emp_id: true,
         name_en: true,
         name_th: true,
-        email: true
+        email: true,
+        department_id: true
       }
     });
+
+    // ไม่ใช่สิทธิ์ทั้งองค์กร: เห็นแผนของคนในแผนกเดียวกัน, แผนของตัวเอง/ที่ร่วมด้วย, และแผนของโปรเจกต์ที่เข้าถึงได้
+    let plans = allPlans;
+    const perms = await getRolePermissions(session!);
+    if (perms.viewScope !== "GLOBAL") {
+      const me = users.find((u) => u.id === user_id);
+      const myDept = (me?.department_id || session!.department || "").toLowerCase();
+      const sameDept = new Set(
+        users
+          .filter((u) => myDept && (u.department_id || "").toLowerCase() === myDept)
+          .map((u) => u.id)
+      );
+      const [memberships, access] = await Promise.all([
+        prisma.planMember.findMany({ where: { user_id }, select: { plan_id: true } }),
+        getProjectAccess(session!),
+      ]);
+      const joined = new Set(memberships.map((m) => m.plan_id));
+      plans = allPlans.filter(
+        (p) =>
+          p.user_id === user_id ||
+          joined.has(p.id) ||
+          (perms.viewScope === "DEPT" && sameDept.has(p.user_id || "")) ||
+          (p.project_id ? access.all || access.ids.has(p.project_id) : false)
+      );
+    }
 
     const idToUser: Record<string, typeof users[0]> = {};
     users.forEach((u) => {

@@ -1,7 +1,9 @@
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext } from "@/lib/permissions"
+import { getSessionContext, canViewProject } from "@/lib/permissions"
+import { IssueListSection } from "@/components/issues/IssueListSection"
+import { Lock } from "lucide-react"
 import { FolderKanban, ArrowLeft, AlertCircle } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -42,6 +44,9 @@ export default async function ProjectDetailsPage({
   let users: any[] = [];
   let departments: { id: string, name: string }[] = [];
   let errorMsg = null;
+  // false = ผู้ใช้อยู่นอกโปรเจกต์: เห็นเฉพาะข้อมูลสรุป + แจ้งปัญหา + issue ที่ตัวเองแจ้ง
+  let fullAccess = true;
+  let summary: { managers: string[]; departments: string[] } = { managers: [], departments: [] };
 
   try {
     if (!ctx) throw new Error("Unauthorized");
@@ -56,6 +61,54 @@ export default async function ProjectDetailsPage({
     });
 
     if (fetchedProject) {
+      fullAccess = await canViewProject(ctx, fetchedProject.id);
+    }
+
+    if (fetchedProject && !fullAccess) {
+      const [mgrs, depts, myIssues] = await Promise.all([
+        prisma.projectManager.findMany({
+          where: { project_id: fetchedProject.id },
+          select: { user: { select: { name_th: true, name_en: true } } },
+        }),
+        prisma.projectDepartment.findMany({
+          where: { project_id: fetchedProject.id },
+          select: { department: { select: { department_name: true, name: true } } },
+        }),
+        prisma.projectIssue.findMany({
+          where: { project_id: fetchedProject.id, reported_by_id: ctx.id || "__none__" },
+          orderBy: { created_at: "desc" },
+        }),
+      ]);
+      summary = {
+        managers: mgrs.map((m) => m.user.name_th || m.user.name_en),
+        departments: depts.map((d) => d.department.department_name || d.department.name),
+      };
+      project = {
+        id: fetchedProject.id,
+        project_code: fetchedProject.project_code,
+        project_name: fetchedProject.project_name,
+        client_name: fetchedProject.client_name,
+        status: fetchedProject.status,
+        start_date: fetchedProject.start_date || "",
+        end_date: fetchedProject.end_date || "",
+      };
+      projectIssues = myIssues.map((issue) => ({
+        id: issue.id,
+        issue_code: issue.issue_code,
+        project_id: issue.project_id,
+        project_code: fetchedProject.project_code,
+        project_name: fetchedProject.project_name,
+        reporter_name: issue.reporter_name,
+        description: issue.description,
+        status: issue.status,
+        source: issue.source,
+        created_at: issue.created_at.toISOString(),
+        resolved_at: issue.resolved_at ? issue.resolved_at.toISOString() : null,
+        severity: issue.severity,
+      }));
+    }
+
+    if (fetchedProject && fullAccess) {
       const [fetchedTasks, fetchedIssues, fetchedUsers, fetchedDepartments] = await Promise.all([
         prisma.task.findMany({
           where: { project_id: fetchedProject.id },
@@ -83,6 +136,7 @@ export default async function ProjectDetailsPage({
         source: issue.source,
         created_at: issue.created_at.toISOString(),
         resolved_at: issue.resolved_at ? issue.resolved_at.toISOString() : null,
+        severity: issue.severity,
       }));
 
       // Sort by task_order manually since it's a string, or rely on created_at
@@ -159,6 +213,47 @@ export default async function ProjectDetailsPage({
             <p className="text-slate-500 mt-1">The project with ID '{projectId}' could not be found.</p>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (!fullAccess) {
+    const projectOption = {
+      id: String(project.id),
+      project_code: String(project.project_code || ""),
+      project_name: String(project.project_name || ""),
+    };
+    return (
+      <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div>
+          <Link href="/projects">
+            <Button variant="ghost" size="sm" className="h-8 gap-1 text-slate-500 hover:text-slate-900 mb-2">
+              <ArrowLeft className="w-4 h-4" />
+              Back to Projects
+            </Button>
+          </Link>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-start gap-2">
+            <FolderKanban className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+            <span className="min-w-0 break-words">{project.project_name}</span>
+          </h1>
+          <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-sm max-w-xl">
+            <dt className="text-slate-500">รหัส</dt><dd className="font-mono text-slate-800">{project.project_code}</dd>
+            <dt className="text-slate-500">ลูกค้า</dt><dd className="text-slate-800">{project.client_name || "-"}</dd>
+            <dt className="text-slate-500">สถานะ</dt><dd className="text-slate-800">{project.status}</dd>
+            <dt className="text-slate-500">แผนก</dt><dd className="text-slate-800">{summary.departments.join(", ") || "-"}</dd>
+            <dt className="text-slate-500">ผู้รับผิดชอบหลัก</dt><dd className="text-slate-800">{summary.managers.join(", ") || "-"}</dd>
+          </dl>
+          <p className="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 max-w-xl">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            คุณไม่ได้อยู่ในโปรเจกต์นี้ จึงเห็นเฉพาะข้อมูลสรุป แจ้งปัญหาได้ และเห็นเฉพาะปัญหาที่คุณแจ้ง
+          </p>
+        </div>
+        <IssueListSection
+          initialIssues={projectIssues}
+          projects={[projectOption]}
+          fixedProjectId={projectOption.id}
+          groupByProject={false}
+        />
       </div>
     );
   }

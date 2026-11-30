@@ -146,15 +146,19 @@ describe("createProjectIssue", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it("forbids creating issues on projects outside user's department", async () => {
+  it("allows reporting issues on another department's project (cross-department)", async () => {
+    mockFindIssueUnique.mockResolvedValue(null);
     const res = await createProjectIssue({
       ctx: otherDeptCtx,
       projectIdOrCode: "26M018",
-      description: "test",
-      source: "LINE",
+      description: "เครื่องหยุดที่ไลน์ HR",
+      source: "WEB",
+      severity: "stop",
     });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.status).toBe(403);
+    expect(res.ok).toBe(true);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ severity: "stop" }) })
+    );
   });
 
   it("rejects descriptions exceeding MAX_ISSUE_DESCRIPTION_LENGTH", async () => {

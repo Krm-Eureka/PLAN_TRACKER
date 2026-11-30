@@ -7,36 +7,40 @@ datasource db {
 }
 
 model User {
-  id              String   @id // UUIDv7 generated in app
-  emp_id          String   @unique
-  name_th         String
-  name_en         String
-  nickname        String?
-  dl_status       String?
-  position        String?
-  department_id   String?
-  department      Department? @relation(fields: [department_id], references: [department_id])
-  division        String?
-  start_date      String?
-  telephone       String?
-  email           String   @unique
-  role_system     String?
-  role            String?
-  active_tasks            Int       @default(0)
-  color                   String?
-  created_at              DateTime  @default(now())
-  updated_at              DateTime  @updatedAt
+  id            String      @id // UUIDv7 generated in app
+  emp_id        String      @unique
+  name_th       String
+  name_en       String
+  nickname      String?
+  dl_status     String?
+  position      String?
+  department_id String?
+  department    Department? @relation(fields: [department_id], references: [department_id])
+  division      String?
+  start_date    String?
+  telephone     String?
+  email         String      @unique
+  role_system   String?
+  role          String?
+  active_tasks  Int         @default(0)
+  digest_email  Boolean     @default(true) // รับอีเมลสรุปปัญหารายวัน
+  digest_line   Boolean     @default(true) // รับสรุปปัญหารายวันทาง LINE (ถ้าเชื่อม LINE)
+  color         String?
+  created_at    DateTime    @default(now())
+  updated_at    DateTime    @updatedAt
 
   // Reverse relations
-  managed_projects Project[]       @relation("ProjectManager")
-  plans            Plan[]          @relation("PlanOwner")
+  managed_projects Project[]        @relation("ProjectManager")
+  plans            Plan[]           @relation("PlanOwner")
   notifications    Notification[]
   task_comments    TaskComment[]
   task_assignments TaskAssignee[]
   plan_memberships PlanMember[]
   line_account     LineAccount?
   line_link_tokens LineLinkToken[]
-  reported_issues  ProjectIssue[]  @relation("IssueReporter")
+  reported_issues  ProjectIssue[]   @relation("IssueReporter")
+  project_managers ProjectManager[]
+  digest_logs      DigestLog[]
 }
 
 model Department {
@@ -53,12 +57,16 @@ model Department {
 }
 
 model Project {
-  id                   String   @id // UUIDv7 generated in app
-  project_code         String   @unique
+  id                   String    @id // UUIDv7 generated in app
+  project_code         String    @unique
   project_name         String
-  client_name          String?
+  client_name          String? // ชื่อลูกค้าที่แสดง (คงไว้เพื่อความเข้ากันได้ ซิงก์จาก Customer เมื่อเลือกลูกค้า)
+  customer_id          String?
+  customer             Customer? @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+  parent_project_id    String? // อ้างอิงโปรเจกต์เดิม (เช่น งาน Service/ดัดแปลงของเครื่องที่ส่งมอบแล้ว)
+  parent_project       Project?  @relation("ProjectParent", fields: [parent_project_id], references: [id], onDelete: SetNull)
   manager_id           String?
-  manager              User?    @relation("ProjectManager", fields: [manager_id], references: [id], onDelete: SetNull)
+  manager              User?     @relation("ProjectManager", fields: [manager_id], references: [id], onDelete: SetNull)
   start_date           String?
   end_date             String?
   status               String
@@ -67,15 +75,61 @@ model Project {
   progress             String?
   color                String?
   project_email_update String?
-  custom_columns       Json?    // Stores schema for dynamic fields
-  created_at           DateTime @default(now())
-  updated_at           DateTime @updatedAt
+  custom_columns       Json? // Stores schema for dynamic fields
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
 
   // Reverse relations
-  tasks       Task[]
-  plans       Plan[]
-  departments ProjectDepartment[]
-  issues      ProjectIssue[]
+  tasks          Task[]
+  plans          Plan[]
+  departments    ProjectDepartment[]
+  issues         ProjectIssue[]
+  managers       ProjectManager[]
+  child_projects Project[]           @relation("ProjectParent")
+
+  @@index([customer_id])
+  @@index([parent_project_id])
+}
+
+/// ผู้รับผิดชอบหลักของโปรเจกต์ (มีได้หลายคน) — Project.manager_id เดิมคงไว้ = คนแรก
+model ProjectManager {
+  project_id String
+  user_id    String
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([project_id, user_id])
+  @@index([user_id])
+}
+
+/// บันทึกการส่งสรุปรายวัน กันส่งซ้ำ และใช้นับโควต้า LINE ที่ระบบใช้ไป
+model DigestLog {
+  id         String   @id // UUIDv7 generated in app
+  digest_day String // YYYY-MM-DD (เวลาไทย)
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  channel    String // "email" | "line"
+  status     String // "sent" | "skipped" | "failed"
+  detail     String?
+  created_at DateTime @default(now())
+
+  @@unique([digest_day, user_id, channel])
+  @@index([created_at])
+}
+
+/// ลูกค้า: ชื่อทางการ/ชื่อย่อ ไทย-อังกฤษ และชื่อที่ normalize ไว้กันซ้ำ
+model Customer {
+  id              String   @id // UUIDv7 generated in app
+  name_en         String?
+  name_th         String?
+  short_name_en   String?
+  short_name_th   String?
+  normalized_name String   @unique // จาก name_en (หรือ name_th ถ้าไม่มี) ผ่าน normalizeCustomerName
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  projects Project[]
 }
 
 model Task {
@@ -84,7 +138,7 @@ model Task {
   project          Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
   task_name        String
   description      String?
-  assignee_id      String?  // Stored as comma-separated IDs (multi-assignee support)
+  assignee_id      String? // Stored as comma-separated IDs (multi-assignee support)
   assignee_name    String?
   start_date       String?
   due_date         String?
@@ -95,12 +149,12 @@ model Task {
   task_order       String?
   percent_complete String?
   parent_task_id   String?
-  custom_data      Json?    // Stores dynamic field values
+  custom_data      Json? // Stores dynamic field values
 
-  parent_task      Task?    @relation("SubTasks", fields: [parent_task_id], references: [id], onDelete: SetNull)
-  sub_tasks        Task[]   @relation("SubTasks")
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
+  parent_task Task?    @relation("SubTasks", fields: [parent_task_id], references: [id], onDelete: SetNull)
+  sub_tasks   Task[]   @relation("SubTasks")
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
 
   // Reverse relations
   plans     Plan[]
@@ -109,22 +163,22 @@ model Task {
 }
 
 model Plan {
-  id             String   @id // UUIDv7 generated in app
-  user_id        String?
-  user           User?    @relation("PlanOwner", fields: [user_id], references: [id], onDelete: SetNull)
-  project_id     String?
-  project        Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
-  start_date     String?
-  location       String?
-  duration_days  String?
-  plan_detail    String?
-  task_id        String?
-  task           Task?    @relation(fields: [task_id], references: [id], onDelete: SetNull)
-  start_time     String?
-  end_time       String?
-  companions     String?  // Comma-separated user IDs (legacy — แทนที่ด้วย PlanMember)
-  created_at     DateTime @default(now())
-  updated_at     DateTime @updatedAt
+  id            String   @id // UUIDv7 generated in app
+  user_id       String?
+  user          User?    @relation("PlanOwner", fields: [user_id], references: [id], onDelete: SetNull)
+  project_id    String?
+  project       Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
+  start_date    String?
+  location      String?
+  duration_days String?
+  plan_detail   String?
+  task_id       String?
+  task          Task?    @relation(fields: [task_id], references: [id], onDelete: SetNull)
+  start_time    String?
+  end_time      String?
+  companions    String? // Comma-separated user IDs (legacy — แทนที่ด้วย PlanMember)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
 
   members PlanMember[]
 }
@@ -206,8 +260,8 @@ model ProjectDepartment {
 model PlanMember {
   plan_id String
   user_id String
-  plan    Plan @relation(fields: [plan_id], references: [id], onDelete: Cascade)
-  user    User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  plan    Plan   @relation(fields: [plan_id], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@id([plan_id, user_id])
   @@index([user_id])
@@ -250,10 +304,15 @@ model ProjectIssue {
   status          String    @default("Open")
   source          String    @default("WEB")
   line_message_id String?   @unique
+  severity        String    @default("normal") // "stop" = เครื่องหยุด, "impact" = กระทบการผลิต, "normal"
+  acknowledged_at DateTime? // ครั้งแรกที่มีคนรับเรื่อง (In Progress)
+  resolution_note String?   @db.Text
+  service_task_id String? // task งาน Service ที่สร้างจากปัญหานี้
   resolved_at     DateTime?
   created_at      DateTime  @default(now())
   updated_at      DateTime  @updatedAt
 
   @@index([project_id])
   @@index([status])
+  @@index([created_at])
 }

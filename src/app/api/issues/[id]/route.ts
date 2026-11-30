@@ -32,6 +32,7 @@ export async function PATCH(
       ctx,
       issueIdOrCode: id,
       newStatus: status,
+      resolutionNote: typeof body.resolution_note === "string" ? body.resolution_note : undefined,
     });
 
     if (!result.ok) {

@@ -17,11 +17,26 @@ const departments = [
   { id: "d-hr", department_id: "HR", department_name: "HR" },
 ];
 
+// โปรเจกต์สำหรับทดสอบสิทธิ์เห็น: p1 แผนก IT, p2 แผนก HR, p3 ร่วม IT+HR (ตารางใหม่), p4 ไม่มีแผนก/ไม่มีผู้รับผิดชอบ
+const projectsForAccess = [
+  { id: "p1", manager_id: "u-mgr-it", department: "IT", managers: [], departments: [] },
+  { id: "p2", manager_id: null, department: "d-hr", managers: [], departments: [] },
+  { id: "p3", manager_id: null, department: null, managers: [{ user_id: "u-mem-hr" }], departments: [{ department_id: "IT" }, { department_id: "HR" }] },
+  { id: "p4", manager_id: null, department: null, managers: [], departments: [] },
+];
+// mem-it ได้รับ task ใน p2 (ข้ามแผนก)
+const tasksForAccess = [{ project_id: "p2", assignee_id: "u-mem-it", assignees: [] }];
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     role: { findMany: vi.fn(async () => roles) },
     user: { findMany: vi.fn(async () => users) },
     department: { findMany: vi.fn(async () => departments) },
+    project: {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => projectsForAccess),
+    },
+    task: { findMany: vi.fn(async () => tasksForAccess) },
   },
 }));
 vi.mock("next-auth/next", () => ({ getServerSession: vi.fn() }));
@@ -30,6 +45,8 @@ vi.mock("@/app/api/auth/[...nextauth]/route", () => ({ authOptions: {} }));
 import {
   canEditProject,
   canEditTask,
+  getProjectAccess,
+  invalidateProjectAccessCache,
   filterByDepartment,
   getRolePermissions,
   type SessionContext,
@@ -122,5 +139,26 @@ describe("filterByDepartment", () => {
   it("OWNED member sees only their own tasks", async () => {
     const seen = await filterByDepartment(memHR, tasks, (t) => t.assignee_id);
     expect(seen.map((t) => t.id)).toEqual(["t2"]);
+  });
+});
+
+describe("getProjectAccess (กฎการมองเห็นชุดเดียว)", () => {
+  beforeEach(() => invalidateProjectAccessCache());
+  const ids = async (c: SessionContext) => {
+    const a = await getProjectAccess(c);
+    return a.all ? "ALL" : [...a.ids].sort();
+  };
+
+  it("GLOBAL sees everything", async () => {
+    expect(await ids(admin)).toBe("ALL");
+  });
+
+  it("DEPT manager sees own-department projects incl. shared ones, not projects with no department", async () => {
+    expect(await ids(mgrIT)).toEqual(["p1", "p3"]);
+  });
+
+  it("member sees only projects they manage or have a task in (even in another department)", async () => {
+    expect(await ids(memIT)).toEqual(["p2"]);
+    expect(await ids(memHR)).toEqual(["p3"]);
   });
 });

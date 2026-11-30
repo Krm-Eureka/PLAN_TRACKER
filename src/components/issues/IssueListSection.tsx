@@ -32,7 +32,19 @@ export interface IssueItem {
   source: string;
   created_at: string;
   resolved_at: string | null;
+  severity?: string;
 }
+
+const SEVERITY_OPTIONS = [
+  { value: "normal", label: "ทั่วไป" },
+  { value: "impact", label: "กระทบการผลิต" },
+  { value: "stop", label: "เครื่องหยุด (แจ้งหัวหน้าทันที)" },
+] as const;
+
+const SEVERITY_BADGE: Record<string, { label: string; cls: string }> = {
+  stop: { label: "เครื่องหยุด", cls: "bg-red-600 text-white border-red-600" },
+  impact: { label: "กระทบการผลิต", cls: "bg-orange-50 text-orange-700 border-orange-200" },
+};
 
 export interface IssueProjectOption {
   id: string;
@@ -65,10 +77,10 @@ export function IssueListSection({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    fixedProjectId || projects[0]?.id || ""
-  );
+  const [selectedProjectId, setSelectedProjectId] = useState(fixedProjectId || "");
   const [description, setDescription] = useState("");
+  const [severity, setSeverity] = useState<string>("normal");
+  const [projectQuery, setProjectQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -128,6 +140,7 @@ export function IssueListSection({
       const res = await axios.post("/api/issues", {
         project_id: targetProjectId,
         description: description.trim(),
+        severity,
       });
       if (res.data?.status === "success") {
         const created = res.data.data;
@@ -147,10 +160,12 @@ export function IssueListSection({
                 ? created.created_at
                 : new Date().toISOString(),
             resolved_at: null,
+            severity: created.severity || severity,
           },
           ...prev,
         ]);
         setDescription("");
+        setSeverity("normal");
         setShowForm(false);
         showToast.success(`บันทึกปัญหา ${created.issue_code} เรียบร้อยแล้ว`);
         router.refresh();
@@ -219,6 +234,13 @@ export function IssueListSection({
             )}
             {item.source}
           </span>
+          {item.severity && SEVERITY_BADGE[item.severity] && (
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${SEVERITY_BADGE[item.severity].cls}`}
+            >
+              {SEVERITY_BADGE[item.severity].label}
+            </span>
+          )}
         </div>
         <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">
           {item.description}
@@ -299,19 +321,49 @@ export function IssueListSection({
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Project
                   </label>
-                  <select
-                    value={selectedProjectId}
-                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                  {/* พิมพ์ค้นหาจากรหัส/ชื่อ (รองรับโปรเจกต์จำนวนมาก) */}
+                  <input
+                    list="issue-project-options"
+                    value={projectQuery}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setProjectQuery(v);
+                      const hit = projects.find(
+                        (p) =>
+                          `${p.project_code} · ${p.project_name}` === v ||
+                          p.project_code.toLowerCase() === v.trim().toLowerCase()
+                      );
+                      setSelectedProjectId(hit ? hit.id : "");
+                    }}
+                    placeholder="พิมพ์รหัสหรือชื่อโปรเจกต์ เช่น 26LA004"
                     className="w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
-                  >
+                  />
+                  <datalist id="issue-project-options">
                     {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.project_code} · {p.project_name}
-                      </option>
+                      <option key={p.id} value={`${p.project_code} · ${p.project_name}`} />
                     ))}
-                  </select>
+                  </datalist>
+                  {projectQuery && !selectedProjectId && (
+                    <p className="mt-1 text-[11px] text-amber-600">เลือกโปรเจกต์จากรายการที่แสดง</p>
+                  )}
                 </div>
               )}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  ความรุนแรง
+                </label>
+                <select
+                  value={severity}
+                  onChange={(e) => setSeverity(e.target.value)}
+                  className="w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                >
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   รายละเอียดปัญหา (ไม่กระทบวันที่ Master Plan)

@@ -1,10 +1,8 @@
 import { redirect } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import {
-  getSessionContext,
-  filterProjectsByDepartment,
-} from "@/lib/permissions";
+import { getSessionContext, getProjectAccess } from "@/lib/permissions";
+import { isCancelStatus } from "@/constants/status";
 import {
   IssueListSection,
   type IssueItem,
@@ -29,24 +27,24 @@ export default async function IssuesPage() {
     orderBy: { project_code: "asc" },
   });
 
-  const visibleProjects = await filterProjectsByDepartment(
-    ctx,
-    allProjects as unknown as Record<string, unknown>[]
-  );
-  const visibleProjectIds = visibleProjects.map((p) => String(p.id));
-
-  const issuesRaw =
-    visibleProjectIds.length > 0
-      ? await prisma.projectIssue.findMany({
-          where: { project_id: { in: visibleProjectIds } },
-          include: {
-            project: {
-              select: { id: true, project_code: true, project_name: true },
-            },
-          },
-          orderBy: { created_at: "desc" },
-        })
-      : [];
+  // เห็น issue ของโปรเจกต์ที่เข้าถึงได้ + issue ที่ตัวเองแจ้ง (รวมโปรเจกต์แผนกอื่น)
+  const access = await getProjectAccess(ctx);
+  const issuesRaw = await prisma.projectIssue.findMany({
+    where: access.all
+      ? {}
+      : {
+          OR: [
+            { project_id: { in: [...access.ids] } },
+            ...(ctx.id ? [{ reported_by_id: ctx.id }] : []),
+          ],
+        },
+    include: {
+      project: {
+        select: { id: true, project_code: true, project_name: true },
+      },
+    },
+    orderBy: { created_at: "desc" },
+  });
 
   const issues: IssueItem[] = issuesRaw.map((i) => ({
     id: i.id,
@@ -60,9 +58,14 @@ export default async function IssuesPage() {
     source: i.source,
     created_at: i.created_at.toISOString(),
     resolved_at: i.resolved_at ? i.resolved_at.toISOString() : null,
+    severity: i.severity,
   }));
 
-  const projectOptions: IssueProjectOption[] = visibleProjects.map((p) => ({
+  // แจ้งปัญหาได้ทุกโปรเจกต์ (ข้ามแผนก) ยกเว้นที่ยกเลิกแล้ว
+  const reportable = allProjects.filter(
+    (p) => p.project_code && p.project_code !== "NONE" && !isCancelStatus(p.status)
+  );
+  const projectOptions: IssueProjectOption[] = reportable.map((p) => ({
     id: String(p.id),
     project_code: String(p.project_code || ""),
     project_name: String(p.project_name || ""),

@@ -261,13 +261,18 @@ export async function digestTextForUser(userId: string, now = new Date()): Promi
 
 /** ปัญหาที่ผู้ใช้แจ้งเอง 10 รายการล่าสุด (ค้างก่อน) */
 export async function myIssuesText(userId: string, now = new Date()): Promise<string> {
+  // ภายใน 5 วันล่าสุด + ปัญหาที่ยังไม่ปิด (แม้เก่ากว่า 5 วัน)
+  const since = new Date(now.getTime() - 5 * 86_400_000);
   const rows = await prisma.projectIssue.findMany({
-    where: { reported_by_id: userId },
+    where: {
+      reported_by_id: userId,
+      OR: [{ created_at: { gte: since } }, { status: { in: ["Open", "In Progress"] } }],
+    },
     include: { project: { select: { project_code: true } } },
     orderBy: { created_at: "desc" },
     take: 20,
   });
-  if (!rows.length) return "คุณยังไม่ได้แจ้งปัญหา";
+  if (!rows.length) return "ไม่มีปัญหาที่คุณแจ้งใน 5 วันล่าสุด และไม่มีปัญหาที่ยังค้าง";
   const open = (s: string) => s === "Open" || s === "In Progress";
   const sorted = [...rows].sort((a, b) => Number(open(b.status)) - Number(open(a.status))).slice(0, 10);
   const lines = sorted.map((r) => {
@@ -275,5 +280,5 @@ export async function myIssuesText(userId: string, now = new Date()): Promise<st
     const desc = r.description.replace(/\s+/g, " ");
     return `• ${r.issue_code} ${r.project.project_code} — ${r.status}${open(r.status) ? ` (${age} วัน)` : ""}\n  ${desc.length > 40 ? desc.slice(0, 39) + "…" : desc}`;
   });
-  return ["ปัญหาที่คุณแจ้ง:", ...lines].join("\n");
+  return ["ปัญหาที่คุณแจ้ง (5 วันล่าสุด + ที่ยังค้าง):", ...lines].join("\n");
 }

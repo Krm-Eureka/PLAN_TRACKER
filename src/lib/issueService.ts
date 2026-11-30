@@ -1,3 +1,4 @@
+import { projectCodeKey } from "@/utils/projectCode";
 import crypto from "crypto";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -117,7 +118,7 @@ export async function createProjectIssue(params: {
   }
 
   const key = params.projectIdOrCode.trim();
-  const project = await prisma.project.findFirst({
+  let project = await prisma.project.findFirst({
     where: {
       OR: [
         { id: key },
@@ -125,6 +126,13 @@ export async function createProjectIssue(params: {
       ],
     },
   });
+  // Typed variants such as "26La0000004" or "26-LA004"
+  if (!project) {
+    const wanted = projectCodeKey(key);
+    const candidates = await prisma.project.findMany({ select: { id: true, project_code: true } });
+    const hit = candidates.find((c) => projectCodeKey(c.project_code) === wanted);
+    if (hit) project = await prisma.project.findUnique({ where: { id: hit.id } });
+  }
 
   if (!project) {
     return { ok: false, status: 404, message: `Project '${key}' not found` };

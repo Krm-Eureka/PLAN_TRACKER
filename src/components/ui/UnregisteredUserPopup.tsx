@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { Clock, Loader2, ShieldAlert } from "lucide-react";
+import { Clock, Loader2, Mail, ShieldAlert } from "lucide-react";
 import { signOut } from "next-auth/react";
 
 type Status = {
@@ -11,6 +11,8 @@ type Status = {
   suggestedName: string;
   departments: { id: string; name: string }[];
 };
+
+const ADMIN_EMAIL = "witsarut@eurekaautomation.co.th";
 
 const inputCls =
   "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20";
@@ -131,6 +133,16 @@ export function UnregisteredUserPopup({ forcePending = false }: { forcePending?:
               </button>
             </form>
           )}
+
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+            <p>
+              No account or need help? Contact the system administrator:{" "}
+              <a href={`mailto:${ADMIN_EMAIL}`} className="font-medium underline">
+                {ADMIN_EMAIL}
+              </a>
+            </p>
+          </div>
 
           <button
             type="button"

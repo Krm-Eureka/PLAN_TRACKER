@@ -78,3 +78,19 @@ export function knownProjectTypes(existingCodes: string[]): string[] {
   }
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
 }
+
+/**
+ * Comparison key for matching typed codes to stored ones (not for storage):
+ * case-insensitive, ignores spaces, leading zeros and the dash after the year.
+ * "26La0000004" / "26la004" / "26LA004" → "26LA4"; "26-J001" → "26J1"; "25M00025-2" → "25M25-2"
+ */
+export function projectCodeKey(code: string): string {
+  const s = String(code || "")
+    .toUpperCase()
+    .replace(/[\s_]+/g, "")
+    .replace(/^(\d{2})-(?=[A-Z])/, "$1");
+  const [main, ...rest] = s.split("-");
+  const head = main.replace(/(\D)0+(?=\d)/g, "$1");
+  const sub = rest.join("-").replace(/^0+(?=\d)/, "");
+  return sub ? `${head}-${sub}` : head;
+}

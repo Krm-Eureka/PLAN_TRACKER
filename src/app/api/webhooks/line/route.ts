@@ -1,3 +1,5 @@
+import { matchSpokenProjectCode } from "@/lib/spokenCode";
+import { projectCodeKey } from "@/utils/projectCode";
 import { NextRequest, NextResponse } from "next/server";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +19,10 @@ import {
   buildProjectQuickReply,
   buildProjectSearchResults,
   searchIssueProjects,
+  splitProjectAndDetails,
+  looksLikeProjectCode,
+  similarProjectCodes,
+  buildCodeNotFoundReply,
   ISSUE_SEARCH_PENDING,
   type IssueProjectOption,
   buildMyTasksCarousel,
@@ -468,8 +474,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     const parsed = parseProjectIssueInput(text);
     if (parsed) {
       const matchedProject = visibleProjects.find(
-        (p) =>
-          p.project_code.toLowerCase() === parsed.candidateCode.toLowerCase()
+        (p) => projectCodeKey(p.project_code) === projectCodeKey(parsed.candidateCode)
       );
       if (matchedProject) {
         const created = await createProjectIssue({
@@ -507,9 +512,49 @@ async function handleLineEvent(event: LineWebhookEvent) {
     const isSearching =
       pendingActive && lineAccount.pending_project_id === ISSUE_SEARCH_PENDING;
 
+    // รหัสที่พูดผ่านไมค์ เช่น "สองหกเอ็ม 004 มอเตอร์ดัง" → 26M004 + รายละเอียด
+    if (!pendingActive || isSearching) {
+      const spoken = matchSpokenProjectCode(visibleProjects, text);
+      if (spoken && spoken.description) {
+        const created = await createProjectIssue({
+          ctx,
+          projectIdOrCode: spoken.project.id,
+          description: spoken.description,
+          source: "LINE",
+          lineMessageId: event.message.id,
+        });
+        await prisma.lineAccount.update({
+          where: { id: lineAccount.id },
+          data: { pending_project_id: null, pending_expires_at: null },
+        });
+        await replyLineMessage(event.replyToken, [
+          created.ok
+            ? buildIssueCreatedReply(created.issue)
+            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+        ]);
+        return;
+      }
+      if (spoken) {
+        await replyProjectPicked(lineAccount.id, spoken.project, event.replyToken);
+        return;
+      }
+    }
+
+    // รหัสที่ไม่มีในระบบ (เช่น "26LA006 เทสระบบ") → บอกว่าไม่พบ + เสนอรหัสใกล้เคียง แทนข้อความช่วยเหลือยาว ๆ
+    if (!pendingActive || isSearching) {
+      const typedCode = parsed?.candidateCode ?? (looksLikeProjectCode(text) ? text.trim() : null);
+      if (typedCode && looksLikeProjectCode(typedCode)) {
+        await setPending(lineAccount.id, ISSUE_SEARCH_PENDING);
+        await replyLineMessage(event.replyToken, [
+          buildCodeNotFoundReply(typedCode, similarProjectCodes(visibleProjects, typedCode)),
+        ]);
+        return;
+      }
+    }
+
     // พิมพ์รหัสโปรเจกต์อย่างเดียว (เช่น "26LA004") → เลือกโปรเจกต์นั้นเลย
     // ยกเว้นตอนเลือกโปรเจกต์แล้วและกำลังรอรายละเอียด (ข้อความนี้คือรายละเอียดปัญหา)
-    const exactCode = visibleProjects.find((p) => p.project_code.toLowerCase() === lower);
+    const exactCode = visibleProjects.find((p) => projectCodeKey(p.project_code) === projectCodeKey(text));
     if (exactCode && (!pendingActive || isSearching)) {
       await replyProjectPicked(lineAccount.id, exactCode, event.replyToken);
       return;
@@ -518,6 +563,27 @@ async function handleLineEvent(event: LineWebhookEvent) {
     // กำลังค้นหาโปรเจกต์: ใช้ข้อความเป็นคำค้น
     if (isSearching) {
       const matches = searchIssueProjects(visibleProjects, text);
+      // "asrs เทสระบบ": project words + issue details in one message
+      const split = matches.length === 0 ? splitProjectAndDetails(visibleProjects, text) : null;
+      if (split) {
+        const created = await createProjectIssue({
+          ctx,
+          projectIdOrCode: split.project.id,
+          description: split.description,
+          source: "LINE",
+          lineMessageId: event.message.id,
+        });
+        await prisma.lineAccount.update({
+          where: { id: lineAccount.id },
+          data: { pending_project_id: null, pending_expires_at: null },
+        });
+        await replyLineMessage(event.replyToken, [
+          created.ok
+            ? buildIssueCreatedReply(created.issue)
+            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+        ]);
+        return;
+      }
       if (matches.length === 1) {
         await replyProjectPicked(lineAccount.id, matches[0], event.replyToken);
         return;

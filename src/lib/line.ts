@@ -1,3 +1,4 @@
+import { projectCodeKey } from "@/utils/projectCode";
 import { formatDateTime } from "@/utils/date";
 import crypto from "crypto";
 import axios from "axios";
@@ -240,10 +241,11 @@ export function searchIssueProjects<T extends IssueProjectOption>(
   const scored: { p: T; score: number; idx: number }[] = [];
   projects.forEach((p, idx) => {
     const code = (p.project_code || "").toLowerCase();
-    const hay = `${code} ${(p.project_name || "").toLowerCase()} ${(p.client_name || "").toLowerCase()}`;
-    if (!tokens.every((t) => hay.includes(t))) return;
+    const codeKey = projectCodeKey(p.project_code || "");
+    const hay = `${code} ${codeKey.toLowerCase()} ${(p.project_name || "").toLowerCase()} ${(p.client_name || "").toLowerCase()}`;
+    if (!tokens.every((t) => hay.includes(t) || codeKey === projectCodeKey(t))) return;
     let score = 3;
-    if (code === q) score = 0;
+    if (code === q || codeKey === projectCodeKey(q)) score = 0;
     else if (code.startsWith(q)) score = 1;
     else if (code.includes(q)) score = 2;
     scored.push({ p, score, idx });
@@ -268,6 +270,40 @@ export function buildProjectQuickReply(suggested: IssueProjectOption[]): LineMes
 }
 
 /** ผลค้นหาโปรเจกต์ (กรณีพบมากกว่า 1 รายการ หรือไม่พบ) */
+/** Looks like a project code (e.g. 26LA006, 26-J001, 25M00025-2) */
+export function looksLikeProjectCode(text: string): boolean {
+  return /^\d{2}-?[A-Za-z]{1,4}-?\d{1,6}(-\d+)?$/.test(text.trim());
+}
+
+/** Same year + type, closest number first (for "code not found" suggestions) */
+export function similarProjectCodes<T extends IssueProjectOption>(projects: T[], code: string, limit = 5): T[] {
+  const key = projectCodeKey(code);
+  const m = key.match(/^(\d{2}[A-Z]+)(\d+)/);
+  if (!m) return [];
+  const [, prefix, num] = m;
+  return projects
+    .map((p) => ({ p, k: projectCodeKey(p.project_code) }))
+    .filter(({ k }) => k.startsWith(prefix) && /^\d/.test(k.slice(prefix.length)))
+    .map(({ p, k }) => ({ p, d: Math.abs(parseInt(k.slice(prefix.length), 10) - parseInt(num, 10)) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, limit)
+    .map(({ p }) => p);
+}
+
+export function buildCodeNotFoundReply(code: string, similar: IssueProjectOption[]): LineMessage {
+  const lines = [`ไม่พบโปรเจกต์รหัส ${truncateLabel(code, 20)} ในสิทธิ์ของคุณ`];
+  if (similar.length) {
+    lines.push("", "รหัสใกล้เคียง กดเลือกแล้วพิมพ์ปัญหาอีกครั้ง:", ...similar.map((p) => `• ${p.project_code} · ${truncateLabel(p.project_name, 40)}`));
+  } else {
+    lines.push("ลองพิมพ์รหัสหรือชื่อโปรเจกต์ใหม่ หรือกด 'ยกเลิก'");
+  }
+  return {
+    type: "text",
+    text: lines.join("\n"),
+    quickReply: { items: [CANCEL_BUTTON, ...projectButtons(similar)] },
+  };
+}
+
 export function buildProjectSearchResults(
   query: string,
   matches: IssueProjectOption[]
@@ -392,6 +428,23 @@ export function buildMyTasksCarousel(
   };
 }
 
+/**
+ * "asrs เทสระบบ" while choosing a project: the leading words name the project
+ * (exactly one match, or an exact code) and the rest is the issue details.
+ */
+export function splitProjectAndDetails<T extends IssueProjectOption>(projects: T[], text: string): { project: T; description: string } | null {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  for (let k = tokens.length - 1; k >= 1; k--) {
+    const prefix = tokens.slice(0, k).join(" ");
+    const description = tokens.slice(k).join(" ");
+    const matches = searchIssueProjects(projects, prefix);
+    if (matches.length === 1) return { project: matches[0], description };
+    const exact = matches.find((p) => projectCodeKey(p.project_code) === projectCodeKey(prefix));
+    if (exact) return { project: exact, description };
+  }
+  return null;
+}
+
 export function buildIssueCreatedReply(issue: {
   id: string;
   issue_code: string;
@@ -442,35 +495,6 @@ export function buildIssueCreatedReply(issue: {
             size: "xs",
             color: "#64748b",
             wrap: true,
-          },
-        ],
-      },
-      footer: {
-        type: "box",
-        layout: "horizontal",
-        spacing: "sm",
-        contents: [
-          {
-            type: "button",
-            style: "secondary",
-            height: "sm",
-            action: {
-              type: "postback",
-              label: "กำลังแก้ไข",
-              data: `action=issue_status&issueId=${encodeURIComponent(issue.id)}&status=${encodeURIComponent("In Progress")}`,
-              displayText: `อัปเดต ${issue.issue_code} → In Progress`,
-            },
-          },
-          {
-            type: "button",
-            style: "primary",
-            height: "sm",
-            action: {
-              type: "postback",
-              label: "แก้ไขแล้ว",
-              data: `action=issue_status&issueId=${encodeURIComponent(issue.id)}&status=${encodeURIComponent("Resolved")}`,
-              displayText: `ปิด ${issue.issue_code} → Resolved`,
-            },
           },
         ],
       },

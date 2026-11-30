@@ -75,35 +75,53 @@ export function ProjectListTable({
 
   return (
     <>
+    {canBulk && selected.length === 0 && !bulkMsg && (
+      <p className="mb-2 hidden text-xs text-slate-500 md:block">
+        Tip: tick the boxes to set the responsible person for several projects at once.
+      </p>
+    )}
     {canBulk && (selected.length > 0 || bulkMsg) && (
       <div className="sticky top-2 z-20 mb-2 hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm md:block">
         {selected.length > 0 ? (
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="pt-1.5 text-sm font-medium text-emerald-800">{selected.length} selected</div>
-            <div className="min-w-[280px] flex-1">
-              <ManagerMultiSelect users={users as never} value={bulkManagers} onChange={setBulkManagers} />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-emerald-900">
+                Set the responsible person for {selected.length} selected project{selected.length > 1 ? "s" : ""}
+              </p>
+              <button type="button" onClick={() => setSelected([])} className="text-sm text-slate-500 hover:underline">
+                Cancel
+              </button>
             </div>
-            <select
-              value={bulkMode}
-              onChange={(e) => setBulkMode(e.target.value as "add" | "replace")}
-              className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
-              aria-label="Assignment mode"
-            >
-              <option value="add">Add to current people</option>
-              <option value="replace">Replace current people</option>
-            </select>
-            <button
-              type="button"
-              disabled={bulkBusy || bulkManagers.length === 0}
-              onClick={applyBulk}
-              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {bulkBusy ? "Saving…" : "Assign responsible"}
-            </button>
-            <button type="button" onClick={() => setSelected([])} className="px-2 py-1.5 text-sm text-slate-500 hover:underline">
-              Cancel
-            </button>
-            {bulkMsg && <p className="w-full text-xs text-rose-600">{bulkMsg}</p>}
+            <div className="grid gap-3 lg:grid-cols-[1fr_auto_auto] lg:items-end">
+              <div>
+                <span className="mb-1 block text-xs font-medium text-slate-600">1. Choose people</span>
+                <ManagerMultiSelect users={users as never} value={bulkManagers} onChange={setBulkManagers} />
+              </div>
+              <label>
+                <span className="mb-1 block text-xs font-medium text-slate-600">2. Keep current people?</span>
+                <select
+                  value={bulkMode}
+                  onChange={(e) => setBulkMode(e.target.value as "add" | "replace")}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-2 text-sm"
+                >
+                  <option value="add">Keep them and add these</option>
+                  <option value="replace">Replace them with these</option>
+                </select>
+              </label>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-slate-600">3. Save</span>
+                <button
+                  type="button"
+                  disabled={bulkBusy || bulkManagers.length === 0}
+                  onClick={applyBulk}
+                  title={bulkManagers.length === 0 ? "Choose at least one person first" : undefined}
+                  className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {bulkBusy ? "Saving…" : `Assign to ${selected.length} project${selected.length > 1 ? "s" : ""}`}
+                </button>
+              </div>
+            </div>
+            {bulkMsg && <p className="text-xs text-rose-600">{bulkMsg}</p>}
           </div>
         ) : (
           <div className="flex items-center justify-between text-sm text-emerald-800">
@@ -147,6 +165,7 @@ export function ProjectListTable({
                 <input
                   type="checkbox"
                   aria-label="Select all projects on this page"
+                  title="Select projects to set their responsible person in one go"
                   checked={allOn}
                   onChange={() => setSelected(allOn ? [] : editable)}
                 />

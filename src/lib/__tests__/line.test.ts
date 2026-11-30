@@ -11,6 +11,9 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  looksLikeProjectCode,
+  similarProjectCodes,
+  splitProjectAndDetails,
   buildProjectSearchResults,
 } from "../line";
 
@@ -178,5 +181,55 @@ describe("searchIssueProjects", () => {
     const msg = buildProjectSearchResults("26X", many);
     expect(msg.quickReply?.items).toHaveLength(13);
     expect(msg.type === "text" && msg.text).toContain("40");
+  });
+});
+
+describe("typed project code variants", () => {
+  it("parses a code with extra zeros, mixed case and ' - '", () => {
+    expect(parseProjectIssueInput("26La0000004  - ทดสอบระบบ")).toEqual({
+      candidateCode: "26La0000004",
+      description: "ทดสอบระบบ",
+    });
+  });
+});
+
+describe("searchIssueProjects with typed variants", () => {
+  it("finds a project when the code has extra zeros or different case", () => {
+    const projects = [
+      { id: "1", project_code: "26LA004", project_name: "ASRS", client_name: "" },
+      { id: "2", project_code: "26LA005", project_name: "AGV", client_name: "" },
+    ];
+    expect(searchIssueProjects(projects, "26La0000004").map((p) => p.id)).toEqual(["1"]);
+  });
+});
+
+describe("splitProjectAndDetails", () => {
+  const projects = [
+    { id: "1", project_code: "26LA004", project_name: "ASRS for Gravure Printing Cylinders", client_name: "CPPC" },
+    { id: "2", project_code: "26LA003", project_name: "Addition PTTOR - AGV Mapping", client_name: "PTTOR" },
+  ];
+  it("uses leading words as the project and the rest as details", () => {
+    expect(splitProjectAndDetails(projects, "asrs เทสระบบ")).toEqual({ project: projects[0], description: "เทสระบบ" });
+    expect(splitProjectAndDetails(projects, "pttor agv มอเตอร์ไม่หมุน")?.project.id).toBe("2");
+  });
+  it("returns null when no leading words identify one project", () => {
+    expect(splitProjectAndDetails(projects, "เครื่องเสีย")).toBeNull();
+  });
+});
+
+describe("code not found suggestions", () => {
+  const projects = [
+    { id: "1", project_code: "26LA004", project_name: "ASRS", client_name: "" },
+    { id: "2", project_code: "26LA005", project_name: "AGV", client_name: "" },
+    { id: "3", project_code: "26LA001", project_name: "X", client_name: "" },
+    { id: "4", project_code: "26M004", project_name: "Y", client_name: "" },
+  ];
+  it("detects code-like text", () => {
+    expect(looksLikeProjectCode("26LA006")).toBe(true);
+    expect(looksLikeProjectCode("26-J001")).toBe(true);
+    expect(looksLikeProjectCode("asrs")).toBe(false);
+  });
+  it("suggests same year+type, closest number first", () => {
+    expect(similarProjectCodes(projects, "26LA006").map((p) => p.project_code)).toEqual(["26LA005", "26LA004", "26LA001"]);
   });
 });

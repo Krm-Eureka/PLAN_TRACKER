@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/utils/date";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -247,7 +248,7 @@ export function IssueListSection({
         </p>
         <p className="text-xs text-slate-500">
           ผู้แจ้ง: {item.reporter_name} ·{" "}
-          {new Date(item.created_at).toLocaleString("th-TH")}
+          {formatDateTime(item.created_at)}
         </p>
       </div>
 

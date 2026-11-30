@@ -1,4 +1,5 @@
 "use client";
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -111,10 +112,17 @@ export function WeeklyBoard({
   tasks,
   users = [],
   projects = [],
+  team = "all",
+  canSeeAll = false,
+  teamUserIds = null,
 }: {
   tasks: BoardTask[];
   users?: BoardUser[];
   projects?: BoardProject[];
+  team?: "mine" | "all";
+  canSeeAll?: boolean;
+  /** null = ทุกแผนก; ไม่งั้นแสดงแผนงานของคนในรายชื่อนี้เท่านั้น */
+  teamUserIds?: string[] | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -131,7 +139,8 @@ export function WeeklyBoard({
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set());
   const [assignee, setAssignee] = useState("");
   const [query, setQuery] = useState("");
-  const [keyDaysOnly, setKeyDaysOnly] = useState(false);
+  // งานยาวหลายเดือนจะซ้ำทุกวัน → ถ้ามีงานเยอะ เริ่มที่ "เฉพาะวันเริ่ม/วันส่ง"
+  const [keyDaysOnly, setKeyDaysOnly] = useState(tasks.length > 40);
   const [layers, setLayers] = useState<Record<Layer, boolean>>({ tasks: true, plans: true, meetings: true });
   const [planModal, setPlanModal] = useState<{ date: Date; initial: RawPlan | null } | null>(null);
 
@@ -239,6 +248,10 @@ export function WeeklyBoard({
   const q = query.trim().toLowerCase();
   const planMap = plansByDay(
     (layerData?.plans ?? []).filter((pl) => {
+      if (teamUserIds) {
+        const ids = [pl.user_id || "", ...String(pl.companions || "").split(",").map((c) => c.trim())];
+        if (!ids.some((id) => id && teamUserIds.includes(id))) return false;
+      }
       const people = [pl.name || "", ...String(pl.companions || "").split(",").map((c) => nameOf(c.trim()) || "")];
       if (assignee && !people.includes(assignee)) return false;
       return !q || [pl.location, pl.plan_detail, ...people].some((v) => String(v || "").toLowerCase().includes(q));
@@ -404,6 +417,26 @@ export function WeeklyBoard({
               className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
           </div>
+          {canSeeAll && (
+            <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
+              {(["mine", "all"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    const params = new URLSearchParams(searchParams.toString());
+                    if (t === "all") params.set("team", "all");
+                    else params.delete("team");
+                    startNavProgress();
+                    router.push(`${pathname}?${params.toString()}`);
+                  }}
+                  className={`px-2.5 py-1.5 ${team === t ? "bg-emerald-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+                >
+                  {t === "mine" ? "แผนกของฉัน" : "ทุกแผนก"}
+                </button>
+              ))}
+            </div>
+          )}
           <select
             value={assignee}
             onChange={(e) => setAssignee(e.target.value)}

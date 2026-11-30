@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FileText, Mail, Loader2 } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -14,7 +15,7 @@ interface TimelineActionsProps {
   tasks: TaskData[];
 }
 
-export function TimelineActions({ project, tasks }: TimelineActionsProps) {
+export function TimelineActions({ project, tasks, className = 'flex gap-2 items-center' }: TimelineActionsProps & { className?: string }) {
   const [isExporting, setIsExporting] = useState(false);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const { data: session } = useSession();
@@ -40,7 +41,7 @@ export function TimelineActions({ project, tasks }: TimelineActionsProps) {
   };
 
   return (
-    <div className="flex gap-2 items-center">
+    <div className={className}>
       <button
         onClick={handleExportPDF}
         disabled={isExporting}
@@ -58,13 +59,17 @@ export function TimelineActions({ project, tasks }: TimelineActionsProps) {
         Email Update
       </button>
 
-      <EmailUpdateModal
-        isOpen={isEmailModalOpen}
-        onClose={() => setIsEmailModalOpen(false)}
-        project={project}
-        tasks={tasks}
-        ganttTasks={generateGanttTasks(tasks, new Set(), new Map(tasks.map(t => [t.id!, t])), true)}
-      />
+      {/* portal: ให้ modal แสดงได้แม้ปุ่มอยู่ในเมนูที่ถูกซ่อน */}
+      {isEmailModalOpen && createPortal(
+        <EmailUpdateModal
+          isOpen={isEmailModalOpen}
+          onClose={() => setIsEmailModalOpen(false)}
+          project={project}
+          tasks={tasks}
+          ganttTasks={generateGanttTasks(tasks, new Set(), new Map(tasks.map(t => [t.id!, t])), true)}
+        />,
+        document.body
+      )}
     </div>
   );
 }

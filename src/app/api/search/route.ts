@@ -18,33 +18,24 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ status: "success", data: { projects: [], tasks: [] } });
     }
 
-    // Fetch data from Prisma
+    // ค้นในฐานข้อมูลโดยตรง ดึงมาแค่ไม่กี่แถว (ไม่โหลดทุกโปรเจกต์/ทุก task ทุกครั้งที่พิมพ์)
+    const like = { contains: query, mode: "insensitive" as const };
     const [projectsData, tasksData] = await Promise.all([
       prisma.project.findMany({
-        orderBy: { created_at: 'desc' }
+        where: { OR: [{ project_name: like }, { project_code: like }, { client_name: like }, { status: like }] },
+        orderBy: { created_at: "desc" },
+        take: 30,
       }),
       prisma.task.findMany({
-        orderBy: { created_at: 'desc' }
-      })
+        where: { OR: [{ task_name: like }, { description: like }, { status: like }] },
+        orderBy: { created_at: "desc" },
+        take: 60,
+      }),
     ]);
 
-    // Apply permissions
-    let allowedProjects = await filterProjectsByDepartment(ctx, projectsData);
-    let allowedTasks = await filterByDepartment(ctx, tasksData, (t: any) => t.assignee_id || t.assignee_name || "");
-
-    // Filter by query
-    const matchedProjects = allowedProjects.filter((p: any) => 
-      (p.project_name || "").toLowerCase().includes(query) ||
-      (p.project_code || "").toLowerCase().includes(query) ||
-      (p.client_name || "").toLowerCase().includes(query) ||
-      (p.status || "").toLowerCase().includes(query)
-    ).slice(0, 5); // Limit to 5 results
-
-    const matchedTasks = allowedTasks.filter((t: any) => 
-      (t.task_name || "").toLowerCase().includes(query) ||
-      (t.description || "").toLowerCase().includes(query) ||
-      (t.status || "").toLowerCase().includes(query)
-    ).slice(0, 5); // Limit to 5 results
+    // Apply permissions แล้วตัดเหลือ 5 รายการ
+    const matchedProjects = (await filterProjectsByDepartment(ctx, projectsData)).slice(0, 5);
+    const matchedTasks = (await filterByDepartment(ctx, tasksData, (t: any) => t.assignee_id || t.assignee_name || "")).slice(0, 5);
 
     return NextResponse.json({ 
       status: "success", 

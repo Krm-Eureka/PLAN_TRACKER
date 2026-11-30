@@ -211,5 +211,27 @@ export const authOptions: NextAuthOptions = {
 };
 
 const handler = NextAuth(authOptions);
-export { handler as GET, handler as POST };
+
+/**
+ * Google access token ใช้เฉพาะฝั่งเซิร์ฟเวอร์ (getServerSession) — ไม่ส่งให้เบราว์เซอร์
+ * /api/auth/session คือ endpoint ที่ useSession() เรียก จึงตัด accessToken ออกก่อนตอบ
+ */
+async function stripTokenFromSession(res: Response): Promise<Response> {
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("application/json")) return res;
+  const body = (await res.json()) as Record<string, unknown> | null;
+  if (body && typeof body === "object") delete body.accessToken;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify(body), { status: res.status, headers });
+}
+
+type RouteCtx = { params: Promise<{ nextauth: string[] }> };
+
+async function GET(req: Request, ctx: RouteCtx) {
+  const res: Response = await handler(req, ctx);
+  const { nextauth } = await ctx.params;
+  return nextauth?.[0] === "session" ? stripTokenFromSession(res) : res;
+}
+
+export { GET, handler as POST };
 

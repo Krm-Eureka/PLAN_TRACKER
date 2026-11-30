@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { ProjectData } from '@/interfaces';
-import { formatDateDDMMYYYY } from '@/utils/date';
+import { formatDateDDMMYYYY, formatDateTime } from "@/utils/date";
 
 export const PDF_LAYOUT = {
   marginL: 14,
@@ -64,7 +64,7 @@ export const drawHeaderFooter = (
   pdf.setTextColor(200, 210, 230);
   pdf.text(`Page ${pageNum}${totalPages ? ` of ${totalPages}` : ''}`, W - marginR, 9, { align: 'right' });
   pdf.setFontSize(6.5);
-  pdf.text(`Exported: ${new Date().toLocaleString('th-TH')}  |  By: ${exporterName}`, W - marginR, 16, { align: 'right' });
+  pdf.text(`Exported: ${formatDateTime(new Date())}  |  By: ${exporterName}`, W - marginR, 16, { align: 'right' });
 
   // Footer background to clear previous draws
   pdf.setFillColor(255, 255, 255);

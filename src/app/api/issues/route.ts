@@ -1,6 +1,7 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { serializeIssue } from "@/lib/serialize";
 import { parseJson, issueCreatePayload } from "@/lib/validation";
+import { pageMeta, parsePaging } from "@/lib/paging";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get("projectId")?.trim() || "";
     const statusFilter = searchParams.get("status")?.trim() || "";
+    const paging = parsePaging(searchParams, { defaultLimit: 100, maxLimit: 500 });
 
     // เห็น issue ของโปรเจกต์ที่ตัวเองเข้าถึงได้ + issue ที่ตัวเองแจ้ง (แม้เป็นโปรเจกต์แผนกอื่น)
     const access = await getProjectAccess(ctx);
@@ -35,14 +37,19 @@ export async function GET(req: NextRequest) {
           ],
         };
 
-    const issues = await prisma.projectIssue.findMany({
-      where: {
-        AND: [
-          scope,
-          projectId ? { project_id: projectId } : {},
-          statusFilter && statusFilter !== "ALL" ? { status: statusFilter } : {},
-        ],
-      },
+    const where = {
+      AND: [
+        scope,
+        projectId ? { project_id: projectId } : {},
+        statusFilter && statusFilter !== "ALL" ? { status: statusFilter } : {},
+      ],
+    };
+    const [total, issues] = await Promise.all([
+      prisma.projectIssue.count({ where }),
+      prisma.projectIssue.findMany({
+      where,
+      skip: paging.skip,
+      take: paging.limit,
       include: {
         project: {
           select: {
@@ -61,10 +68,15 @@ export async function GET(req: NextRequest) {
           },
         },
       },
-      orderBy: { created_at: "desc" },
-    });
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      }),
+    ]);
 
-    return NextResponse.json({ status: "success", data: issues.map((i) => serializeIssue(i as Record<string, unknown>)) });
+    return NextResponse.json({
+      status: "success",
+      data: issues.map((i) => serializeIssue(i as Record<string, unknown>)),
+      meta: pageMeta(total, paging),
+    });
   } catch (error: unknown) {
     console.error("GET /api/issues error:", error);
     return NextResponse.json(

@@ -2,7 +2,8 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { serializeTask } from "@/lib/serialize";
 import { parseJson, taskCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, filterByDepartment, canEditProject } from "@/lib/permissions";
+import { getSessionContext, filterByDepartment, canEditProject, getRolePermissions } from "@/lib/permissions";
+import { pageMeta, parsePaging } from "@/lib/paging";
 import { v7 as uuidv7 } from "uuid";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -13,16 +14,15 @@ import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { sanitizeCustomData } from "@/constants/taskTypes";
 import type { Prisma } from "@prisma/client";
 export async function GET(req: NextRequest) {
-  console.log("HIT API TASKS ROUTE GET!");
   try {
     const ctx = await getSessionContext();
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
     const url = new URL(req.url);
-    const page = parseInt(url.searchParams.get("page") || "1", 10);
-    const limit = parseInt(url.searchParams.get("limit") || "10000", 10);
-    const search = url.searchParams.get("search")?.toLowerCase() || "";
+    const search = (url.searchParams.get("search") || "").trim();
     const projectId = url.searchParams.get("project_id") || "";
+    // ดึงตามโปรเจกต์ → ส่งทั้งโปรเจกต์ (สูงสุด 1000); ดึงรวม → หน้าละ 200
+    const paging = parsePaging(url.searchParams, { defaultLimit: projectId ? 1000 : 200, maxLimit: 1000 });
 
     // Build where clause for Prisma
     let whereClause: any = {};
@@ -43,15 +43,22 @@ export async function GET(req: NextRequest) {
     
     if (search) {
       whereClause.OR = [
-        { task_name: { contains: search, mode: 'insensitive' } },
-        { assignee_name: { contains: search, mode: 'insensitive' } },
+        { task_name: { contains: search, mode: "insensitive" as const } },
+        { assignee_name: { contains: search, mode: "insensitive" as const } },
       ];
     }
 
-    const tasks = await prisma.task.findMany({
-      where: whereClause,
-      orderBy: { created_at: 'desc' }
-    });
+    // เห็นทั้งองค์กร → แบ่งหน้าในฐานข้อมูลได้เลย; ไม่งั้นต้องกรองตามแผนกก่อนแล้วค่อยตัดหน้า
+    const globalView = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
+    const orderBy = [{ created_at: "desc" as const }, { id: "desc" as const }];
+    const [dbTotal, tasks] = await Promise.all([
+      globalView ? prisma.task.count({ where: whereClause }) : Promise.resolve(0),
+      prisma.task.findMany({
+        where: whereClause,
+        orderBy,
+        ...(globalView ? { skip: paging.skip, take: paging.limit } : {}),
+      }),
+    ]);
 
     // Compute is_delay dynamically
     const enriched = tasks.map((t) => {
@@ -68,17 +75,18 @@ export async function GET(req: NextRequest) {
     });
 
     // Filter by department based on permissions
-    let filtered = await filterByDepartment(ctx, enriched, (t) => t.assignee_id || "");
-
-    const total = filtered.length;
-    const totalPages = Math.ceil(total / limit);
-    const offset = (page - 1) * limit;
-    const paginated = filtered.slice(offset, offset + limit);
+    let total = dbTotal;
+    let paginated = enriched;
+    if (!globalView) {
+      const filtered = await filterByDepartment(ctx, enriched, (t) => t.assignee_id || "");
+      total = filtered.length;
+      paginated = filtered.slice(paging.skip, paging.skip + paging.limit);
+    }
 
     return NextResponse.json({
       status: "success",
       data: paginated.map((t) => serializeTask(t as Record<string, unknown>)),
-      meta: { total, page, limit, totalPages }
+      meta: pageMeta(total, paging),
     });
   } catch (error: unknown) {
     const err = error as Error;

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/utils/date";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -204,7 +205,7 @@ export function LineConnectCard({
               <dt className="text-slate-500">เชื่อมต่อเมื่อ</dt>
               <dd className="text-slate-700">
                 {status.linkedAt
-                  ? new Date(status.linkedAt).toLocaleString("th-TH")
+                  ? formatDateTime(status.linkedAt)
                   : "-"}
               </dd>
             </dl>
@@ -264,7 +265,7 @@ export function LineConnectCard({
                   </div>
                   <p className="text-xs text-amber-700">
                     รหัส <code className="font-mono">{status.activeToken.token}</code> หมดอายุเมื่อ{" "}
-                    {new Date(status.activeToken.expiresAt).toLocaleTimeString("th-TH")}
+                    {formatDateTime(status.activeToken.expiresAt, { timeOnly: true })}
                   </p>
                 </div>
               ) : (
@@ -332,9 +333,7 @@ export function LineConnectCard({
 
                   <div className="text-[11px] text-emerald-700">
                     หมดอายุเวลา{" "}
-                    {new Date(status.activeToken.expiresAt).toLocaleTimeString(
-                      "th-TH"
-                    )}
+                    {formatDateTime(status.activeToken.expiresAt, { timeOnly: true })}
                   </div>
                 </div>
               )

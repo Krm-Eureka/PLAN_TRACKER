@@ -2,7 +2,8 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { serializeProject } from "@/lib/serialize";
 import { parseJson, projectCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
+import { pageMeta, parsePaging } from "@/lib/paging";
 import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
 import { sanitizePhaseCodes, phaseTaskName } from "@/constants/projectPhases";
@@ -141,35 +142,46 @@ export async function GET(req: NextRequest) {
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
     const url = new URL(req.url);
-    const page = parseInt(url.searchParams.get("page") || "1", 10);
-    const limit = parseInt(url.searchParams.get("limit") || "10000", 10); // default huge to not break existing clients temporarily
-    const search = url.searchParams.get("search")?.toLowerCase() || "";
+    // lite=1 → เฉพาะรหัส/ชื่อ (ใช้ทำ dropdown/lookup) ให้ดึงได้มากกว่า แต่ข้อมูลเบา
+    const lite = url.searchParams.get("lite") === "1";
+    const paging = parsePaging(url.searchParams, lite ? { defaultLimit: 1000, maxLimit: 5000 } : { defaultLimit: 50, maxLimit: 200 });
+    const search = (url.searchParams.get("search") || "").trim();
 
-    // Fetch projects directly from Prisma
-    const data = await prisma.project.findMany({
-      orderBy: { created_at: 'desc' }
-    });
-    
-    // Filter by department (using the helper)
-    let filtered = await filterProjectsByDepartment(ctx, data);
+    // กรองสิทธิ์ + ค้นหา + แบ่งหน้าในฐานข้อมูล ไม่ดึงทั้งตารางมาตัดเอง
+    const access = await getProjectAccess(ctx);
+    const where = {
+      AND: [
+        access.all ? {} : { id: { in: [...access.ids] } },
+        search
+          ? {
+              OR: [
+                { project_name: { contains: search, mode: "insensitive" as const } },
+                { project_code: { contains: search, mode: "insensitive" as const } },
+                { client_name: { contains: search, mode: "insensitive" as const } },
+              ],
+            }
+          : {},
+      ],
+    };
+    const orderBy = [{ created_at: "desc" as const }, { id: "desc" as const }];
 
-    if (search) {
-      filtered = filtered.filter(p =>
-        (p.project_name || "").toLowerCase().includes(search) ||
-        (p.project_code || "").toLowerCase().includes(search) ||
-        (p.client_name || "").toLowerCase().includes(search)
-      );
-    }
-
-    const total = filtered.length;
-    const totalPages = Math.ceil(total / limit);
-    const offset = (page - 1) * limit;
-    const paginated = filtered.slice(offset, offset + limit);
+    const [total, rows] = await Promise.all([
+      prisma.project.count({ where }),
+      lite
+        ? prisma.project.findMany({
+            where,
+            orderBy,
+            skip: paging.skip,
+            take: paging.limit,
+            select: { id: true, project_code: true, project_name: true, client_name: true, status: true },
+          })
+        : prisma.project.findMany({ where, orderBy, skip: paging.skip, take: paging.limit }),
+    ]);
 
     return NextResponse.json({
       status: "success",
-      data: paginated.map((p) => serializeProject(p as Record<string, unknown>)),
-      meta: { total, page, limit, totalPages }
+      data: lite ? rows : rows.map((p) => serializeProject(p as Record<string, unknown>)),
+      meta: pageMeta(total, paging),
     });
   } catch (error: unknown) {
     const err = error as Error;

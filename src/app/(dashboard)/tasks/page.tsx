@@ -5,13 +5,21 @@ import { getSessionContext, getRolePermissions, getProjectAccess } from "@/lib/p
 import { AlertCircle, ListTodo } from "lucide-react"
 
 import { TasksWorkspace } from "@/components/tasks/TasksWorkspace"
+import Link from "next/link"
 
 export const dynamic = 'force-dynamic';
 
-export default async function TasksPage() {
-  const session = await getSessionContext();
-  const token = session?.token;
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
   const ctx = await getSessionContext();
+  const session = ctx;
+  const sp = await searchParams;
+  // ค่าเริ่มต้น: งานที่ยังเปิดอยู่ + งานที่ปิดใน 60 วันล่าสุด (ไม่ลากงานเก่าทั้งหมดมาทุกครั้ง)
+  const showAllClosed = sp.closed === "all";
+  let hiddenClosed = 0;
 
   let allTasks: any[] = [];
   let allUsers: any[] = [];
@@ -25,16 +33,44 @@ export default async function TasksPage() {
   try {
     if (!ctx) throw new Error("Unauthorized");
 
-    const [tasksRaw, usersRaw, projectsRaw] = await Promise.all([
+    // สิทธิ์: เห็น task ของโปรเจกต์ที่เข้าถึงได้ + task ที่ได้รับมอบหมายเอง — กรองในฐานข้อมูล
+    const access = isSuperUser ? null : await getProjectAccess(ctx);
+    const accessWhere =
+      !access || access.all
+        ? {}
+        : {
+            OR: [
+              { project_id: { in: [...access.ids] } },
+              ...(ctx.id ? [{ assignee_id: { contains: ctx.id } }] : []),
+            ],
+          };
+    const closedConds = ["done", "complete", "cancel"].map((k) => ({
+      status: { contains: k, mode: "insensitive" as const },
+    }));
+    const cutoff = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const recentWhere = showAllClosed
+      ? {}
+      : { OR: [{ NOT: { OR: closedConds } }, { updated_at: { gte: cutoff } }] };
+    const where = { AND: [accessWhere, recentWhere] };
+
+    const [tasksRaw, usersRaw, projectsRaw, closedCount] = await Promise.all([
       prisma.task.findMany({
+        where,
         orderBy: [
           { due_date: 'desc' },
           { start_date: 'desc' }
-        ]
+        ],
+        take: 5000,
       }),
       prisma.user.findMany(),
-      prisma.project.findMany()
+      prisma.project.findMany({
+        select: { id: true, project_code: true, project_name: true, color: true, department: true },
+      }),
+      showAllClosed
+        ? Promise.resolve(0)
+        : prisma.task.count({ where: { AND: [accessWhere, { OR: closedConds }, { updated_at: { lt: cutoff } }] } }),
     ]);
+    hiddenClosed = closedCount;
 
     allUsers = usersRaw;
 
@@ -89,9 +125,8 @@ export default async function TasksPage() {
       };
     });
 
-    // 3. กรองตามสิทธิ์: เห็น task ของโปรเจกต์ที่เข้าถึงได้ + task ที่ได้รับมอบหมายเอง
-    if (ctx && !isSuperUser) {
-      const access = await getProjectAccess(ctx);
+    // 3. กรองตามสิทธิ์ซ้ำอีกชั้น (assignee_id เป็นข้อความคั่นด้วย , ให้แน่ใจว่าตรงทั้ง id)
+    if (ctx && access && !access.all) {
       const me = (ctx.id || '').toLowerCase();
       const myEmail = ctx.email.toLowerCase();
       mappedTasks = mappedTasks.filter(t => {
@@ -129,7 +164,18 @@ export default async function TasksPage() {
           </div>
         </div>
       ) : (
-        <TasksWorkspace tasks={allTasks} users={allUsers} department={department} />
+        <>
+          {(hiddenClosed > 0 || showAllClosed) && (
+            <p className="-mt-2 text-xs text-slate-500">
+              {showAllClosed ? (
+                <>แสดงงานที่ปิดแล้วทั้งหมด · <Link href="/tasks" className="text-emerald-700 hover:underline">ซ่อนงานที่ปิดเกิน 60 วัน</Link></>
+              ) : (
+                <>ซ่อนงานที่ปิดไปแล้วเกิน 60 วัน {hiddenClosed} รายการ · <Link href="/tasks?closed=all" className="text-emerald-700 hover:underline">แสดงทั้งหมด</Link></>
+              )}
+            </p>
+          )}
+          <TasksWorkspace tasks={allTasks} users={allUsers} department={department} />
+        </>
       )}
     </div>
   )

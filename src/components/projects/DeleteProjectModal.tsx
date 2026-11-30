@@ -1,4 +1,5 @@
 "use client"
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,6 +45,7 @@ export function DeleteProjectModal({ project, isOpen, onClose }: DeleteProjectMo
         if (pathname === '/projects') {
           router.refresh();
         } else {
+          startNavProgress();
           router.push('/projects');
         }
       } else {

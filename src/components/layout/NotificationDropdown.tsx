@@ -1,4 +1,5 @@
 "use client";
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
@@ -274,6 +275,7 @@ export function NotificationDropdown() {
                   }
                   // เปิดเฉพาะลิงก์ภายในแอป (กันลิงก์ phishing ไปเว็บภายนอก)
                   if (notif.id === 'line-link-reminder') {
+                    startNavProgress();
                     router.push('/settings');
                   } else if (isInternalPath(notif.link)) {
                     window.open(notif.link, '_blank', 'noopener,noreferrer');

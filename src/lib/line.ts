@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/utils/date";
 import crypto from "crypto";
 import axios from "axios";
 import { isAdminRole } from "@/lib/roles";
@@ -401,14 +402,7 @@ export function buildIssueCreatedReply(issue: {
   status: string;
   created_at: Date;
 }): LineMessage {
-  const reportedTime = issue.created_at.toLocaleString("th-TH", {
-    timeZone: "Asia/Bangkok",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const reportedTime = formatDateTime(issue.created_at);
 
   return {
     type: "flex",

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { Pagination } from "@/components/ui/Pagination";
 import { getSessionContext, getProjectAccess } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import {
@@ -11,9 +12,17 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function IssuesPage() {
+const ISSUES_PER_PAGE = 100;
+
+export default async function IssuesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(String(sp.page || "1"), 10) || 1);
 
   const allProjects = await prisma.project.findMany({
     select: {
@@ -29,21 +38,26 @@ export default async function IssuesPage() {
 
   // เห็น issue ของโปรเจกต์ที่เข้าถึงได้ + issue ที่ตัวเองแจ้ง (รวมโปรเจกต์แผนกอื่น)
   const access = await getProjectAccess(ctx);
+  const issueWhere = access.all
+    ? {}
+    : {
+        OR: [
+          { project_id: { in: [...access.ids] } },
+          ...(ctx.id ? [{ reported_by_id: ctx.id }] : []),
+        ],
+      };
+  const issueTotal = await prisma.projectIssue.count({ where: issueWhere });
+  const totalPages = Math.max(1, Math.ceil(issueTotal / ISSUES_PER_PAGE));
   const issuesRaw = await prisma.projectIssue.findMany({
-    where: access.all
-      ? {}
-      : {
-          OR: [
-            { project_id: { in: [...access.ids] } },
-            ...(ctx.id ? [{ reported_by_id: ctx.id }] : []),
-          ],
-        },
+    where: issueWhere,
+    skip: (page - 1) * ISSUES_PER_PAGE,
+    take: ISSUES_PER_PAGE,
     include: {
       project: {
         select: { id: true, project_code: true, project_name: true },
       },
     },
-    orderBy: { created_at: "desc" },
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
 
   const issues: IssueItem[] = issuesRaw.map((i) => ({
@@ -88,6 +102,14 @@ export default async function IssuesPage() {
         projects={projectOptions}
         groupByProject
       />
+      {totalPages > 1 && (
+        <>
+          <p className="text-center text-xs text-slate-500">
+            ทั้งหมด {issueTotal} รายการ · หน้าละ {ISSUES_PER_PAGE} (ใหม่สุดก่อน)
+          </p>
+          <Pagination currentPage={page} totalPages={totalPages} />
+        </>
+      )}
     </div>
   );
 }

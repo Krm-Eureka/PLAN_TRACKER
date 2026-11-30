@@ -14,6 +14,7 @@ import { EditProjectButton } from "@/components/projects/EditProjectButton"
 import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton"
 import { RescheduleProjectButton } from "@/components/projects/RescheduleProjectButton"
 import { ExportGanttExcelButton } from "@/components/projects/ExportGanttExcelButton"
+import { MoreActions } from "@/components/projects/MoreActions"
 import { TimelineActions } from "@/components/projects/TimelineActions"
 
 import { calculateProjectProgress } from "@/utils/status"
@@ -288,12 +289,19 @@ export default async function ProjectDetailsPage({
             ].filter(Boolean).join(" · ") || "Project timeline and tasks schedule"}
           </p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <TimelineActions project={project} tasks={allTasks} />
-          <ExportGanttExcelButton project={project} tasks={allTasks} />
-          <RescheduleProjectButton project={project} />
+        <div className="flex gap-2 flex-wrap items-center">
+          {/* ปุ่มหลักที่ใช้บ่อย; ที่เหลืออยู่ในเมนู "เพิ่มเติม" */}
           <EditProjectButton users={users} departments={departments} project={project} />
-          <DeleteProjectButton project={project} />
+          <MoreActions>
+            <RescheduleProjectButton project={project} />
+            <div data-keep-open>
+              <ExportGanttExcelButton project={project} tasks={allTasks} />
+            </div>
+            <TimelineActions project={project} tasks={allTasks} className="flex flex-col items-stretch gap-1.5" />
+            <div className="border-t border-slate-100 pt-1.5">
+              <DeleteProjectButton project={project} />
+            </div>
+          </MoreActions>
           <AddTaskButton 
             users={users} 
             projectId={(project.id as string) || projectId} 

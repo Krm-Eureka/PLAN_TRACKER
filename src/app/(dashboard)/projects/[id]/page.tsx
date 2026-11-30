@@ -57,7 +57,8 @@ export default async function ProjectDetailsPage({
           { id: projectId },
           { project_code: projectId }
         ]
-      }
+      },
+      include: { managers: { select: { user_id: true } } }
     });
 
     if (fetchedProject) {

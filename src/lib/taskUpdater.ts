@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { calculateProjectProgress, deriveProjectStatus } from "@/utils/status";
+import { isServiceTask } from "@/constants/taskTypes";
 import type { TaskData } from "@/interfaces";
 
 export async function updateProjectAndParentTasks(projectId: string) {
@@ -78,7 +79,11 @@ export async function updateProjectAndParentTasks(projectId: string) {
     });
 
     if (project) {
-      const newStatus = deriveProjectStatus(project.status, projectProgress, true);
+      const newStatus = deriveProjectStatus(
+        project.status,
+        projectProgress,
+        projectTasks.some((t) => !isServiceTask(t))
+      );
 
       await prisma.project.update({
         where: { id: project.id },

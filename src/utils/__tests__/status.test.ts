@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeTaskStatus } from "@/constants/status";
-import { deriveProjectStatus } from "@/utils/status";
+import { deriveProjectStatus, calculateProjectProgress } from "@/utils/status";
 
 describe("normalizeTaskStatus", () => {
   it.each([
@@ -37,5 +37,16 @@ describe("deriveProjectStatus", () => {
   it("keeps the stored status when there are no tasks or nothing started", () => {
     expect(deriveProjectStatus("Done", 0, false)).toBe("Done");
     expect(deriveProjectStatus("Planning", 0, true)).toBe("Planning");
+  });
+});
+
+describe("service tasks after hand-over", () => {
+  it("do not pull a finished project's progress below 100%", () => {
+    const tasks = [
+      { id: "a", status: "Done", percent_complete: "100" },
+      { id: "b", status: "Done", percent_complete: "100" },
+      { id: "s", status: "To Do", percent_complete: "0", custom_data: { task_type: "service" } },
+    ];
+    expect(calculateProjectProgress(tasks as never)).toBe(100);
   });
 });

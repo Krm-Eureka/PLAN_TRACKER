@@ -14,6 +14,10 @@ import { useEffect } from 'react'
 import { formatDateYYYYMMDD } from '@/utils/date'
 import { DateInput } from "@/components/ui/DateInput";
 import { ProjectCodeInput } from "@/components/projects/ProjectCodeInput";
+import { CustomerPicker } from "@/components/projects/CustomerPicker";
+import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
+import { PhaseTemplatePicker } from "@/components/projects/PhaseTemplatePicker";
+import { DEFAULT_PHASES, type ProjectPhaseCode } from "@/constants/projectPhases";
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -35,6 +39,10 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     project_name: '',
     description: '',
     manager_id: '',
+    manager_ids: [] as string[],
+    customer_id: '',
+    client_name: '',
+    phase_template: DEFAULT_PHASES as ProjectPhaseCode[],
     start_date: formatDateYYYYMMDD(new Date()),
     end_date: formatDateYYYYMMDD(new Date(Date.now() + 30 * 86400000)), // Default 1 month
     status: 'Planning',
@@ -64,6 +72,10 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
         project_name: '',
         description: '',
         manager_id: '',
+        manager_ids: session?.id ? [session.id as string] : [],
+        customer_id: '',
+        client_name: '',
+        phase_template: DEFAULT_PHASES,
         start_date: formatDateYYYYMMDD(new Date()),
         end_date: formatDateYYYYMMDD(new Date(Date.now() + 30 * 86400000)),
         status: 'Planning',
@@ -96,20 +108,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
       if (res.data.status === 'success') {
         showToast.success("Project Created", "New project has been added successfully.")
-        // Reset form
-        setFormData({
-          project_code: '',
-          project_name: '',
-          description: '',
-          manager_id: '',
-          start_date: formatDateYYYYMMDD(new Date()),
-          end_date: formatDateYYYYMMDD(new Date(Date.now() + 30 * 86400000)),
-          status: 'Planning',
-          priority: 'Medium',
-          department: '',
-          project_email_update: '',
-          color: '#10b981'
-        })
+        // ฟอร์มถูกรีเซ็ตทุกครั้งที่เปิดใหม่
         onSaved()
         onClose()
       } else {
@@ -170,13 +169,11 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Client Name</label>
-              <input
-                name="client_name"
-                type="text"
-                value={(formData as { client_name?: string }).client_name || ''}
-                onChange={handleChange}
-                placeholder="e.g. Acme Corp"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+              <CustomerPicker
+                customerId={formData.customer_id}
+                onChange={(c) =>
+                  setFormData((f) => ({ ...f, customer_id: c?.id || '', client_name: c?.display_name || '' }))
+                }
               />
             </div>
             
@@ -187,8 +184,8 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
                 <div className="flex flex-wrap gap-2">
                   {departments.length > 0 ? departments.map(dept => {
                     // Check if either id or name is selected (for backward compatibility if data has names)
-                    const isSelected = formData.department.split(',').map(d => d.trim()).includes(dept.id) || 
-                                       formData.department.split(',').map(d => d.trim()).includes(dept.name);
+                    const deptKeys = [dept.id, dept.name, (dept as { department_id?: string }).department_id].filter(Boolean).map(k => String(k).toLowerCase());
+                    const isSelected = formData.department.split(',').map(d => d.trim().toLowerCase()).some(d => deptKeys.includes(d));
                     return (
                       <label key={dept.id} className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors ${isSelected ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}>
                         <input
@@ -200,7 +197,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
                             if (e.target.checked) {
                               setFormData({ ...formData, department: [...current, dept.id].join(', ') });
                             } else {
-                              setFormData({ ...formData, department: current.filter(d => d !== dept.id && d !== dept.name).join(', ') });
+                              setFormData({ ...formData, department: current.filter(d => !deptKeys.includes(d.toLowerCase())).join(', ') });
                             }
                           }}
                         />
@@ -217,30 +214,18 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบหลัก (Responsible)</label>
-            <select
-              name="manager_id"
-              value={formData.manager_id}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
-            >
-              <option value="">— เลือกผู้รับผิดชอบหลัก —</option>
-              {users
-                .filter(user => {
-                  if (isSuperUser) return true; // Super user can assign anyone
-                  
-                  const selectedDepts = formData.department.split(',').map(d => d.trim()).filter(Boolean);
-                  
-                  // อยู่ในแผนกที่เลือกไว้
-                  const inDept = selectedDepts.length === 0 || selectedDepts.includes((user.department || user.position || '').trim());
-                  
-                  return inDept;
-                })
-                .map(user => (
-                  <option key={user.id} value={user.id}>
-                    {user.name_en || user.name_th} ({user.department || user.position})
-                  </option>
-              ))}
-            </select>
+            <ManagerMultiSelect
+              users={users}
+              value={formData.manager_ids}
+              onChange={(ids) => setFormData((f) => ({ ...f, manager_ids: ids }))}
+            />
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-slate-700 mb-1">ขั้นงานมาตรฐาน (Template)</label>
+              <PhaseTemplatePicker
+                value={formData.phase_template}
+                onChange={(codes) => setFormData((f) => ({ ...f, phase_template: codes }))}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

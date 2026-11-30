@@ -1,5 +1,6 @@
 import { TaskData, ProjectData } from '@/interfaces';
 import { getEffectiveEndDate } from '@/utils/date';
+import { isServiceTask } from '@/constants/taskTypes';
 
 import { 
   isDoneStatus, 
@@ -244,7 +245,9 @@ export function deriveProjectStatus(
   return isDoneStatus(current) ? "In Progress" : current;
 }
 
-export function calculateProjectProgress(allTasks: TaskData[]): number {
+export function calculateProjectProgress(inputTasks: TaskData[]): number {
+  // งาน Service / PM หลังส่งมอบไม่นับใน progress ของโปรเจกต์
+  const allTasks = inputTasks.filter(t => !isServiceTask(t as { custom_data?: unknown }));
   const mainTasks = allTasks.filter(t => 
     !t.parent_task_id && 
     !isCancelStatus(t.status)

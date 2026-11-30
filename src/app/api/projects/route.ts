@@ -1,6 +1,9 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, filterProjectsByDepartment } from "@/lib/permissions";
+import { getSessionContext, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
+import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
+import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
+import { sanitizePhaseCodes, phaseTaskName } from "@/constants/projectPhases";
 import { v7 as uuidv7 } from "uuid";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/logger";
@@ -17,7 +20,7 @@ export async function POST(req: NextRequest) {
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
     const body = await req.json();
-    const { project_name, client_name, manager_id, start_date, end_date, status, priority, department, project_email_update, color, progress } = body;
+    const { project_name, client_name, start_date, end_date, status, priority, project_email_update, color, progress } = body;
 
     if (!body.project_code || !project_name) {
       return NextResponse.json({ status: "error", message: "Missing required fields" }, { status: 400 });
@@ -47,35 +50,67 @@ export async function POST(req: NextRequest) {
 
     const id = uuidv7();
 
-    // Enforce department for non-admins
-    let finalDepartment = department;
-    if (!ctx.isAdmin) {
-      if (!ctx.department) {
-        return NextResponse.json({ status: "error", message: "Forbidden: You must belong to a department to create projects." }, { status: 403 });
-      }
-      finalDepartment = ctx.department;
+    // แผนก / ผู้รับผิดชอบหลายคน / ลูกค้า / โปรเจกต์อ้างอิง
+    const rel = await resolveProjectRelations(body);
+    if (rel.error) {
+      return NextResponse.json({ status: "error", message: rel.error }, { status: 400 });
     }
 
-    // Process department: if it's an array, join it with commas
-    const deptString = Array.isArray(finalDepartment) ? finalDepartment.join(", ") : (finalDepartment || "");
-
-    const newProject = await prisma.project.create({
-      data: {
-        id,
-        project_code,
-        project_name,
-        client_name: client_name || "",
-        manager_id: manager_id || "",
-        start_date: start_date || "",
-        end_date: end_date || "",
-        status: status || "Planning",
-        priority: priority || "Medium",
-        department: deptString,
-        progress: progress || "",
-        project_email_update: project_email_update || "",
-        color: color || "#10b981"
+    // ผู้ที่ไม่ใช่สิทธิ์ทั้งองค์กร: โปรเจกต์ต้องมีแผนกของตัวเองอยู่ด้วยเสมอ
+    let departmentCodes = rel.departmentCodes || [];
+    const perms = await getRolePermissions(ctx);
+    if (perms.projectEditScope !== "GLOBAL") {
+      const departments = await prisma.department.findMany({
+        select: { id: true, department_id: true, name: true, department_name: true },
+      });
+      const mine = resolveDepartmentCodes(ctx.department || "", departments).codes[0];
+      if (!mine) {
+        return NextResponse.json({ status: "error", message: "Forbidden: You must belong to a department to create projects." }, { status: 403 });
       }
+      if (!departmentCodes.includes(mine)) departmentCodes = [mine, ...departmentCodes];
+    }
+    const managerIds = rel.managerIds || [];
+    const phases = sanitizePhaseCodes(body.phase_template);
+
+    const newProject = await prisma.$transaction(async (tx) => {
+      const created = await tx.project.create({
+        data: {
+          id,
+          project_code,
+          project_name,
+          client_name: rel.customer ? rel.customer.display : (client_name || ""),
+          customer_id: rel.customer ? rel.customer.id : null,
+          parent_project_id: rel.parentProjectId ?? null,
+          manager_id: managerIds[0] || "",
+          start_date: start_date || "",
+          end_date: end_date || "",
+          status: status || "Planning",
+          priority: priority || "Medium",
+          department: departmentCodes.join(", "),
+          progress: progress || "",
+          project_email_update: project_email_update || "",
+          color: color || "#10b981"
+        }
+      });
+      await syncProjectRelations(tx, id, { departmentCodes, managerIds });
+
+      // Template ขั้นงานมาตรฐาน: สร้าง task ตามลำดับ (วันที่ให้ทีมกำหนดเอง)
+      if (phases.length) {
+        await tx.task.createMany({
+          data: phases.map((code, i) => ({
+            id: uuidv7(),
+            project_id: id,
+            task_name: phaseTaskName(code),
+            status: "To Do",
+            task_order: String(i + 1).padStart(3, "0"),
+            percent_complete: "0",
+            custom_data: { phase: code },
+          })),
+        });
+      }
+      return created;
     });
+    invalidateProjectAccessCache();
 
     if (ctx) {
       await logActivity(ctx.token, {

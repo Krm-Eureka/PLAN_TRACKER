@@ -23,7 +23,9 @@ test.describe('Task Status API Logic', () => {
     
     expect(resBad.status()).toBe(400);
     const bodyBad = await resBad.json();
-    expect(bodyBad.message).toContain('Missing parameters');
+    // zod: บอกช่องที่ผิดพร้อมเหตุผล
+    expect(bodyBad.status).toBe('error');
+    expect(bodyBad.errors?.[0]?.field).toBe('task_id');
 
     // To fully test this, we would need a known task_id.
     // Let's create a task first if possible via API, or fetch one.

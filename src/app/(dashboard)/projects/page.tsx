@@ -25,7 +25,6 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const session = await getSessionContext();
   const ctx = await getSessionContext();
 
   const params = await searchParams;
@@ -50,17 +49,32 @@ export default async function ProjectsPage({
   try {
     if (!ctx) throw new Error("Unauthorized");
 
-    const [rawProjects, fetchedUsers, fetchedDepts, rawTasks] = await Promise.all([
+    // ขั้นที่ 1: ดึง "ดัชนี" แบบเบา (เฉพาะฟิลด์ที่ใช้กรอง/เรียง) — ค้นหาและสิทธิ์กรองในฐานข้อมูล
+    const access = await getProjectAccess(ctx);
+    const like = { contains: search, mode: "insensitive" as const };
+    const indexWhere = {
+      AND: [
+        { NOT: { project_code: "NONE" } },
+        scope === "all" || access.all ? {} : { id: { in: [...access.ids] } },
+        search ? { OR: [{ project_name: like }, { project_code: like }, { client_name: like }] } : {},
+      ],
+    };
+    const [index, fetchedUsers, fetchedDepts] = await Promise.all([
       prisma.project.findMany({
-        orderBy: { created_at: 'desc' },
-        include: {
-          managers: { select: { user_id: true } },
+        where: indexWhere,
+        select: {
+          id: true,
+          project_code: true,
+          project_name: true,
+          status: true,
+          end_date: true,
+          updated_at: true,
+          department: true,
           departments: { select: { department_id: true } },
-        }
+        },
       }),
       prisma.user.findMany(),
       prisma.department.findMany(),
-      prisma.task.findMany()
     ]);
 
     users = fetchedUsers;
@@ -70,54 +84,27 @@ export default async function ProjectsPage({
       department_id: dept.department_id
     }));
 
-    // Convert dates to string to pass to Client Components
-    const formattedProjects = rawProjects.map((proj: any) => ({
-      ...proj,
-      start_date: proj.start_date || "",
-      end_date: proj.end_date || "",
-      created_at: proj.created_at ? proj.created_at.toISOString() : "",
-      updated_at: proj.updated_at ? proj.updated_at.toISOString() : "",
-      project_email_update: proj.project_email_update || ""
-    }));
-
-    const access = await getProjectAccess(ctx);
     const canSee = (id: string) => access.all || access.ids.has(id);
-    let filteredProjects = (formattedProjects as any[])
-      .map((proj: any) => ({
-        ...proj,
-        _locked: !canSee(String(proj.id)),
-        _managerIds: projectManagerIds(proj),
-        _deptCodes: projectDepartmentCodes(proj, fetchedDepts as any[]),
-      }))
-      .filter((proj: any) => scope === "all" || !proj._locked);
-
-    filteredProjects = filteredProjects.filter((proj: any) => proj.project_code !== 'NONE').map((proj: any) => {
-      if (isProjectOverdue(proj.status, proj.end_date)) {
-        proj.status = 'OVER DUE';
-      }
-      return proj;
-    });
-
-    if (search) {
-      filteredProjects = filteredProjects.filter(p => 
-        (p.project_name || "").toLowerCase().includes(search) || 
-        (p.project_code || "").toLowerCase().includes(search) ||
-        (p.client_name || "").toLowerCase().includes(search)
-      );
-    }
+    let rows = index.map((p) => ({
+      id: p.id,
+      code: p.project_code || "",
+      name: p.project_name || "",
+      status: isProjectOverdue(p.status, p.end_date) ? "OVER DUE" : String(p.status || ""),
+      end: p.end_date || "",
+      updated: p.updated_at ? p.updated_at.toISOString() : "",
+      depts: projectDepartmentCodes(p as any, fetchedDepts as any[]).map((c) => c.toLowerCase()),
+    }));
 
     if (filterDept) {
       const d = departments.find(x => x.id === filterDept || x.department_id === filterDept);
       const code = String(d?.department_id || filterDept).toLowerCase();
-      filteredProjects = filteredProjects.filter((p: any) =>
-        (p._deptCodes as string[]).some((c) => c.toLowerCase() === code)
-      );
+      rows = rows.filter((r) => r.depts.includes(code));
     }
 
     // สถานะ: active = ยังไม่จบ, overdue = เลยกำหนด, done, hold, cancel
     if (statusFilter) {
-      filteredProjects = filteredProjects.filter((p: any) => {
-        const st = String(p.status || "");
+      rows = rows.filter((r) => {
+        const st = r.status;
         if (statusFilter === "overdue") return st === "OVER DUE";
         if (statusFilter === "done") return isDoneStatus(st);
         if (statusFilter === "hold") return isHoldStatus(st);
@@ -129,18 +116,45 @@ export default async function ProjectsPage({
 
     // เรียง: code = รหัสใหม่ก่อน, due = กำหนดส่งใกล้สุดก่อน, updated = แก้ล่าสุดก่อน, name
     const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-    filteredProjects.sort((a: any, b: any) => {
-      if (sort === "due") return byText(a.end_date || "9999", b.end_date || "9999");
-      if (sort === "updated") return byText(String(b.updated_at || ""), String(a.updated_at || ""));
-      if (sort === "name") return byText(a.project_name || "", b.project_name || "");
-      return byText(b.project_code || "", a.project_code || "");
+    rows.sort((a, b) => {
+      if (sort === "due") return byText(a.end || "9999", b.end || "9999");
+      if (sort === "updated") return byText(b.updated, a.updated);
+      if (sort === "name") return byText(a.name, b.name);
+      return byText(b.code, a.code);
     });
 
-    total = filteredProjects.length;
+    total = rows.length;
     totalPages = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
-    
-    paginatedProjects = filteredProjects.slice(offset, offset + limit);
+    const pageRows = rows.slice(offset, offset + limit);
+
+    // ขั้นที่ 2: ดึงข้อมูลเต็มเฉพาะโปรเจกต์ในหน้านี้
+    const full = await prisma.project.findMany({
+      where: { id: { in: pageRows.map((r) => r.id) } },
+      include: {
+        managers: { select: { user_id: true } },
+        departments: { select: { department_id: true } },
+      },
+    });
+    const fullById = new Map(full.map((p) => [p.id, p]));
+    paginatedProjects = pageRows
+      .map((r) => {
+        const proj: any = fullById.get(r.id);
+        if (!proj) return null;
+        return {
+          ...proj,
+          status: r.status,
+          start_date: proj.start_date || "",
+          end_date: proj.end_date || "",
+          created_at: proj.created_at ? proj.created_at.toISOString() : "",
+          updated_at: proj.updated_at ? proj.updated_at.toISOString() : "",
+          project_email_update: proj.project_email_update || "",
+          _locked: !canSee(String(proj.id)),
+          _managerIds: projectManagerIds(proj),
+          _deptCodes: projectDepartmentCodes(proj, fetchedDepts as any[]),
+        };
+      })
+      .filter(Boolean);
   } catch (error: unknown) {
     const err = error as Error;
     console.error("Failed to fetch projects:", err);
@@ -310,7 +324,7 @@ export default async function ProjectsPage({
       )}
 
       {view === "list" && paginatedProjects.length > 0 && (
-        <ProjectListTable projects={paginatedProjects} users={users} departments={departments} />
+        <ProjectListTable projects={paginatedProjects} users={users} departments={departments} canBulk={canImport} />
       )}
 
       <div className={view === "list" ? "hidden" : "space-y-10"}>

@@ -125,7 +125,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200">
 
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 bg-slate-50/50">
@@ -146,14 +146,14 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Project Code <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">รหัสโปรเจกต์ <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">ปี + ประเภท + เลขที่ เช่น 26M030</span></label>
               <ProjectCodeInput
                 value={formData.project_code}
                 onChange={(code) => setFormData((f) => ({ ...f, project_code: code }))}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Project Name <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">ชื่อโปรเจกต์ <span className="text-red-500">*</span></label>
               <input
                 name="project_name"
                 type="text"
@@ -168,7 +168,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Client Name</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">ลูกค้า</label>
               <CustomerPicker
                 customerId={formData.customer_id}
                 onChange={(c) =>
@@ -179,8 +179,8 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
             
             {/* Departments Multi-select Checkboxes */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Departments</label>
-              <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 max-h-32 overflow-y-auto">
+              <label className="block text-sm font-medium text-slate-700 mb-1">แผนกที่ร่วมงาน <span className="text-xs font-normal text-slate-400">เลือกได้หลายแผนก · แผนกในรายการนี้เห็นรายละเอียดโปรเจกต์</span></label>
+              <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 max-h-44 overflow-y-auto">
                 <div className="flex flex-wrap gap-2">
                   {departments.length > 0 ? departments.map(dept => {
                     // Check if either id or name is selected (for backward compatibility if data has names)

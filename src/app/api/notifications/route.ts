@@ -34,7 +34,8 @@ export async function GET(req: NextRequest) {
           }
         ]
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { created_at: 'desc' },
+      take: 100, // dropdown แสดงไม่เกินนี้อยู่แล้ว
     });
 
     return NextResponse.json({ status: "success", data: notifications });

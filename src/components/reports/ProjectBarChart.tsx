@@ -1,4 +1,5 @@
 'use client';
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import { useRouter } from 'next/navigation';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -13,6 +14,7 @@ export function ProjectBarChart({ data }: ChartProps) {
   const handleBarClick = (data: any) => {
     const projectId = data?.payload?.id || data?.id;
     if (projectId) {
+      startNavProgress();
       router.push(`/projects/${projectId}`);
     }
   };

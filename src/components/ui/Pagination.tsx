@@ -1,4 +1,5 @@
 "use client";
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import React from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
@@ -17,6 +18,7 @@ export function Pagination({ currentPage, totalPages }: PaginationProps) {
   const onPageChange = (page: number) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("page", page.toString());
+    startNavProgress();
     router.push(`${pathname}?${params.toString()}`);
   };
 

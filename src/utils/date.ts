@@ -56,6 +56,36 @@ export const formatDateDDMMYYYY = (dateVal: string | Date | undefined | null): s
 };
 
 /**
+ * วันที่+เวลาแบบเดียวกันทั้งระบบ: "DD/MM/YYYY HH:mm" (ค.ศ., เวลาไทย)
+ * ใช้แทน toLocaleString("th-TH") ที่ให้ปี พ.ศ. และรูปแบบไม่ตรงกับส่วนอื่น
+ */
+export const formatDateTime = (
+  dateVal: string | number | Date | undefined | null,
+  opts: { seconds?: boolean; timeOnly?: boolean } = {}
+): string => {
+  if (dateVal === null || dateVal === undefined || dateVal === "") return "";
+  const d = dateVal instanceof Date ? dateVal : new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value])
+  );
+  const time = `${parts.hour}:${parts.minute}${opts.seconds ? `:${parts.second}` : ""}`;
+  if (opts.timeOnly) return time;
+  return `${parts.day}/${parts.month}/${parts.year} ${time}`;
+};
+
+/**
  * Formats a Date object or date string into YYYY-MM-DD (Standard for HTML inputs)
  */
 export const formatDateYYYYMMDD = (dateVal: string | Date | undefined | null): string => {

@@ -1,16 +1,24 @@
 import { redirect } from "next/navigation";
 import { CalendarRange } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterByDepartment, filterProjectsByDepartment } from "@/lib/permissions";
+import { getSessionContext, filterByDepartment, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
 import { WeeklyBoard } from "@/components/weekly/WeeklyBoard";
 import type { BoardTask } from "@/utils/weeklyBoard";
 import { taskTypeOf } from "@/constants/taskTypes";
 
 export const dynamic = "force-dynamic";
 
-export default async function WeeklyPage() {
+export default async function WeeklyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  const sp = await searchParams;
+  // ปฏิทินทีม = แผนกของฉันเป็นค่าเริ่มต้น; ผู้มีสิทธิ์ทั้งองค์กรสลับดูทุกแผนกได้
+  const canSeeAll = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
+  const team: "mine" | "all" = canSeeAll && sp.team === "all" ? "all" : "mine";
 
   const [tasksRaw, projectsRaw, usersRaw] = await Promise.all([
     prisma.task.findMany({
@@ -28,10 +36,21 @@ export default async function WeeklyPage() {
       },
     }),
     prisma.project.findMany({
-      select: { id: true, project_code: true, project_name: true, client_name: true, manager_id: true, department: true },
+      select: {
+        id: true,
+        project_code: true,
+        project_name: true,
+        client_name: true,
+        manager_id: true,
+        department: true,
+        departments: { select: { department_id: true } },
+      },
     }),
-    prisma.user.findMany({ select: { id: true, name_en: true, name_th: true, email: true } }),
+    prisma.user.findMany({ select: { id: true, name_en: true, name_th: true, email: true, department_id: true } }),
   ]);
+  const departments = await prisma.department.findMany({
+    select: { id: true, department_id: true, name: true, department_name: true },
+  });
 
   // สิทธิ์เดียวกับหน้าอื่น: เห็น task ถ้าเห็นโปรเจกต์ของมัน หรือ assignee อยู่ในขอบเขตที่เห็นได้
   const visibleProjects = await filterProjectsByDepartment(ctx, projectsRaw as unknown as Record<string, unknown>[]);
@@ -43,8 +62,23 @@ export default async function WeeklyPage() {
   );
 
   const projectById = new Map(projectsRaw.map((p) => [p.id, p]));
+  // แผนกของฉัน: คนในแผนก + task ที่ยังไม่มีผู้รับของโปรเจกต์แผนกนี้ + งานของตัวเอง
+  const me = usersRaw.find((u) => u.id === ctx.id);
+  const myDept = (me?.department_id || ctx.department || "").toLowerCase();
+  const deptUserIds = new Set(usersRaw.filter((u) => myDept && (u.department_id || "").toLowerCase() === myDept).map((u) => u.id));
+  if (ctx.id) deptUserIds.add(ctx.id);
+  const projectDepts = new Map(
+    projectsRaw.map((p) => [p.id, projectDepartmentCodes(p, departments).map((d) => d.toLowerCase())])
+  );
+  const inMyTeam = (t: (typeof tasksRaw)[number]) => {
+    const ids = String(t.assignee_id || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (ids.length) return ids.some((id) => deptUserIds.has(id));
+    return !!myDept && (projectDepts.get(t.project_id) || []).includes(myDept);
+  };
+
   const tasks: BoardTask[] = tasksRaw
     .filter((t) => visibleProjectIds.has(t.project_id) || visibleByAssignee.has(t.id))
+    .filter((t) => team === "all" || inMyTeam(t))
     .map((t) => {
       const p = projectById.get(t.project_id);
       return {
@@ -74,7 +108,10 @@ export default async function WeeklyPage() {
       </div>
       <WeeklyBoard
         tasks={tasks}
-        users={usersRaw}
+        users={team === "all" ? usersRaw : usersRaw.filter((u) => deptUserIds.has(u.id))}
+        team={team}
+        canSeeAll={canSeeAll}
+        teamUserIds={team === "all" ? null : [...deptUserIds]}
         projects={visibleProjects.map((p) => ({
           id: String(p.id),
           project_code: String(p.project_code || ""),

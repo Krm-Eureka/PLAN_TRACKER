@@ -72,7 +72,7 @@ export function InteractiveCalendar() {
     const fetchMetadata = async () => {
       try {
         const [projectsRes, usersRes] = await Promise.all([
-          axios.get('/api/projects'),
+          axios.get('/api/projects', { params: { lite: 1, limit: 5000 } }),
           axios.get('/api/users'),
         ]);
         if (isMounted) {

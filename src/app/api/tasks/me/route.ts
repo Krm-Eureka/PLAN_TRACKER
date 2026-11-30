@@ -24,8 +24,10 @@ export async function GET() {
         }
       },
       include: {
-        project: true
-      }
+        project: { select: { project_code: true, project_name: true } },
+      },
+      orderBy: { created_at: "desc" },
+      take: 1000,
     });
 
     const myTasks = tasks.map(t => {

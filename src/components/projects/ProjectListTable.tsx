@@ -1,4 +1,10 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import axios from "axios";
+import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
 import { Lock } from "lucide-react";
 import { getStatusColor } from "@/utils";
 import { formatDateDDMMYYYY } from "@/utils/date";
@@ -15,11 +21,44 @@ export function ProjectListTable({
   projects,
   users,
   departments,
+  canBulk = false,
 }: {
   projects: Row[];
   users: Row[];
   departments: Row[];
+  /** แสดงช่องติ๊กเลือกหลายโปรเจกต์เพื่อกำหนดผู้รับผิดชอบพร้อมกัน */
+  canBulk?: boolean;
 }) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkManagers, setBulkManagers] = useState<string[]>([]);
+  const [bulkMode, setBulkMode] = useState<"add" | "replace">("add");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState("");
+  const editable = projects.filter((p) => !p._locked).map((p) => String(p.id));
+  const allOn = editable.length > 0 && editable.every((id) => selected.includes(id));
+  const toggleRow = (id: string) =>
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const applyBulk = async () => {
+    setBulkBusy(true);
+    setBulkMsg("");
+    try {
+      const res = await axios.post("/api/projects/bulk-managers", {
+        projectIds: selected,
+        managerIds: bulkManagers,
+        mode: bulkMode,
+      });
+      setBulkMsg(res.data?.message || "บันทึกแล้ว");
+      setSelected([]);
+      setBulkManagers([]);
+      router.refresh();
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setBulkMsg(msg || "บันทึกไม่สำเร็จ");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   const managerNames = (p: Row) =>
     ((p._managerIds as string[]) || [])
       .map((id) => {
@@ -34,6 +73,45 @@ export function ProjectListTable({
   const href = (p: Row) => `/projects/${encodeURIComponent(p.id)}`;
 
   return (
+    <>
+    {canBulk && (selected.length > 0 || bulkMsg) && (
+      <div className="sticky top-2 z-20 mb-2 hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm md:block">
+        {selected.length > 0 ? (
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="pt-1.5 text-sm font-medium text-emerald-800">เลือก {selected.length} โปรเจกต์</div>
+            <div className="min-w-[280px] flex-1">
+              <ManagerMultiSelect users={users as never} value={bulkManagers} onChange={setBulkManagers} />
+            </div>
+            <select
+              value={bulkMode}
+              onChange={(e) => setBulkMode(e.target.value as "add" | "replace")}
+              className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+              aria-label="วิธีกำหนด"
+            >
+              <option value="add">เพิ่มต่อจากคนเดิม</option>
+              <option value="replace">แทนที่คนเดิมทั้งหมด</option>
+            </select>
+            <button
+              type="button"
+              disabled={bulkBusy || bulkManagers.length === 0}
+              onClick={applyBulk}
+              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {bulkBusy ? "กำลังบันทึก…" : "กำหนดผู้รับผิดชอบ"}
+            </button>
+            <button type="button" onClick={() => setSelected([])} className="px-2 py-1.5 text-sm text-slate-500 hover:underline">
+              ยกเลิก
+            </button>
+            {bulkMsg && <p className="w-full text-xs text-rose-600">{bulkMsg}</p>}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between text-sm text-emerald-800">
+            {bulkMsg}
+            <button type="button" onClick={() => setBulkMsg("")} className="text-xs text-slate-500 hover:underline">ปิด</button>
+          </div>
+        )}
+      </div>
+    )}
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {/* มือถือ */}
       <ul className="divide-y divide-slate-100 md:hidden">
@@ -63,6 +141,16 @@ export function ProjectListTable({
       <table className="hidden w-full text-sm md:table">
         <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs text-slate-500">
           <tr>
+            {canBulk && (
+              <th className="w-8 px-3 py-2">
+                <input
+                  type="checkbox"
+                  aria-label="เลือกทุกโปรเจกต์ในหน้านี้"
+                  checked={allOn}
+                  onChange={() => setSelected(allOn ? [] : editable)}
+                />
+              </th>
+            )}
             <th className="px-3 py-2 font-medium">รหัส</th>
             <th className="px-3 py-2 font-medium">โปรเจกต์ / ลูกค้า</th>
             <th className="px-3 py-2 font-medium">สถานะ</th>
@@ -77,7 +165,19 @@ export function ProjectListTable({
           {projects.map((p) => {
             const overdue = p.status === "OVER DUE";
             return (
-              <tr key={p.id} className="group hover:bg-emerald-50/40">
+              <tr key={p.id} className={`group hover:bg-emerald-50/40 ${selected.includes(String(p.id)) ? "bg-emerald-50/60" : ""}`}>
+                {canBulk && (
+                  <td className="px-3 py-2">
+                    {!p._locked && (
+                      <input
+                        type="checkbox"
+                        aria-label={`เลือก ${p.project_code}`}
+                        checked={selected.includes(String(p.id))}
+                        onChange={() => toggleRow(String(p.id))}
+                      />
+                    )}
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-3 py-2">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.color || "#10b981" }} />
@@ -123,5 +223,6 @@ export function ProjectListTable({
         </tbody>
       </table>
     </div>
+    </>
   );
 }

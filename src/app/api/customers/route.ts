@@ -19,7 +19,10 @@ export async function GET(req: NextRequest) {
     const ctx = await getSessionContext();
     if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
-    const q = new URL(req.url).searchParams.get("q") || "";
+    const sp = new URL(req.url).searchParams;
+    const q = sp.get("q") || "";
+    // ช่องค้นหาลูกค้าแสดงแค่ไม่กี่ตัวเลือก; หน้าตั้งค่าดึงทั้งหมด (ไม่ส่ง q)
+    const limit = Math.min(Math.max(Number.parseInt(sp.get("limit") || (q ? "30" : "1000"), 10) || 30, 1), 1000);
     const rows = await prisma.customer.findMany({
       orderBy: { normalized_name: "asc" },
       include: { _count: { select: { projects: true } } },
@@ -34,7 +37,8 @@ export async function GET(req: NextRequest) {
         short_name_th: c.short_name_th,
         display_name: customerDisplayName(c),
         project_count: c._count.projects,
-      }));
+      }))
+      .slice(0, limit);
     return NextResponse.json({ status: "success", data });
   } catch (error: unknown) {
     console.error("GET /api/customers error:", error);

@@ -1,4 +1,5 @@
 "use client";
+import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import { useState, useEffect, useRef } from "react";
 import { Search, Folder, CheckSquare, Loader2 } from "lucide-react";
@@ -56,6 +57,7 @@ export function GlobalSearch() {
   const handleNavigate = (path: string) => {
     setIsOpen(false);
     setQuery("");
+    startNavProgress();
     router.push(path);
   };
 

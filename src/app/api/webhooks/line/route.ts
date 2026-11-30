@@ -265,7 +265,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     await replyLineMessage(event.replyToken, [
       {
         type: "text",
-        text: "ยินดีต้อนรับสู่ระบบแจ้งปัญหาและติดตามงาน!\nกรุณาล็อกอินเว็บ it-tracker ด้วยอีเมลบริษัท → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้เพื่อเริ่มใช้งานครับ",
+        text: "ยินดีต้อนรับสู่ระบบแจ้งปัญหาและติดตามงาน!\nกรุณาล็อกอินเว็บ Project Tracker ด้วยอีเมลบริษัท → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้เพื่อเริ่มใช้งานครับ",
       },
     ]);
     return;
@@ -290,7 +290,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     await replyLineMessage(event.replyToken, [
       {
         type: "text",
-        text: "บัญชียังไม่ได้เชื่อมต่อกับระบบ\nกรุณาล็อกอินเว็บ it-tracker → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้ครับ",
+        text: "บัญชียังไม่ได้เชื่อมต่อกับระบบ\nกรุณาล็อกอินเว็บ Project Tracker → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้ครับ",
       },
     ]);
     return;

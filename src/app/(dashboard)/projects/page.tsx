@@ -153,7 +153,7 @@ export default async function ProjectsPage({
             <FolderKanban className="w-8 h-8 text-emerald-600" />
             Projects Portfolio
           </h1>
-          <p className="text-slate-500 mt-1">Manage and track all ongoing IT projects.</p>
+          <p className="text-slate-500 mt-1">ติดตามโปรเจกต์ของทุกแผนกในที่เดียว</p>
         </div>
         <AddProjectButton users={users} departments={departments} />
       </div>

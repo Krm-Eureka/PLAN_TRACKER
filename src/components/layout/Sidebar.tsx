@@ -57,14 +57,12 @@ export function Sidebar({ isCollapsed = false, toggleCollapse }: SidebarProps) {
       )}>
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0 flex items-center justify-center">
-            <img
-              src="/IT.webp"
-              alt="IT"
-              className="h-10 w-auto object-contain rounded-md"
-            />
+            <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-blue-500 to-emerald-600 flex items-center justify-center text-white">
+              <FolderKanban className="h-5 w-5" aria-hidden="true" />
+            </div>
           </div>
           {!isCollapsed && (
-            <span className="text-lg font-bold text-white tracking-wide transition-opacity duration-300">Tracker</span>
+            <span className="text-lg font-bold text-white tracking-wide transition-opacity duration-300">Project Tracker</span>
           )}
         </div>
         {toggleCollapse && !isCollapsed && (

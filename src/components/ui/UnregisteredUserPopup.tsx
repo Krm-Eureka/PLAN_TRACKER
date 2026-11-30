@@ -28,7 +28,7 @@ export function UnregisteredUserPopup() {
             <AlertCircle className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" size={20} />
             <div>
               <p className="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
-                กรุณาติดต่อแผนก IT เพื่อเพิ่มข้อมูล
+                กรุณาติดต่อผู้ดูแลระบบเพื่อเพิ่มข้อมูล
               </p>
               <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-400">
                 <Mail size={16} />

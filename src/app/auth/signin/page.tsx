@@ -1,5 +1,6 @@
 'use client';
 
+import { FolderKanban } from "lucide-react";
 import { signIn } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,10 +17,10 @@ export default function SignInPage() {
       <div className="z-10 w-full max-w-md px-4">
         <div className="flex justify-center mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-blue-500/30">
-              IT
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
+              <FolderKanban className="w-6 h-6" />
             </div>
-            <span className="text-3xl font-bold text-slate-800 tracking-wide">Tracker</span>
+            <span className="text-3xl font-bold text-slate-800 tracking-wide">Project Tracker</span>
           </div>
         </div>
 
@@ -27,7 +28,7 @@ export default function SignInPage() {
           <CardHeader className="space-y-1 text-center pb-6">
             <CardTitle className="text-2xl font-bold tracking-tight">Welcome back</CardTitle>
             <CardDescription className="text-sm text-slate-500">
-              Sign in to your account to manage IT projects and tasks.
+              เข้าสู่ระบบเพื่อติดตามโปรเจกต์ งาน และแจ้งปัญหาของทุกแผนก
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -67,7 +68,7 @@ export default function SignInPage() {
         </Card>
         
         <p className="mt-8 text-center text-xs text-slate-500">
-          IT Department &copy; {new Date().getFullYear()} All rights reserved.
+          Project &amp; Task Tracker &copy; {new Date().getFullYear()}
         </p>
       </div>
     </div>

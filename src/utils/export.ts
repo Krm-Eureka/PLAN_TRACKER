@@ -906,7 +906,7 @@ export const exportDepartmentPDF = async (projects: ProjectData[], users: UserDa
   const totalPages = (pdf.internal as any).getNumberOfPages();
   for (let i = 1; i <= totalPages; i++) {
     pdf.setPage(i);
-    drawHeaderFooter(pdf, i, totalPages, (!department || department === 'All') ? 'Overall Performance Summary & Details' : 'Department Performance Summary & Details', department ? `${department.toUpperCase()} - PROJECT REPORT` : 'ALL DEPARTMENTS - PROJECT REPORT', exporterName, '', 'Internal IT Tracker System');
+    drawHeaderFooter(pdf, i, totalPages, (!department || department === 'All') ? 'Overall Performance Summary & Details' : 'Department Performance Summary & Details', department ? `${department.toUpperCase()} - PROJECT REPORT` : 'ALL DEPARTMENTS - PROJECT REPORT', exporterName, '', 'Internal Project Tracker');
   }
 
   const deptSafe = (department || 'All').replace(/[^a-zA-Z0-9]/g, '_');

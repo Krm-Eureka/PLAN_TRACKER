@@ -89,7 +89,7 @@ export function Header({ isCollapsed = false, toggleCollapse, toggleDesktopColla
                     {displayName}
                   </span>
                   <span className="text-xs font-medium text-slate-500 mt-1 uppercase">
-                    {(session?.position) || "IT PROGRAMMER SUPERVISOR"}
+                    {session?.position || ""}
                   </span>
                 </span>
               </DropdownMenuTrigger>

@@ -1,3 +1,12 @@
+import {
+  parseLineCommand,
+  projectSummaryText,
+  issueDetailText,
+  cancelIssueText,
+  myTasksText,
+  plansText,
+  progressText,
+} from "@/lib/lineCommands";
 import { matchSpokenProjectCode } from "@/lib/spokenCode";
 import { projectCodeKey } from "@/utils/projectCode";
 import { NextRequest, NextResponse } from "next/server";
@@ -449,6 +458,20 @@ async function handleLineEvent(event: LineWebhookEvent) {
       await replyLineMessage(event.replyToken, [
         { type: "text", text: await myIssuesText(ctx.id), quickReply: buildDefaultQuickReply() },
       ]);
+      return;
+    }
+
+    // คำสั่งเพิ่มเติม: โปรเจกต์ <รหัส>, ISS-..., งานวันนี้/เลยกำหนด, แผนวันนี้/พรุ่งนี้, ยกเลิก ISS-..., อัปเดต <รหัส> 50%
+    const command = parseLineCommand(text);
+    if (command) {
+      let reply: string;
+      if (command.kind === "project") reply = await projectSummaryText(ctx, command.code);
+      else if (command.kind === "issue") reply = await issueDetailText(ctx, command.code);
+      else if (command.kind === "cancelIssue") reply = await cancelIssueText(ctx, command.code);
+      else if (command.kind === "tasks") reply = await myTasksText(ctx, command.when);
+      else if (command.kind === "plans") reply = await plansText(ctx, command.offset);
+      else reply = await progressText(ctx, command.code, command.index, command.percent);
+      await replyLineMessage(event.replyToken, [{ type: "text", text: reply, quickReply: buildDefaultQuickReply() }]);
       return;
     }
 

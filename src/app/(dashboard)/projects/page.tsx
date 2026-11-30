@@ -14,6 +14,9 @@ import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton"
 import { getStatusColor } from "@/utils"
 import { formatDateDDMMYYYY, parseSafeDate } from "@/utils/date"
 import { Pagination } from "@/components/ui/Pagination"
+import { ProjectListTable } from "@/components/projects/ProjectListTable"
+import { LayoutGrid, List, Search } from "lucide-react"
+import { isDoneStatus, isCancelStatus, isHoldStatus } from "@/constants/status"
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +34,12 @@ export default async function ProjectsPage({
   const filterDept = params.dept_filter as string | undefined;
   // mine = โปรเจกต์ที่เกี่ยวข้อง/แผนกของฉัน, all = รายชื่อทุกแผนก (แผนกอื่นดูได้แค่ข้อมูลสรุป)
   const scope = params.scope === "all" ? "all" : "mine";
-  const limit = 50;
+  // list = ตารางกระชับ (ค่าเริ่มต้น รองรับโปรเจกต์จำนวนมาก), cards = การ์ดแบบเดิม
+  const view = params.view === "cards" ? "cards" : "list";
+  const statusFilter = (params.status as string) || "";
+  const sort = (params.sort as string) || "code";
+  const limit = view === "list" ? 100 : 30;
+  let total = 0;
 
   let paginatedProjects: any[] = [];
   let users: any[] = [];
@@ -106,7 +114,29 @@ export default async function ProjectsPage({
       );
     }
 
-    const total = filteredProjects.length;
+    // สถานะ: active = ยังไม่จบ, overdue = เลยกำหนด, done, hold, cancel
+    if (statusFilter) {
+      filteredProjects = filteredProjects.filter((p: any) => {
+        const st = String(p.status || "");
+        if (statusFilter === "overdue") return st === "OVER DUE";
+        if (statusFilter === "done") return isDoneStatus(st);
+        if (statusFilter === "hold") return isHoldStatus(st);
+        if (statusFilter === "cancel") return isCancelStatus(st);
+        if (statusFilter === "active") return !isDoneStatus(st) && !isCancelStatus(st);
+        return true;
+      });
+    }
+
+    // เรียง: code = รหัสใหม่ก่อน, due = กำหนดส่งใกล้สุดก่อน, updated = แก้ล่าสุดก่อน, name
+    const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    filteredProjects.sort((a: any, b: any) => {
+      if (sort === "due") return byText(a.end_date || "9999", b.end_date || "9999");
+      if (sort === "updated") return byText(String(b.updated_at || ""), String(a.updated_at || ""));
+      if (sort === "name") return byText(a.project_name || "", b.project_name || "");
+      return byText(b.project_code || "", a.project_code || "");
+    });
+
+    total = filteredProjects.length;
     totalPages = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     
@@ -140,7 +170,15 @@ export default async function ProjectsPage({
   const canImport = ctx ? (await getRolePermissions(ctx)).projectEditScope === "GLOBAL" : false;
   const qs = (extra: Record<string, string | undefined>) => {
     const u = new URLSearchParams();
-    const merged = { scope, search: search || undefined, dept_filter: filterDept, ...extra };
+    const merged = {
+      scope,
+      search: search || undefined,
+      dept_filter: filterDept,
+      view: view === "cards" ? "cards" : undefined,
+      status: statusFilter || undefined,
+      sort: sort !== "code" ? sort : undefined,
+      ...extra,
+    };
     Object.entries(merged).forEach(([k, v]) => { if (v) u.set(k, v); });
     const str = u.toString();
     return str ? `/projects?${str}` : '/projects';
@@ -178,6 +216,56 @@ export default async function ProjectsPage({
           </Badge>
         </Link>
       </div>
+
+      {/* ค้นหา / สถานะ / เรียง / มุมมอง */}
+      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex-row sm:items-center">
+        <form action="/projects" method="get" className="relative flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            name="search"
+            defaultValue={search}
+            placeholder="ค้นหารหัส ชื่อโปรเจกต์ หรือลูกค้า"
+            className="h-9 w-full rounded-lg border border-slate-200 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+          />
+          {scope === "all" && <input type="hidden" name="scope" value="all" />}
+          {filterDept && <input type="hidden" name="dept_filter" value={filterDept} />}
+          {view === "cards" && <input type="hidden" name="view" value="cards" />}
+          {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
+          {sort !== "code" && <input type="hidden" name="sort" value={sort} />}
+        </form>
+        <div className="flex flex-wrap items-center gap-1">
+          {([["", "ทั้งหมด"], ["active", "กำลังทำ"], ["overdue", "เลยกำหนด"], ["hold", "พักไว้"], ["done", "เสร็จแล้ว"]] as const).map(([k, label]) => (
+            <Link
+              key={k || "all"}
+              href={qs({ status: k || undefined, page: undefined })}
+              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusFilter === k ? "border-slate-800 bg-slate-800 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+        <div className="flex items-center gap-1">
+          {([["code", "รหัส"], ["due", "กำหนดส่ง"], ["updated", "แก้ล่าสุด"]] as const).map(([k, label]) => (
+            <Link
+              key={k}
+              href={qs({ sort: k === "code" ? undefined : k, page: undefined })}
+              className={`rounded-md px-2 py-1 text-xs ${sort === k ? "bg-emerald-50 font-semibold text-emerald-700" : "text-slate-500 hover:bg-slate-50"}`}
+            >
+              {label}
+            </Link>
+          ))}
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <Link href={qs({ view: undefined, page: undefined })} title="รายการ" aria-label="มุมมองรายการ"
+            className={`rounded-md p-1.5 ${view === "list" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
+            <List className="h-4 w-4" />
+          </Link>
+          <Link href={qs({ view: "cards", page: undefined })} title="การ์ด" aria-label="มุมมองการ์ด"
+            className={`rounded-md p-1.5 ${view === "cards" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
+            <LayoutGrid className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+      <p className="-mt-3 px-1 text-xs text-slate-400">พบ {total} โปรเจกต์</p>
 
       {scope === 'all' && departments.length > 0 && (
         <div className="flex flex-wrap gap-2 items-center bg-slate-50/50 p-3 rounded-xl border border-slate-100">
@@ -221,8 +309,12 @@ export default async function ProjectsPage({
         </Card>
       )}
 
-      <div className="space-y-10">
-        {sortedYears.map(year => (
+      {view === "list" && paginatedProjects.length > 0 && (
+        <ProjectListTable projects={paginatedProjects} users={users} departments={departments} />
+      )}
+
+      <div className={view === "list" ? "hidden" : "space-y-10"}>
+        {view === "cards" && sortedYears.map(year => (
           <div key={year} className="space-y-4">
             <div className="flex items-center gap-4">
               <h3 className="text-xl font-bold text-slate-800 shrink-0">{year}</h3>

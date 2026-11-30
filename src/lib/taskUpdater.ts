@@ -37,16 +37,29 @@ export async function updateProjectAndParentTasks(projectId: string) {
       else if (pProgress > 0) newStatus = 'In Progress';
       
       const pTask = projectTasks.find(t => t.id === pId);
-      if (pTask && pTask.status !== newStatus) {
+      if (!pTask) continue;
+
+      // วันที่เสร็จจริงของงานหลัก = วันที่เสร็จล่าสุดของงานย่อย (เดิมใช้ "วันนี้" ทำให้ Actual เพี้ยน)
+      let newUpdateDate = pTask.update_date;
+      if (newStatus === 'Done') {
+        const childDates = projectTasks
+          .filter(t => t.parent_task_id === pId && !(t.status || '').toLowerCase().includes('cancel'))
+          .map(t => t.update_date || '')
+          .filter(Boolean)
+          .sort();
+        newUpdateDate = childDates.length > 0
+          ? childDates[childDates.length - 1]
+          : (pTask.update_date || new Date().toISOString().split("T")[0]);
+      }
+
+      if (pTask.status !== newStatus || (newStatus === 'Done' && pTask.update_date !== newUpdateDate)) {
         await prisma.task.update({
           where: { id: pId },
-          data: {
-            status: newStatus,
-            update_date: newStatus === 'Done' ? new Date().toISOString().split("T")[0] : pTask.update_date
-          }
+          data: { status: newStatus, update_date: newUpdateDate }
         });
         // Update in memory for project progress calculation
         pTask.status = newStatus;
+        pTask.update_date = newUpdateDate;
       }
     }
 

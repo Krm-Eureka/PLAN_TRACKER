@@ -143,7 +143,8 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
             {/* Status Dropdown */}
             <div className="w-[120px] hidden sm:flex items-center justify-center px-1 gap-1 group/row">
               <select
-                disabled={isCancelled}
+                disabled={isCancelled || t.type === 'project'}
+                title={t.type === 'project' ? 'สถานะของงานหลักคำนวณจากงานย่อย' : undefined}
                 className={`flex-1 text-xs rounded border outline-none h-7 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${statusClass(t.originalStatus || '', t.isOverdue)} cursor-pointer`}
                 value={t.originalStatus}
                 onChange={(e) => onStatusChange(t.id, e.target.value, t.name)}

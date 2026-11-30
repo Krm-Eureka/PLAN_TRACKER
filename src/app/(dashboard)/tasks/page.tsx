@@ -152,7 +152,7 @@ export default async function TasksPage({
           <ListTodo className="w-8 h-8 text-emerald-600" />
           Tasks & Workspace
         </h1>
-        <p className="text-slate-500 mt-1">Manage all your team's tasks, board, and plans in one place.</p>
+        <p className="text-slate-500 mt-1">Find and edit tasks: the list shows every task you can see; the board shows only yours</p>
       </div>
 
       {errorMsg ? (

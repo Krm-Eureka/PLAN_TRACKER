@@ -12,3 +12,10 @@ export function normalizeRole(role?: string | null): string {
 export function isAdminRole(role?: string | null): boolean {
   return ADMIN_ROLES.has(normalizeRole(role));
 }
+
+/** Role given to self-registered accounts until an admin assigns a real role (no permissions). */
+export const PENDING_ROLE = "pending";
+
+export function isPendingRole(role?: string | null): boolean {
+  return String(role || "").trim().toLowerCase() === PENDING_ROLE;
+}

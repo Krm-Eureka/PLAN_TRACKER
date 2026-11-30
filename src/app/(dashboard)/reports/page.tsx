@@ -14,6 +14,22 @@ import { isDoneStatus, isProgressStatus, isReviewStatus, isHoldStatus, isCancelS
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Department scope: projects the department owns (all their tasks) plus projects
+ * where department members are assigned tasks (only those tasks).
+ * Owner departments such as Project Control track everything; other departments
+ * see their share through task assignments.
+ */
+function scopeForDept(code: string, projects: any[], allTasks: any[], users: any[]) {
+  const members = new Set(users.filter((u: any) => String(u.department_id || "").toLowerCase() === code).map((u: any) => String(u.id)));
+  const owned = new Set(projects.filter((p: any) => (p._deptCodes as string[]).includes(code)).map((p: any) => String(p.id)));
+  const visible = new Set(projects.map((p: any) => String(p.id)));
+  const isMine = (t: any) => String(t.assignee_id || "").split(",").some((id: string) => members.has(id.trim()));
+  const tasks = allTasks.filter((t: any) => t.project_id && visible.has(t.project_id) && (owned.has(t.project_id) || isMine(t)));
+  const ids = new Set([...owned, ...tasks.map((t: any) => String(t.project_id))]);
+  return { projects: projects.filter((p: any) => ids.has(String(p.id))), tasks };
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
@@ -104,10 +120,6 @@ export default async function ReportsPage({
     }));
 
     accessible = await filterProjectsByDepartment(ctx, formattedProjects);
-    filteredProjects = selected === 'all'
-      ? accessible
-      : accessible.filter((p: any) => (p._deptCodes as string[]).includes(selected));
-
     allTasks = rawTasks.map((rawTask: any) => ({
       ...rawTask,
       start_date: rawTask.start_date || "",
@@ -115,8 +127,15 @@ export default async function ReportsPage({
       created_at: rawTask.created_at ? rawTask.created_at.toISOString() : "",
       updated_at: rawTask.updated_at ? rawTask.updated_at.toISOString() : "",
     }));
-    const validProjectIds = new Set(filteredProjects.map((proj: any) => String(proj.id)));
-    tasks = allTasks.filter((t: any) => t.project_id && validProjectIds.has(t.project_id));
+    if (selected === 'all') {
+      filteredProjects = accessible;
+      const ids = new Set(accessible.map((p: any) => String(p.id)));
+      tasks = allTasks.filter((t: any) => t.project_id && ids.has(t.project_id));
+    } else {
+      const scoped = scopeForDept(selected, accessible, allTasks, rawUsers);
+      filteredProjects = scoped.projects;
+      tasks = scoped.tasks;
+    }
   } catch (err) {
     console.error("Failed to fetch data for report:", err);
   }
@@ -127,20 +146,13 @@ export default async function ReportsPage({
   const myDeptName = selected === 'all' ? 'All' : deptName(selected);
 
   // Department comparison (organization-wide viewers): projects can belong to several departments
-  const tasksByProject = new Map<string, any[]>();
-  for (const t of allTasks) {
-    if (!t.project_id) continue;
-    const arr = tasksByProject.get(t.project_id) || [];
-    arr.push(t);
-    tasksByProject.set(t.project_id, arr);
-  }
   const deptRows = canSeeAll
     ? departments
         .map(d => {
           const code = String(d.department_id).toLowerCase();
-          const ps = accessible.filter((p: any) => (p._deptCodes as string[]).includes(code));
+          const { projects: ps, tasks: ts } = scopeForDept(code, accessible, allTasks, rawUsers);
           let open = 0, overdue = 0;
-          for (const p of ps) for (const t of tasksByProject.get(p.id) || []) {
+          for (const t of ts) {
             const cat = getTaskReportCategory(t as any);
             if (cat === 'OVERDUE') overdue++;
             if (cat === 'OVERDUE' || cat === 'IN_PROGRESS' || cat === 'TO_DO' || cat === 'HOLD') open++;
@@ -352,7 +364,7 @@ export default async function ReportsPage({
         <Card className="border-slate-200 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Departments</CardTitle>
-            <CardDescription>A project shared by several departments counts in each of them</CardDescription>
+            <CardDescription>Projects owned by the department, plus projects where its members have tasks (only their tasks count there). A project can count in several departments.</CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <table className="w-full text-sm">

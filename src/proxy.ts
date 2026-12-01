@@ -88,8 +88,9 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - line/ (public images LINE servers fetch, e.g. the help guide)
      */
-    "/((?!api/auth|api/cron|api/webhooks/line|_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/auth|api/cron|api/webhooks/line|line/|_next/static|_next/image|favicon.ico).*)",
   ],
 };
 

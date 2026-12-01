@@ -1,6 +1,7 @@
 import {
   parseLineCommand,
   projectSummaryText,
+  projectExists,
   issueDetailText,
   cancelIssueText,
   myTasksText,
@@ -32,6 +33,8 @@ import {
   looksLikeProjectCode,
   similarProjectCodes,
   buildCodeNotFoundReply,
+  buildProjectNotFoundReply,
+  buildHelpImageReply,
   ISSUE_SEARCH_PENDING,
   type IssueProjectOption,
   buildMyTasksCarousel,
@@ -488,7 +491,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         });
       }
       const projects = await getSuggestedIssueProjects(ctx, await getVisibleIssueProjects(ctx));
-      await replyLineMessage(event.replyToken, [buildHelpReply(projects)]);
+      await replyLineMessage(event.replyToken, [buildHelpImageReply(projects)]);
       return;
     }
 
@@ -535,6 +538,25 @@ async function handleLineEvent(event: LineWebhookEvent) {
       Boolean(lineAccount.pending_expires_at && lineAccount.pending_expires_at > new Date());
     const isSearching =
       pendingActive && lineAccount.pending_project_id === ISSUE_SEARCH_PENDING;
+
+    // พิมพ์/พูดรหัสโปรเจกต์เพียว ๆ (เช่น "26M001") นอก flow แจ้งปัญหา → สรุปโปรเจกต์
+    // (ระหว่างกด 'แจ้งปัญหา' แล้วค้นหา หรือรอรายละเอียด ใช้ flow แจ้งปัญหาเหมือนเดิม)
+    if (!pendingActive) {
+      const spokenBare = matchSpokenProjectCode(visibleProjects, text);
+      const bareCode =
+        spokenBare && !spokenBare.description
+          ? spokenBare.project.project_code
+          : looksLikeProjectCode(text)
+            ? text.trim()
+            : null;
+      if (bareCode) {
+        const reply = (await projectExists(bareCode))
+          ? { type: "text" as const, text: await projectSummaryText(ctx, bareCode), quickReply: buildDefaultQuickReply() }
+          : buildProjectNotFoundReply(bareCode, similarProjectCodes(visibleProjects, bareCode));
+        await replyLineMessage(event.replyToken, [reply]);
+        return;
+      }
+    }
 
     // รหัสที่พูดผ่านไมค์ เช่น "สองหกเอ็ม 004 มอเตอร์ดัง" → 26M004 + รายละเอียด
     if (!pendingActive || isSearching) {

@@ -414,11 +414,66 @@ export function buildNotLinkedReply(): LineMessage {
   };
 }
 
+/** หลังกด "ติดต่อผู้ดูแลระบบ": ขอให้พิมพ์ข้อความที่จะส่งถึงแอดมิน */
 export function buildContactAdminReply(): LineMessage {
   return {
     type: "text",
-    text: `ติดต่อผู้ดูแลระบบ: ${ADMIN_CONTACT_EMAIL}
-แจ้งชื่อ อีเมลบริษัท และแผนก เพื่อขอเปิดสิทธิ์หรือให้ช่วยเชื่อมต่อ LINE ครับ`,
+    text: "พิมพ์ข้อความที่ต้องการแจ้งผู้ดูแลระบบได้เลยครับ (ภายใน 10 นาที)\nเช่น ชื่อ แผนก และสิ่งที่ต้องการ — ระบบจะส่งต่อให้ทาง LINE\nหรือพิมพ์ 'ยกเลิก'",
+    quickReply: { items: [CANCEL_BUTTON] },
+  };
+}
+
+export function buildContactLimitReply(): LineMessage {
+  return {
+    type: "text",
+    text: `วันนี้ส่งข้อความถึงผู้ดูแลระบบครบจำนวนแล้วครับ ลองใหม่พรุ่งนี้ หรือติดต่อ ${ADMIN_CONTACT_EMAIL}`,
+  };
+}
+
+export function buildContactResultReply(result: "sent" | "no_admin" | "no_quota" | "failed"): LineMessage {
+  const text =
+    result === "sent"
+      ? "ส่งข้อความถึงผู้ดูแลระบบแล้วครับ 👍 ผู้ดูแลระบบจะติดต่อกลับ"
+      : `ส่งต่อทาง LINE ไม่ได้ในตอนนี้ กรุณาติดต่อ ${ADMIN_CONTACT_EMAIL} ครับ`;
+  return { type: "text", text };
+}
+
+/** บัญชี LINE ที่แอดมินระงับสิทธิ์: กดได้แค่ติดต่อผู้ดูแลระบบ */
+export function buildSuspendedReply(): LineMessage {
+  return {
+    type: "flex",
+    altText: "บัญชี LINE นี้ถูกระงับสิทธิ์ — ติดต่อผู้ดูแลระบบ",
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "บัญชีนี้ถูกระงับสิทธิ์", weight: "bold", size: "md", color: "#dc2626" },
+          {
+            type: "text",
+            text: "ใช้คำสั่งของระบบไม่ได้ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ",
+            size: "sm",
+            wrap: true,
+            color: "#1e293b",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "postback", label: "ติดต่อผู้ดูแลระบบ", data: "action=contact_admin", displayText: "ติดต่อผู้ดูแลระบบ" },
+          },
+        ],
+      },
+    },
   };
 }
 

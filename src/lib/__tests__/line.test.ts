@@ -11,6 +11,8 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  buildSuspendedReply,
+  buildContactResultReply,
   buildNotLinkedReply,
   buildContactAdminReply,
   buildProjectNotFoundReply,
@@ -275,8 +277,22 @@ describe("unlinked LINE account", () => {
     expect(json).toContain("action=contact_admin");
     process.env.NEXTAUTH_URL = prev;
   });
-  it("contact reply shows the admin email", () => {
+  it("contact button asks the person to type their message", () => {
     const msg = buildContactAdminReply();
-    expect(msg.type === "text" && msg.text).toContain("witsarut@eurekaautomation.co.th");
+    expect(msg.type === "text" && msg.text).toContain("พิมพ์ข้อความที่ต้องการแจ้งผู้ดูแลระบบ");
+  });
+});
+
+describe("suspended and contact replies", () => {
+  it("suspended card only offers contacting the admin", () => {
+    const json = JSON.stringify(buildSuspendedReply());
+    expect(json).toContain("action=contact_admin");
+    expect(json).not.toContain("openExternalBrowser");
+  });
+  it("contact result tells the user what happened", () => {
+    const sent = buildContactResultReply("sent");
+    const failed = buildContactResultReply("no_admin");
+    expect(sent.type === "text" && sent.text).toContain("ส่งข้อความถึงผู้ดูแลระบบแล้ว");
+    expect(failed.type === "text" && failed.text).toContain("witsarut@eurekaautomation.co.th");
   });
 });

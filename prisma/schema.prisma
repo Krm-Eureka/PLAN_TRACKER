@@ -277,8 +277,23 @@ model LineAccount {
   linked_at          DateTime  @default(now())
   pending_project_id String?
   pending_expires_at DateTime?
+  suspended_at       DateTime? // แอดมินระงับสิทธิ์ LINE: ใช้คำสั่งไม่ได้ และเชื่อมใหม่เองไม่ได้
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
+}
+
+/// ข้อความ "ติดต่อผู้ดูแลระบบ" จาก LINE (ส่งต่อเข้า LINE ของแอดมิน)
+model LineContact {
+  id           String   @id // UUIDv7 generated in app
+  line_user_id String
+  display_name String?
+  user_id      String? // บัญชีในระบบ ถ้าเชื่อมไว้
+  message      String?  @db.Text
+  status       String   @default("waiting") // waiting | sent | failed | expired
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@index([line_user_id, created_at])
 }
 
 model LineLinkToken {

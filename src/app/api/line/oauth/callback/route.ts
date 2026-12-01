@@ -1,3 +1,4 @@
+import { isLineSuspended, isUserLineSuspended, linkMainRichMenu } from "@/lib/lineAccess";
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { v7 as uuidv7 } from "uuid";
@@ -54,6 +55,14 @@ export async function GET(req: NextRequest) {
     oauthCtx.state !== state ||
     oauthCtx.userId !== ctx.id
   ) {
+    console.warn("LINE OAuth callback rejected:", {
+      hasCode: Boolean(code),
+      hasState: Boolean(state),
+      hasCookie: Boolean(rawCookie),
+      cookieValid: Boolean(oauthCtx),
+      stateMatches: Boolean(oauthCtx && oauthCtx.state === state),
+      userMatches: Boolean(oauthCtx && oauthCtx.userId === ctx.id),
+    });
     settingsUrl.searchParams.set("lineError", "invalid_state");
     return redirectWithClear(settingsUrl, req);
   }
@@ -64,6 +73,11 @@ export async function GET(req: NextRequest) {
   });
   if (!dbUser) {
     settingsUrl.searchParams.set("lineError", "user_not_found");
+    return redirectWithClear(settingsUrl, req);
+  }
+
+  if (await isUserLineSuspended(dbUser.id)) {
+    settingsUrl.searchParams.set("lineError", "suspended");
     return redirectWithClear(settingsUrl, req);
   }
 
@@ -117,6 +131,10 @@ export async function GET(req: NextRequest) {
       settingsUrl.searchParams.set("lineError", "oauth_failed");
       return redirectWithClear(settingsUrl, req);
     }
+    if (await isLineSuspended(profile.userId)) {
+      settingsUrl.searchParams.set("lineError", "suspended");
+      return redirectWithClear(settingsUrl, req);
+    }
 
     await prisma.$transaction([
       prisma.lineAccount.deleteMany({
@@ -139,6 +157,8 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    await linkMainRichMenu(profile.userId);
+    console.info("LINE OAuth linked user", dbUser.id);
     settingsUrl.searchParams.set("lineLinked", "1");
     return redirectWithClear(settingsUrl, req);
   } catch (error) {

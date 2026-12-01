@@ -1,4 +1,5 @@
 "use client";
+import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 
 import { formatDateTime } from "@/utils/date";
 import { useEffect, useState } from "react";
@@ -23,6 +24,8 @@ import { showToast } from "@/utils/toast";
 
 export interface LineLinkStatus {
   linked: boolean;
+  /** admin suspended this person's LINE access */
+  suspended?: boolean;
   lineDisplayName: string | null;
   linkedAt: string | null;
   oaBasicId?: string | null;
@@ -81,6 +84,7 @@ export function LineConnectCard({
         invalid_state: "The connection request expired or was invalid. Please try again.",
         not_configured: "LINE Login channel is not configured on the server",
         user_not_found: "Your user account was not found",
+      suspended: "Your LINE access is suspended. Please contact the system administrator.",
         oauth_failed: "Could not connect with LINE Login. Try again or use a LINK- code",
       };
       showToast.error(msgMap[errFlag] || "Something went wrong connecting LINE");
@@ -190,12 +194,17 @@ export function LineConnectCard({
                 : "bg-slate-50 text-slate-600 border-slate-200"
             }`}
           >
-            {status.linked ? "Connected" : "Not connected"}
+            {status.suspended ? "Suspended" : status.linked ? "Connected" : "Not connected"}
           </span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {status.linked ? (
+        {status.suspended ? (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">
+            Your LINE access has been suspended by an administrator. Please contact the system administrator:{" "}
+            <span className="select-all font-semibold">{ADMIN_CONTACT_EMAIL}</span>
+          </div>
+        ) : status.linked ? (
           <div className="space-y-3">
             <dl className="grid grid-cols-[110px_1fr] gap-y-2">
               <dt className="text-slate-500">LINE name</dt>

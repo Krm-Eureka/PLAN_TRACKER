@@ -39,6 +39,8 @@ export type AdminUser = {
   position: string | null;
   role_system: string | null;
   department_id: string | null;
+  /** linked LINE account, if any */
+  line?: { display_name: string | null; suspended: boolean } | null;
 };
 export type AdminDept = { department_id: string; label: string };
 
@@ -240,6 +242,25 @@ function UserAccessManager({
     );
   }, [users, q, deptFilter, pendingOnly]);
 
+  const lineAction = async (u: AdminUser, action: "suspend" | "unsuspend" | "unlink") => {
+    const who = u.name_en || u.name_th || u.email;
+    const ask = {
+      suspend: `Suspend LINE access for ${who}? They will only be able to contact the admin.`,
+      unsuspend: `Restore LINE access for ${who}?`,
+      unlink: `Disconnect LINE from ${who}? They can connect again themselves.`,
+    }[action];
+    if (!confirm(ask)) return;
+    try {
+      const res = await axios.patch(`/api/users/${u.id}/line`, { action });
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, line: res.data.data } : x)));
+      const done = action === "unlink" ? "disconnected" : action === "suspend" ? "suspended" : "restored";
+      showToast.success(`LINE ${done} for ${who}`);
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { message?: string } } };
+      showToast.error(e.response?.data?.message || "Could not update LINE access");
+    }
+  };
+
   const save = async (u: AdminUser, patch: Partial<Pick<AdminUser, "role_system" | "department_id">>) => {
     try {
       const res = await axios.patch(`/api/users/${u.id}/access`, patch);
@@ -281,6 +302,7 @@ function UserAccessManager({
               <th className="py-2 pr-3 font-medium">Position</th>
               <th className="py-2 pr-3 font-medium">Department</th>
               <th className="py-2 pr-3 font-medium">Role</th>
+              <th className="py-2 pr-3 font-medium">LINE</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -318,6 +340,31 @@ function UserAccessManager({
                       <option key={r.id} value={r.role_name}>{r.role_name}</option>
                     ))}
                   </select>
+                </td>
+                <td className="py-2 pr-3 text-xs">
+                  {!u.line ? (
+                    <span className="text-slate-400">Not linked</span>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={u.line.suspended ? "font-medium text-rose-600" : "text-emerald-700"}>
+                        {u.line.suspended ? "Suspended" : u.line.display_name || "Linked"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => lineAction(u, u.line?.suspended ? "unsuspend" : "suspend")}
+                        className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] hover:bg-slate-50"
+                      >
+                        {u.line.suspended ? "Unsuspend" : "Suspend"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => lineAction(u, "unlink")}
+                        className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-50"
+                      >
+                        Unlink
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

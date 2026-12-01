@@ -1,3 +1,4 @@
+import { audit, changedFields } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson, roleUpdatePayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
@@ -34,8 +35,16 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       );
     }
 
+    const before = await prisma.role.findUnique({ where: { id } });
     const updated = await prisma.role.update({ where: { id }, data });
     invalidateProjectAccessCache();
+    await audit(auth.ctx, {
+      action: "UPDATE ROLE",
+      entity_type: "role",
+      entity_id: id,
+      label: updated.role_name,
+      details: changedFields((before || {}) as Record<string, unknown>, data as Record<string, unknown>, Object.keys(data)),
+    });
     return NextResponse.json({ status: "success", data: updated });
   } catch (error: unknown) {
     console.error("PATCH /api/roles/[id] error:", error);
@@ -61,6 +70,7 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ id:
       );
     }
     await prisma.role.delete({ where: { id } });
+    await audit(auth.ctx, { action: "DELETE ROLE", entity_type: "role", entity_id: id, label: role.role_name });
     return NextResponse.json({ status: "success" });
   } catch (error: unknown) {
     console.error("DELETE /api/roles/[id] error:", error);

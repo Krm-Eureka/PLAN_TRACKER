@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson, customerPayload } from "@/lib/validation";
 import { v7 as uuidv7 } from "uuid";
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
     const created = await prisma.customer.create({
       data: { id: uuidv7(), ...names, normalized_name },
     });
+    await audit(ctx, { action: "CREATE CUSTOMER", entity_type: "customer", entity_id: created.id, label: customerDisplayName(created) });
     return NextResponse.json(
       { status: "success", data: { ...created, display_name: customerDisplayName(created) } },
       { status: 201 }

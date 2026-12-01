@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson, roleCreatePayload } from "@/lib/validation";
 import { v7 as uuidv7 } from "uuid";
@@ -50,6 +51,13 @@ export async function POST(req: NextRequest) {
         task_edit_scope: toScope(body.task_edit_scope) || "OWNED",
         user_manage_scope: toScope(body.user_manage_scope) || "NONE",
       },
+    });
+    await audit(auth.ctx, {
+      action: "CREATE ROLE",
+      entity_type: "role",
+      entity_id: role.id,
+      label: role.role_name,
+      details: { view_scope: role.view_scope, project_edit_scope: role.project_edit_scope, task_edit_scope: role.task_edit_scope, user_manage_scope: role.user_manage_scope },
     });
     return NextResponse.json({ status: "success", data: { ...role, user_count: 0 } }, { status: 201 });
   } catch (error: unknown) {

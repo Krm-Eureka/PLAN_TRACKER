@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson, customerMergePayload, customerPayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
@@ -55,6 +56,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       await tx.project.updateMany({ where: { customer_id: id }, data: { client_name: customerDisplayName(c) } });
       return c;
     });
+    await audit(auth.ctx, { action: "UPDATE CUSTOMER", entity_type: "customer", entity_id: id, label: customerDisplayName(updated), details: names });
     return NextResponse.json({ status: "success", data: { ...updated, display_name: customerDisplayName(updated) } });
   } catch (error: unknown) {
     console.error("PATCH /api/customers/[id] error:", error);
@@ -93,6 +95,13 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       });
       await tx.customer.delete({ where: { id } });
       return r.count;
+    });
+    await audit(auth.ctx, {
+      action: "MERGE CUSTOMER",
+      entity_type: "customer",
+      entity_id: into,
+      label: `${customerDisplayName(from)} → ${customerDisplayName(target)}`,
+      details: { from_id: id, moved_projects: moved },
     });
     return NextResponse.json({ status: "success", data: { moved_projects: moved } });
   } catch (error: unknown) {

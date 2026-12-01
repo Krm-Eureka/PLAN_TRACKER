@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { isUserLineSuspended, unlinkRichMenu } from "@/lib/lineAccess";
 import { v7 as uuidv7 } from "uuid";
 import { NextResponse } from "next/server";
@@ -157,7 +158,10 @@ export async function DELETE() {
     ]);
 
     // back to the default (2-button) menu; a LINE API error must not undo the disconnect
-    if (existing?.line_user_id) await unlinkRichMenu(existing.line_user_id);
+    if (existing?.line_user_id) {
+      await unlinkRichMenu(existing.line_user_id);
+      await audit(ctx, { action: "LINE DISCONNECT", entity_type: "line", entity_id: ctx.id, label: ctx.email });
+    }
 
     return NextResponse.json({ status: "success" });
   } catch (error: unknown) {

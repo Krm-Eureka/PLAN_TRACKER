@@ -1,3 +1,4 @@
+import { audit, changedFields } from "@/lib/logger";
 import { safeErrorMessage } from "@/lib/apiError";
 import { parseJson, projectPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
@@ -182,6 +183,22 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     await updateProjectAndParentTasks(existingProject.id);
 
     revalidatePath("/projects");
+
+    const projectChanges = changedFields(existingProject as unknown as Record<string, unknown>, {
+      project_code: body.project_code, project_name, client_name, start_date, end_date, status, priority, color,
+      department: rel.departmentCodes !== undefined ? rel.departmentCodes.join(", ") : undefined,
+      manager_id: rel.managerIds !== undefined ? rel.managerIds.join(", ") : undefined,
+    }, ["project_code", "project_name", "client_name", "start_date", "end_date", "status", "priority", "color", "department", "manager_id"]);
+    if (Object.keys(projectChanges).length) {
+      await audit(ctx, {
+        action: "UPDATE PROJECT",
+        entity_type: "project",
+        entity_id: existingProject.id,
+        project_id: existingProject.id,
+        label: `${existingProject.project_code} - ${project_name || existingProject.project_name}`,
+        details: projectChanges,
+      });
+    }
 
     return NextResponse.json({ status: "success", message: "Project updated successfully" });
   } catch (error: unknown) {

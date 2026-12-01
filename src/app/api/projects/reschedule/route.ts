@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canEditProject } from "@/lib/permissions";
@@ -154,15 +155,13 @@ export async function PUT(req: NextRequest) {
     const ctx = await getSessionContext();
     if (ctx) {
       const modeLabel = mode === "on_hold" ? "Set to On Hold" : mode === "shift_days" ? `Shifted +${shift_days} days` : `New end date: ${new_end_date}`;
-      await prisma.log.create({
-        data: {
-          id: uuidv7(),
-          action: "RESCHEDULE PROJECT",
-          project_id: actualProject.id,
-          project_name: `${actualProject.project_name || actualProject.id} — ${modeLabel}`,
-          user_name: ctx.name_en || ctx.name_th || ctx.email,
-          user_email: ctx.email,
-        }
+      await audit(ctx, {
+        action: "RESCHEDULE PROJECT",
+        entity_type: "project",
+        entity_id: actualProject.id,
+        project_id: actualProject.id,
+        label: `${actualProject.project_name || actualProject.id} — ${modeLabel}`,
+        details: { mode, shift_days, new_end_date },
       });
     }
 

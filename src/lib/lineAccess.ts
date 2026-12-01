@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 /**
  * LINE access: rich menu switching, suspend checks and "contact admin" relay.
  *
@@ -139,6 +140,14 @@ export async function forwardAdminContact(contactId: string, message: string): P
   await prisma.lineContact.update({
     where: { id: contactId },
     data: { message: text, status: result === "sent" ? "sent" : "failed" },
+  });
+  await audit(null, {
+    action: "LINE CONTACT ADMIN",
+    entity_type: "line",
+    entity_id: contact.user_id || contact.line_user_id,
+    label: contact.display_name || contact.line_user_id,
+    details: { result, message: text },
+    source: "LINE",
   });
   return result;
 }

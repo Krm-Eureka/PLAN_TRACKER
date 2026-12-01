@@ -33,7 +33,7 @@ export function NotificationPrefs({
       </p>
       <PrefRow
         label="Daily issue summary email"
-        hint="19:00, only on days with new or open issues in projects you manage"
+        hint="19:00 on weekdays, for department managers: new and open issues in projects your department works on (sent only on days with something to report)"
         checked={prefs.digest_email}
         onToggle={() => toggle("digest_email")}
       />

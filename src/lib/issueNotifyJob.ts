@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { projectDepartmentCodes, projectManagerIds } from "@/lib/permissions";
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
 import { buildDigest, digestHasContent, renderDigestEmail, renderDigestLineText, thaiDay, type DigestIssue } from "@/lib/issueDigest";
-import { headsOfProject, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
+import { digestScope, digestTestEmails, digestTestOnly, headsOfProject, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
 import { sendSystemMail } from "@/lib/systemMail";
 import { pushLineMessage } from "@/lib/line";
 import { canSpendQuota, getLineQuota } from "@/lib/lineQuota";
@@ -14,7 +14,7 @@ function appUrl(): string {
 }
 
 async function loadPeople() {
-  const [users, roles, departments, projects] = await Promise.all([
+  const [users, roles, departments, projects, taskAssignees] = await Promise.all([
     prisma.user.findMany({
       select: {
         id: true,
@@ -39,6 +39,7 @@ async function loadPeople() {
         departments: { select: { department_id: true } },
       },
     }),
+    prisma.task.findMany({ where: { assignee_id: { not: null } }, select: { project_id: true, assignee_id: true } }),
   ]);
   const roleOf = (name: string | null) =>
     roles.find((r) => r.role_name.toLowerCase() === String(name || "").toLowerCase());
@@ -49,12 +50,25 @@ async function loadPeople() {
       deptCode: (resolveDepartmentCodes(u.department_id || "", departments).codes[0] || u.department_id || "").toLowerCase(),
       viewScope: String(r?.view_scope || "NONE").toUpperCase(),
       projectEditScope: String(r?.project_edit_scope || "NONE").toUpperCase(),
+      roleName: u.role_system,
     };
   });
+  // departments working on each project (through task assignees)
+  const deptOfUser = new Map(recipients.map((u) => [u.id, u.deptCode]));
+  const memberDepts = new Map<string, Set<string>>();
+  for (const t of taskAssignees) {
+    for (const id of String(t.assignee_id || "").split(",").map((x) => x.trim()).filter(Boolean)) {
+      const d = deptOfUser.get(id);
+      if (!d) continue;
+      if (!memberDepts.has(t.project_id)) memberDepts.set(t.project_id, new Set());
+      memberDepts.get(t.project_id)!.add(d);
+    }
+  }
   const recipientProjects: RecipientProject[] = projects.map((p) => ({
     id: p.id,
     managerIds: projectManagerIds(p),
     deptCodes: projectDepartmentCodes(p, departments),
+    memberDeptCodes: [...(memberDepts.get(p.id) || [])],
   }));
   return { recipients, recipientProjects };
 }
@@ -99,9 +113,12 @@ export async function runDailyIssueDigest(opts: { now?: Date; dryRun?: boolean }
 
   type Plan = { userId: string; email: string; name: string; lineTo: string | null; digest: ReturnType<typeof buildDigest> };
   const plans: Plan[] = [];
+  const testEmails = digestTestEmails();
+  const testOnly = digestTestOnly();
   for (const u of recipients) {
     if (!u.digest_email && !u.digest_line) continue;
-    const scope = projectsForRecipient(u, recipientProjects);
+    // department managers + test recipients only
+    const scope = digestScope(u, recipientProjects, testEmails, testOnly);
     if (scope && scope.size === 0) continue;
     const mine = scope ? issues.filter((i) => scope.has(i.project_id)) : issues;
     const digest = buildDigest(mine, now);

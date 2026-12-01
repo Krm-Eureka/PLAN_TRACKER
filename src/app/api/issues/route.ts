@@ -118,6 +118,9 @@ export async function POST(req: NextRequest) {
       description,
       source: "WEB",
       severity: normalizeIssueSeverity(body.severity),
+      issueType: body.issue_type ?? null,
+      estimatedDelayDays: body.estimated_delay_days ?? null,
+      taskId: body.task_id ?? null,
     });
 
     if (!result.ok) {

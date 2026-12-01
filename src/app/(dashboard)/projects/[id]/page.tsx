@@ -80,6 +80,7 @@ export default async function ProjectDetailsPage({
         prisma.projectIssue.findMany({
           where: { project_id: fetchedProject.id, reported_by_id: ctx.id || "__none__" },
           orderBy: { created_at: "desc" },
+          include: { task: { select: { task_name: true } } },
         }),
       ]);
       summary = {
@@ -108,6 +109,13 @@ export default async function ProjectDetailsPage({
         created_at: issue.created_at.toISOString(),
         resolved_at: issue.resolved_at ? issue.resolved_at.toISOString() : null,
         severity: issue.severity,
+        issue_type: issue.issue_type,
+        estimated_delay_days: issue.estimated_delay_days,
+        task_id: issue.task_id,
+        task_name: issue.task?.task_name ?? null,
+        activity_type: issue.activity_type,
+        resolution_note: issue.resolution_note,
+        updated_at: issue.updated_at.toISOString(),
       }));
     }
 
@@ -120,7 +128,8 @@ export default async function ProjectDetailsPage({
         prisma.projectIssue
           .findMany({
             where: { project_id: fetchedProject.id },
-            orderBy: { created_at: 'desc' }
+            orderBy: { created_at: 'desc' },
+            include: { task: { select: { task_name: true } } },
           })
           .catch(() => []),
         prisma.user.findMany(),
@@ -140,6 +149,13 @@ export default async function ProjectDetailsPage({
         created_at: issue.created_at.toISOString(),
         resolved_at: issue.resolved_at ? issue.resolved_at.toISOString() : null,
         severity: issue.severity,
+        issue_type: issue.issue_type,
+        estimated_delay_days: issue.estimated_delay_days,
+        task_id: issue.task_id,
+        task_name: issue.task?.task_name ?? null,
+        activity_type: issue.activity_type,
+        resolution_note: issue.resolution_note,
+        updated_at: issue.updated_at.toISOString(),
       }));
 
       // Sort by task_order manually since it's a string, or rely on created_at

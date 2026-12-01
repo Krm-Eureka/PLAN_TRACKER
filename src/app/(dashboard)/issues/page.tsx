@@ -56,6 +56,7 @@ export default async function IssuesPage({
       project: {
         select: { id: true, project_code: true, project_name: true },
       },
+      task: { select: { task_name: true } },
     },
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
@@ -73,6 +74,13 @@ export default async function IssuesPage({
     created_at: i.created_at.toISOString(),
     resolved_at: i.resolved_at ? i.resolved_at.toISOString() : null,
     severity: i.severity,
+    issue_type: i.issue_type,
+    estimated_delay_days: i.estimated_delay_days,
+    task_id: i.task_id,
+    task_name: i.task?.task_name ?? null,
+    activity_type: i.activity_type,
+    resolution_note: i.resolution_note,
+    updated_at: i.updated_at.toISOString(),
   }));
 
   // แจ้งปัญหาได้ทุกโปรเจกต์ (ข้ามแผนก) ยกเว้นที่ยกเลิกแล้ว

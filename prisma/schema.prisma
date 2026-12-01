@@ -160,6 +160,7 @@ model Task {
   plans     Plan[]
   comments  TaskComment[]
   assignees TaskAssignee[]
+  issues    ProjectIssue[] @relation("IssueTask")
 }
 
 model Plan {
@@ -308,6 +309,13 @@ model ProjectIssue {
   acknowledged_at DateTime? // ครั้งแรกที่มีคนรับเรื่อง (In Progress)
   resolution_note String?   @db.Text
   service_task_id String? // task งาน Service ที่สร้างจากปัญหานี้
+  task_id              String? // Activity ID: งานที่เกี่ยวกับปัญหา
+  task                 Task?     @relation("IssueTask", fields: [task_id], references: [id], onDelete: SetNull)
+  activity_type        String? // Activity Type: ประเภท/tag ของงานตอนแจ้ง
+  reporter_line_id     String? // LINE user id ของผู้แจ้ง (แจ้งผ่าน LINE)
+  issue_type           String? // mechanical | electrical | program | part | customer | other
+  estimated_delay_days Int? // ประเมินว่าทำให้ล่าช้ากี่วัน
+  photo_url            String? // ยังไม่ใช้ (รูปแนบ)
   resolved_at     DateTime?
   created_at      DateTime  @default(now())
   updated_at      DateTime  @updatedAt
@@ -315,6 +323,7 @@ model ProjectIssue {
   @@index([project_id])
   @@index([status])
   @@index([created_at])
+  @@index([task_id])
 }
 
 /// Google refresh token ของผู้ใช้ (เข้ารหัส AES-256-GCM) — ให้ขอสิทธิ์ Google แค่ครั้งแรก ไม่ต้อง consent ทุกครั้งที่ login

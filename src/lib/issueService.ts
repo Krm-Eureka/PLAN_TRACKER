@@ -1,3 +1,6 @@
+import { normalizeIssueType } from "@/constants/issueTypes";
+import { phaseTagsOf } from "@/constants/phaseTags";
+import { taskTypeOf } from "@/constants/taskTypes";
 import { projectCodeKey } from "@/utils/projectCode";
 import crypto from "crypto";
 import { v7 as uuidv7 } from "uuid";
@@ -34,6 +37,13 @@ export function normalizeIssueStatus(input: string): IssueStatus | null {
   if (s === "resolved" || s === "done" || s === "fixed") return "Resolved";
   if (s === "closed" || s === "close") return "Closed";
   return null;
+}
+
+/** "DD, PR" (phase tags) or the task type key */
+export function activityTypeOf(customData: unknown): string | null {
+  const tags = phaseTagsOf(customData);
+  if (tags.length) return tags.join(", ");
+  return taskTypeOf(customData);
 }
 
 function generateIssueCode(): string {
@@ -79,6 +89,10 @@ export async function createProjectIssue(params: {
   source: "LINE" | "WEB";
   lineMessageId?: string;
   severity?: IssueSeverity;
+  reporterLineId?: string | null;
+  issueType?: string | null;
+  estimatedDelayDays?: number | null;
+  taskId?: string | null;
 }): Promise<CreateIssueResult> {
   const cleanDescription = params.description.trim();
   if (!cleanDescription) {
@@ -146,6 +160,12 @@ export async function createProjectIssue(params: {
   const reporterName =
     params.ctx.name_th || params.ctx.name_en || params.ctx.email;
 
+  // Activity: งานในโปรเจกต์นี้เท่านั้น; เก็บประเภทงาน/tag ตอนแจ้งไว้เป็น Activity Type
+  const activity = params.taskId
+    ? await prisma.task.findFirst({ where: { id: params.taskId, project_id: project.id }, select: { id: true, custom_data: true } })
+    : null;
+  const activityType = activity ? activityTypeOf(activity.custom_data) : null;
+
   const created = await prisma.projectIssue.create({
     data: {
       id: uuidv7(),
@@ -158,6 +178,11 @@ export async function createProjectIssue(params: {
       source: params.source,
       severity: params.severity || "normal",
       line_message_id: params.lineMessageId || null,
+      reporter_line_id: params.reporterLineId || null,
+      issue_type: normalizeIssueType(params.issueType),
+      estimated_delay_days: params.estimatedDelayDays ?? null,
+      task_id: activity?.id ?? null,
+      activity_type: activityType,
     },
   });
 
@@ -288,4 +313,42 @@ export async function updateProjectIssueStatus(params: {
       resolved_at: updated.resolved_at,
     },
   };
+}
+
+/** แก้ Issue Type / ประเมินล่าช้า / Activity (เฉพาะผู้แจ้งหรือผู้แก้โปรเจกต์ได้) */
+export async function updateProjectIssueDetails(params: {
+  ctx: SessionContext;
+  issueIdOrCode: string;
+  issueType?: string | null;
+  estimatedDelayDays?: number | null;
+  taskId?: string | null;
+  resolutionNote?: string;
+}): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const key = params.issueIdOrCode.trim();
+  const found = await prisma.projectIssue.findFirst({
+    where: { OR: [{ id: key }, { issue_code: { equals: key, mode: "insensitive" } }] },
+    include: { project: true },
+  });
+  if (!found) return { ok: false, status: 404, message: "Issue not found" };
+  const isReporter = Boolean(params.ctx.id && found.reported_by_id === params.ctx.id);
+  if (!isReporter && !(await canEditProject(params.ctx, found.project))) {
+    return { ok: false, status: 403, message: "Forbidden: Only the reporter or project editors can edit this issue." };
+  }
+  const data: Record<string, unknown> = {};
+  if (params.issueType !== undefined) data.issue_type = normalizeIssueType(params.issueType);
+  if (params.estimatedDelayDays !== undefined) data.estimated_delay_days = params.estimatedDelayDays;
+  if (params.resolutionNote !== undefined) data.resolution_note = params.resolutionNote.trim().slice(0, 2000) || null;
+  if (params.taskId !== undefined) {
+    if (params.taskId === null || params.taskId === "") {
+      data.task_id = null;
+      data.activity_type = null;
+    } else {
+      const t = await prisma.task.findFirst({ where: { id: params.taskId, project_id: found.project_id }, select: { id: true, custom_data: true } });
+      if (!t) return { ok: false, status: 400, message: "Activity must be a task of this project" };
+      data.task_id = t.id;
+      data.activity_type = activityTypeOf(t.custom_data);
+    }
+  }
+  await prisma.projectIssue.update({ where: { id: found.id }, data });
+  return { ok: true };
 }

@@ -148,19 +148,34 @@ export const projectCreatePayload = projectPayload.extend({
 // ---------------------------------------------------------------------------
 // Issues
 // ---------------------------------------------------------------------------
+const zIssueType = z
+  .preprocess((v) => (v === "" ? null : v), z.enum(["mechanical", "electrical", "program", "part", "customer", "other"]).nullable())
+  .optional();
+const zDelayDays = z
+  .preprocess((v) => (v === "" || v === undefined ? undefined : v === null ? null : Number(v)), z.number().int().min(0, "Delay must be 0 or more").max(365).nullable())
+  .optional();
+
 export const issueCreatePayload = z
   .object({
     project_id: z.string().trim().max(100).optional(),
     project_code: z.string().trim().max(50).optional(),
     description: z.string().trim().min(1, "Describe the issue").max(2000),
     severity: z.enum(["normal", "impact", "stop"]).optional(),
+    issue_type: zIssueType,
+    estimated_delay_days: zDelayDays,
+    task_id: z.string().trim().max(100).nullable().optional(),
   })
   .refine((b) => b.project_id || b.project_code, { message: "Choose a project", path: ["project_id"] });
 
-export const issueUpdatePayload = z.object({
-  status: z.string().trim().min(1, "Status is required").max(30),
-  resolution_note: z.string().max(2000).optional(),
-});
+export const issueUpdatePayload = z
+  .object({
+    status: z.string().trim().min(1, "Status is required").max(30).optional(),
+    resolution_note: z.string().max(2000).optional(),
+    issue_type: zIssueType,
+    estimated_delay_days: zDelayDays,
+    task_id: z.string().trim().max(100).nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Nothing to update" });
 
 // ---------------------------------------------------------------------------
 // Customers / roles / users

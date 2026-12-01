@@ -1,7 +1,8 @@
 "use client";
 
 import { formatDateTime } from "@/utils/date";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ISSUE_TYPES, issueTypeLabel } from "@/constants/issueTypes";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -34,7 +35,18 @@ export interface IssueItem {
   created_at: string;
   resolved_at: string | null;
   severity?: string;
+  issue_type?: string | null;
+  estimated_delay_days?: number | null;
+  task_id?: string | null;
+  task_name?: string | null;
+  activity_type?: string | null;
+  resolution_note?: string | null;
+  updated_at?: string;
 }
+
+type TaskOption = { id: string; task_name: string };
+
+const fieldCls = "w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm";
 
 const SEVERITY_OPTIONS = [
   { value: "normal", label: "Normal" },
@@ -84,6 +96,32 @@ export function IssueListSection({
   const [projectQuery, setProjectQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [issueType, setIssueType] = useState("");
+  const [delayDays, setDelayDays] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [projectTasks, setProjectTasks] = useState<TaskOption[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({ issue_type: "", estimated_delay_days: "", resolution_note: "" });
+
+  // Activity choices = tasks of the chosen project
+  const formProjectId = fixedProjectId || selectedProjectId;
+  useEffect(() => {
+    let alive = true;
+    if (!formProjectId || !showForm) return;
+    axios
+      .get("/api/tasks", { params: { project_id: formProjectId, limit: 1000 } })
+      .then((res) => {
+        if (!alive) return;
+        const rows = (res.data?.data || []) as { id: string; task_name: string }[];
+        setProjectTasks(rows.map((t) => ({ id: t.id, task_name: t.task_name })));
+      })
+      .catch(() => {
+        if (alive) setProjectTasks([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [formProjectId, showForm]);
 
   const filteredIssues = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -142,6 +180,9 @@ export function IssueListSection({
         project_id: targetProjectId,
         description: description.trim(),
         severity,
+        issue_type: issueType || null,
+        estimated_delay_days: delayDays === "" ? null : Number(delayDays),
+        task_id: taskId || null,
       });
       if (res.data?.status === "success") {
         const created = res.data.data;
@@ -162,11 +203,19 @@ export function IssueListSection({
                 : new Date().toISOString(),
             resolved_at: null,
             severity: created.severity || severity,
+            issue_type: created.issue_type ?? null,
+            estimated_delay_days: created.estimated_delay_days ?? null,
+            task_id: created.task_id ?? null,
+            task_name: projectTasks.find((t) => t.id === created.task_id)?.task_name ?? null,
+            activity_type: created.activity_type ?? null,
           },
           ...prev,
         ]);
         setDescription("");
         setSeverity("normal");
+        setIssueType("");
+        setDelayDays("");
+        setTaskId("");
         setShowForm(false);
         showToast.success(`Issue ${created.issue_code} saved`);
         router.refresh();
@@ -205,6 +254,42 @@ export function IssueListSection({
       showToast.error(
         error?.response?.data?.message || "Could not update the status"
       );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const startEdit = (item: IssueItem) => {
+    setEditingId(item.id);
+    setEditDraft({
+      issue_type: item.issue_type || "",
+      estimated_delay_days: item.estimated_delay_days == null ? "" : String(item.estimated_delay_days),
+      resolution_note: item.resolution_note || "",
+    });
+  };
+
+  const saveDetails = async (item: IssueItem) => {
+    setUpdatingId(item.id);
+    try {
+      const res = await axios.patch(`/api/issues/${item.id}`, {
+        issue_type: editDraft.issue_type || null,
+        estimated_delay_days: editDraft.estimated_delay_days === "" ? null : Number(editDraft.estimated_delay_days),
+        resolution_note: editDraft.resolution_note,
+      });
+      const d = res.data?.data;
+      if (d) {
+        setIssues((prev) =>
+          prev.map((x) =>
+            x.id === item.id
+              ? { ...x, issue_type: d.issue_type, estimated_delay_days: d.estimated_delay_days, resolution_note: d.resolution_note, updated_at: d.updated_at }
+              : x
+          )
+        );
+      }
+      setEditingId(null);
+      showToast.success(`${item.issue_code} updated`);
+    } catch (error: any) {
+      showToast.error(error?.response?.data?.message || "Could not save");
     } finally {
       setUpdatingId(null);
     }
@@ -249,7 +334,72 @@ export function IssueListSection({
         <p className="text-xs text-slate-500">
           Reported by: {item.reporter_name} ·{" "}
           {formatDateTime(item.created_at)}
+          {item.updated_at && item.updated_at !== item.created_at ? ` · updated ${formatDateTime(item.updated_at)}` : ""}
         </p>
+        {(item.issue_type || item.estimated_delay_days != null || item.task_name) && (
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600">
+            {item.issue_type && <span>Type: <b className="font-medium">{issueTypeLabel(item.issue_type)}</b></span>}
+            {item.estimated_delay_days != null && <span>Est. delay: <b className="font-medium">{item.estimated_delay_days} day(s)</b></span>}
+            {item.task_name && (
+              <span>
+                Activity: <b className="font-medium">{item.task_name}</b>
+                {item.activity_type ? ` (${item.activity_type})` : ""}
+              </span>
+            )}
+          </p>
+        )}
+        {item.resolution_note && editingId !== item.id && (
+          <p className="text-xs text-slate-600">Notes: {item.resolution_note}</p>
+        )}
+        {editingId === item.id ? (
+          <div className="mt-2 grid gap-2 rounded-md border border-slate-200 bg-slate-50 p-2 sm:grid-cols-[1fr_120px]">
+            <select
+              aria-label="Issue type"
+              value={editDraft.issue_type}
+              onChange={(e) => setEditDraft((d) => ({ ...d, issue_type: e.target.value }))}
+              className={fieldCls}
+            >
+              <option value="">Issue type — not set</option>
+              {ISSUE_TYPES.map((t) => (
+                <option key={t.key} value={t.key}>{t.label}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={0}
+              max={365}
+              aria-label="Estimated delay (days)"
+              placeholder="Delay (days)"
+              value={editDraft.estimated_delay_days}
+              onChange={(e) => setEditDraft((d) => ({ ...d, estimated_delay_days: e.target.value }))}
+              className={fieldCls}
+            />
+            <textarea
+              rows={2}
+              aria-label="Notes"
+              placeholder="Notes"
+              value={editDraft.resolution_note}
+              onChange={(e) => setEditDraft((d) => ({ ...d, resolution_note: e.target.value }))}
+              className="rounded-md border border-slate-200 bg-white p-2 text-sm sm:col-span-2"
+            />
+            <div className="flex justify-end gap-2 sm:col-span-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={updatingId === item.id}
+                onClick={() => saveDetails(item)}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => startEdit(item)} className="text-xs text-emerald-700 hover:underline">
+            Edit details
+          </button>
+        )}
       </div>
 
       <div className="shrink-0">
@@ -364,6 +514,43 @@ export function IssueListSection({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Issue type</label>
+                  <select value={issueType} onChange={(e) => setIssueType(e.target.value)} className={fieldCls}>
+                    <option value="">— Not set —</option>
+                    {ISSUE_TYPES.map((t) => (
+                      <option key={t.key} value={t.key}>{t.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Estimated delay (days)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={delayDays}
+                    onChange={(e) => setDelayDays(e.target.value)}
+                    placeholder="0"
+                    className={fieldCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Activity (task)</label>
+                  <select
+                    value={taskId}
+                    onChange={(e) => setTaskId(e.target.value)}
+                    disabled={!formProjectId}
+                    className={fieldCls}
+                  >
+                    <option value="">{formProjectId ? "— Not linked —" : "Choose a project first"}</option>
+                    {projectTasks.map((t) => (
+                      <option key={t.id} value={t.id}>{t.task_name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">

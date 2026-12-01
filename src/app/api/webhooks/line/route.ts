@@ -506,6 +506,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
           description: parsed.description,
           source: "LINE",
           lineMessageId: event.message.id,
+          reporterLineId: event.source?.userId ?? null,
         });
 
         await prisma.lineAccount.update({
@@ -545,6 +546,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
           description: spoken.description,
           source: "LINE",
           lineMessageId: event.message.id,
+          reporterLineId: event.source?.userId ?? null,
         });
         await prisma.lineAccount.update({
           where: { id: lineAccount.id },
@@ -595,6 +597,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
           description: split.description,
           source: "LINE",
           lineMessageId: event.message.id,
+          reporterLineId: event.source?.userId ?? null,
         });
         await prisma.lineAccount.update({
           where: { id: lineAccount.id },
@@ -629,6 +632,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         description: text,
         source: "LINE",
         lineMessageId: event.message.id,
+          reporterLineId: event.source?.userId ?? null,
       });
 
       await prisma.lineAccount.update({

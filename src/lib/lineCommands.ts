@@ -8,6 +8,7 @@
  *   อัปเดต <รหัส> [ลำดับ] 50%  อัปเดตความคืบหน้างานของฉัน
  */
 import { prisma } from "@/lib/prisma";
+import { issueTypeLabel } from "@/constants/issueTypes";
 import { canEditTask, getProjectAccess, type SessionContext } from "@/lib/permissions";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { updateProjectIssueStatus } from "@/lib/issueService";
@@ -123,6 +124,8 @@ export async function issueDetailText(ctx: SessionContext, code: string): Promis
     i.project.project_name,
     `สถานะ: ${i.status}${i.severity && i.severity !== "normal" ? ` · ${i.severity === "stop" ? "เครื่องหยุด" : "กระทบการผลิต"}` : ""}`,
     `ผู้แจ้ง: ${i.reporter_name} · ${formatDateTime(i.created_at)}`,
+    i.issue_type ? `ประเภท: ${issueTypeLabel(i.issue_type)}` : null,
+    i.estimated_delay_days != null ? `ประเมินล่าช้า: ${i.estimated_delay_days} วัน` : null,
     i.acknowledged_at ? `รับเรื่อง: ${formatDateTime(i.acknowledged_at)}` : null,
     i.resolved_at ? `ปิด: ${formatDateTime(i.resolved_at)}` : null,
     "",

@@ -52,7 +52,7 @@ test.describe('Tasks Page', () => {
     await page.goto('/tasks');
     
     // Project groups start collapsed — searching opens them
-    await page.getByPlaceholder(/Search task/).fill('Very Minimal');
+    await page.getByPlaceholder(/Search task, project/).fill('Very Minimal');
     await expect(page.locator('text=Very Minimal Task Display').first()).toBeVisible({ timeout: 10000 });
   });
 });

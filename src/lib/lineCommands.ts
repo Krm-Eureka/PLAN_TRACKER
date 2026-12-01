@@ -68,7 +68,12 @@ async function findProjectByCode(code: string) {
   }) : null;
 }
 
-/** โปรเจกต์ <รหัส> */
+/** มีโปรเจกต์รหัสนี้ในระบบไหม (ไม่สนตัวพิมพ์/เลขศูนย์นำหน้า) */
+export async function projectExists(code: string): Promise<boolean> {
+  return Boolean(await findProjectByCode(code));
+}
+
+/** โปรเจกต์ <รหัส> หรือพิมพ์รหัสเพียว ๆ */
 export async function projectSummaryText(ctx: SessionContext, code: string): Promise<string> {
   const p = await findProjectByCode(code);
   if (!p || p.project_code === "NONE") return `ไม่พบโปรเจกต์ ${code}`;

@@ -11,6 +11,8 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  buildProjectNotFoundReply,
+  buildHelpImageReply,
   looksLikeProjectCode,
   similarProjectCodes,
   splitProjectAndDetails,
@@ -231,5 +233,31 @@ describe("code not found suggestions", () => {
   });
   it("suggests same year+type, closest number first", () => {
     expect(similarProjectCodes(projects, "26LA006").map((p) => p.project_code)).toEqual(["26LA005", "26LA004", "26LA001"]);
+  });
+});
+
+describe("bare code and help image", () => {
+  it("not-found reply offers nearby codes as message buttons", () => {
+    const msg = buildProjectNotFoundReply("26LA006", [
+      { id: "1", project_code: "26LA005", project_name: "AGV", client_name: "" },
+    ]);
+    expect(msg.type).toBe("text");
+    if (msg.type === "text") {
+      expect(msg.text).toContain("ไม่พบรหัสโปรเจกต์ 26LA006");
+      expect(msg.quickReply?.items[0]).toMatchObject({ action: { type: "message", text: "26LA005" } });
+    }
+  });
+  it("help sends the guide image when the site URL is https", () => {
+    const prev = process.env.NEXTAUTH_URL;
+    process.env.NEXTAUTH_URL = "https://portal.example.com/";
+    const msg = buildHelpImageReply();
+    expect(msg).toMatchObject({
+      type: "image",
+      originalContentUrl: "https://portal.example.com/line/help.jpg",
+      previewImageUrl: "https://portal.example.com/line/help-preview.jpg",
+    });
+    process.env.NEXTAUTH_URL = "http://localhost:3000";
+    expect(buildHelpImageReply().type).toBe("text");
+    process.env.NEXTAUTH_URL = prev;
   });
 });

@@ -23,6 +23,12 @@ export type LineMessage =
       altText: string;
       contents: Record<string, unknown>;
       quickReply?: { items: LineQuickReplyItem[] };
+    }
+  | {
+      type: "image";
+      originalContentUrl: string;
+      previewImageUrl: string;
+      quickReply?: { items: LineQuickReplyItem[] };
     };
 
 export interface LineWebhookEvent {
@@ -193,7 +199,7 @@ export function buildHelpReply(
       "3) ดู/อัปเดตงานของฉัน: กดปุ่ม 'งานของฉัน' ด้านล่าง",
       "4) ดูปัญหาที่ตัวเองแจ้ง: พิมพ์ 'ปัญหาของฉัน'",
       "5) หัวหน้า/ผู้รับผิดชอบ: พิมพ์ 'สรุปปัญหา' ดูภาพรวมปัญหาวันนี้",
-      "6) สรุปโปรเจกต์: 'โปรเจกต์ 26LA004'",
+      "6) สรุปโปรเจกต์: พิมพ์รหัสอย่างเดียว เช่น '26LA004' (หรือ 'โปรเจกต์ 26LA004')",
       "7) สถานะปัญหา: พิมพ์รหัส เช่น 'ISS-261130-AFBD'",
       "8) งานของฉัน: 'งานวันนี้' หรือ 'งานเลยกำหนด'",
       "9) แผนออกหน้างานของแผนก: 'แผนวันนี้' หรือ 'แผนพรุ่งนี้'",
@@ -296,6 +302,26 @@ export function similarProjectCodes<T extends IssueProjectOption>(projects: T[],
     .map(({ p }) => p);
 }
 
+/** รหัสเพียว ๆ ที่ไม่มีในระบบ → ปุ่มรหัสใกล้เคียง (กดแล้วดูสรุปโปรเจกต์นั้น) */
+export function buildProjectNotFoundReply(code: string, similar: IssueProjectOption[]): LineMessage {
+  const lines = [`ไม่พบรหัสโปรเจกต์ ${truncateLabel(code, 20)}`];
+  if (similar.length) {
+    lines.push("", "รหัสใกล้เคียง กดเพื่อดูสรุป:", ...similar.map((p) => `• ${p.project_code} · ${truncateLabel(p.project_name, 40)}`));
+  } else {
+    lines.push("ลองพิมพ์รหัสอีกครั้ง หรือกด 'แจ้งปัญหา' เพื่อค้นหาจากชื่อโปรเจกต์/ลูกค้า");
+  }
+  return {
+    type: "text",
+    text: lines.join("\n"),
+    quickReply: {
+      items: similar.map((p) => ({
+        type: "action" as const,
+        action: { type: "message" as const, label: truncateLabel(p.project_code, 20), text: p.project_code },
+      })),
+    },
+  };
+}
+
 export function buildCodeNotFoundReply(code: string, similar: IssueProjectOption[]): LineMessage {
   const lines = [`ไม่พบโปรเจกต์รหัส ${truncateLabel(code, 20)} ในสิทธิ์ของคุณ`];
   if (similar.length) {
@@ -307,6 +333,21 @@ export function buildCodeNotFoundReply(code: string, similar: IssueProjectOption
     type: "text",
     text: lines.join("\n"),
     quickReply: { items: [CANCEL_BUTTON, ...projectButtons(similar)] },
+  };
+}
+
+/**
+ * ปุ่ม 'ช่วยเหลือ': ส่งรูปคู่มือคำสั่ง (public/line/help.jpg) แทนข้อความยาว
+ * ถ้าไม่รู้ URL ของเว็บ (ไม่มี NEXTAUTH_URL ที่เป็น https) ใช้ข้อความแทน
+ */
+export function buildHelpImageReply(projects: IssueProjectOption[] = []): LineMessage {
+  const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
+  if (!base.startsWith("https://")) return buildHelpReply(projects);
+  return {
+    type: "image",
+    originalContentUrl: `${base}/line/help.jpg`,
+    previewImageUrl: `${base}/line/help-preview.jpg`,
+    quickReply: buildDefaultQuickReply(projects),
   };
 }
 

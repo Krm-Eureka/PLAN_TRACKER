@@ -191,7 +191,16 @@ model Log {
   project_name String?
   user_name    String?
   user_email   String?
+  actor_id     String? // User.id ของคนทำ (null = ระบบ)
+  entity_type  String? // project | task | issue | user | role | customer | line | auth
+  entity_id    String?
+  details      Json? // ค่าก่อน/หลัง หรือข้อมูลประกอบ
+  source       String? // WEB | LINE | SYSTEM
   created_at   DateTime @default(now())
+
+  @@index([created_at])
+  @@index([actor_id])
+  @@index([entity_type, entity_id])
 }
 
 model Notification {

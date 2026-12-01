@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import NextAuth, { NextAuthOptions } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import GoogleProvider from "next-auth/providers/google";
@@ -194,6 +195,18 @@ export const authOptions: NextAuthOptions = {
         session.position = token.position || "";
       }
       return session;
+    },
+  },
+  events: {
+    // บันทึกการเข้าสู่ระบบใน activity log (ไม่ทำให้ login ล้มถ้าบันทึกไม่ได้)
+    async signIn({ user }) {
+      const email = (user.email || "").toLowerCase();
+      if (!email) return;
+      const me = await prisma.user.findUnique({ where: { email }, select: { id: true, name_en: true, name_th: true } }).catch(() => null);
+      await audit(
+        { id: me?.id || null, email, name_en: me?.name_en || user.name || "", name_th: me?.name_th || "" },
+        { action: "SIGN IN", entity_type: "auth", entity_id: me?.id || null, label: email, details: me ? undefined : { note: "no user record" } }
+      );
     },
   },
   pages: {

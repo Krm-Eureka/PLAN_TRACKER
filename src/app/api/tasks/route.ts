@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { safeErrorMessage } from "@/lib/apiError";
 import { serializeTask } from "@/lib/serialize";
 import { parseJson, taskCreatePayload } from "@/lib/validation";
@@ -229,15 +230,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (ctx) {
-      await prisma.log.create({
-        data: {
-          id: uuidv7(),
-          action: 'CREATE TASK',
-          project_id: project_id || "",
-          project_name: task_name || "Unknown Task",
-          user_name: ctx.name_en || ctx.name_th || ctx.email,
-          user_email: ctx.email
-        }
+      await audit(ctx, {
+        action: "CREATE TASK",
+        entity_type: "task",
+        entity_id: newTaskId,
+        project_id: project_id || "",
+        label: task_name || "Unknown Task",
+        details: { status: status || "To Do", start_date, due_date, assignees: assigneeIdsArray.length },
       });
     }
 

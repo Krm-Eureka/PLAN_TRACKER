@@ -31,10 +31,20 @@ export async function GET(req: Request) {
       }
     });
 
+    // Activity log and LINE contact messages: keep 1 year (ACTIVITY_LOG_RETENTION_DAYS to change)
+    const retentionDays = Math.max(30, Number(process.env.ACTIVITY_LOG_RETENTION_DAYS) || 365);
+    const logCutoff = getDaysAgo(retentionDays);
+    const [logsDeleted, contactsDeleted] = await Promise.all([
+      prisma.log.deleteMany({ where: { created_at: { lt: logCutoff } } }),
+      prisma.lineContact.deleteMany({ where: { created_at: { lt: logCutoff } } }),
+    ]);
+
     return NextResponse.json({
       status: "success",
       deleted_read: readDeleted.count,
-      deleted_unread: unreadDeleted.count
+      deleted_unread: unreadDeleted.count,
+      deleted_logs: logsDeleted.count,
+      deleted_line_contacts: contactsDeleted.count,
     });
   } catch (error: unknown) {
     const err = error as Error;

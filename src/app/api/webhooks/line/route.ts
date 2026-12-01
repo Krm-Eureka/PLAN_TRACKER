@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import {
   cancelAdminContact,
   forwardAdminContact,
@@ -232,6 +233,10 @@ async function handleLinkCode(
   ]);
 
   await linkMainRichMenu(lineUserId);
+  await audit(
+    { id: tokenRecord.user.id, email: tokenRecord.user.email, name_en: tokenRecord.user.name_en, name_th: tokenRecord.user.name_th },
+    { action: "LINE CONNECT", entity_type: "line", entity_id: tokenRecord.user.id, label: profile.displayName || "LINE", details: { method: "LINK code" }, source: "LINE" }
+  );
 
   const userName =
     tokenRecord.user.name_th || tokenRecord.user.name_en || tokenRecord.user.email;

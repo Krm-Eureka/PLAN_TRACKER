@@ -1,3 +1,4 @@
+import { audit, changedFields } from "@/lib/logger";
 import { safeErrorMessage } from "@/lib/apiError";
 import { parseJson, taskPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
@@ -126,6 +127,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     revalidatePath("/projects");
     revalidatePath(`/projects/${encodeURIComponent(existingTask.project_id || "")}`);
 
+    const changes = changedFields(existingTask as unknown as Record<string, unknown>, {
+      task_name, description, assignee_id: assigneeIdString, start_date, due_date, status, priority,
+      parent_task_id, percent_complete: percent_complete !== undefined ? String(percent_complete) : undefined,
+    }, ["task_name", "description", "assignee_id", "start_date", "due_date", "status", "priority", "parent_task_id", "percent_complete"]);
+    if (Object.keys(changes).length) {
+      await audit(ctx, {
+        action: "UPDATE TASK",
+        entity_type: "task",
+        entity_id: existingTask.id,
+        project_id: existingTask.project_id,
+        label: task_name || existingTask.task_name,
+        details: changes,
+      });
+    }
+
     return NextResponse.json({ status: "success", message: "Task updated successfully" });
   } catch (error: unknown) {
     const err = error as Error;
@@ -167,15 +183,13 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     }
 
     if (ctx) {
-      await prisma.log.create({
-        data: {
-          id: uuidv7(),
-          action: 'DELETE TASK',
-          project_id: existingTask.project_id || "",
-          project_name: existingTask.task_name || "Unknown Task",
-          user_name: ctx.name_en || ctx.name_th || ctx.email,
-          user_email: ctx.email
-        }
+      await audit(ctx, {
+        action: "DELETE TASK",
+        entity_type: "task",
+        entity_id: existingTask.id,
+        project_id: existingTask.project_id,
+        label: existingTask.task_name || "Unknown Task",
+        details: { status: existingTask.status, start_date: existingTask.start_date, due_date: existingTask.due_date },
       });
     }
 

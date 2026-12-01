@@ -1,3 +1,4 @@
+import { audit } from "@/lib/logger";
 import { isLineSuspended, isUserLineSuspended, linkMainRichMenu } from "@/lib/lineAccess";
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
@@ -158,6 +159,7 @@ export async function GET(req: NextRequest) {
     ]);
 
     await linkMainRichMenu(profile.userId);
+    await audit(ctx, { action: "LINE CONNECT", entity_type: "line", entity_id: dbUser.id, label: profile.displayName || "LINE", details: { method: "LINE Login" } });
     console.info("LINE OAuth linked user", dbUser.id);
     settingsUrl.searchParams.set("lineLinked", "1");
     return redirectWithClear(settingsUrl, req);

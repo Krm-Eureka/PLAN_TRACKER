@@ -2,7 +2,8 @@
 import { isPendingRole } from "@/lib/roles";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Database, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Building2, Database, History, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ActivityLog } from "@/components/settings/ActivityLog";
 import { api as axios } from "@/lib/axios";
 import { showToast } from "@/utils/toast";
 import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
@@ -64,6 +65,7 @@ const TABS = [
   { key: "users", label: "Users", icon: Users },
   { key: "customers", label: "Customers", icon: Building2 },
   { key: "data", label: "Data health", icon: Database },
+  { key: "activity", label: "Activity log", icon: History },
 ] as const;
 
 export function AdminPanel({
@@ -114,6 +116,7 @@ export function AdminPanel({
         )}
         {tab === "customers" && <CustomerManager />}
         {tab === "data" && <DataHealth />}
+        {tab === "activity" && <ActivityLog />}
       </div>
     </div>
   );

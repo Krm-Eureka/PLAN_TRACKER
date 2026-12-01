@@ -5,6 +5,8 @@ describe("shortPersonName", () => {
   it("uses first name and surname initial", () => {
     expect(shortPersonName({ name_en: "Witsarut Khamsri" })).toBe("Witsarut K.");
     expect(shortPersonName({ name_en: "  mr. john   smith " })).toBe("john S.");
+    expect(shortPersonName({ name_en: "Mr.Sukit Jongkolpuech" })).toBe("Sukit J.");
+    expect(shortPersonName({ name_th: "นายสุกิจ จงกลพืช" })).toBe("สุกิจ จ.");
   });
   it("falls back to Thai, nickname, then email", () => {
     expect(shortPersonName({ name_th: "สมชาย ใจดี" })).toBe("สมชาย ใ.");

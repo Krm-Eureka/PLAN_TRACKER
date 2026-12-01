@@ -5,7 +5,7 @@ type PersonLike = {
   email?: string | null;
 };
 
-const TITLES = /^(mr|mrs|ms|miss|dr|นาย|นางสาว|นาง|น\.ส\.)\.?\s+/i;
+const TITLES = /^(?:(?:mr|mrs|ms|miss|dr)\.\s*|(?:mr|mrs|ms|miss|dr)\s+|(?:นางสาว|นาง|นาย|น\.ส\.)\s*)/i;
 
 /**
  * Short display name: first name + first letter of the surname, e.g. "Witsarut K."

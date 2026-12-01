@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headsOfProject, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
+import { digestScope, headsOfProject, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
 
 const users: RecipientUser[] = [
   { id: "ceo", deptCode: "mg", viewScope: "GLOBAL", projectEditScope: "GLOBAL" },
@@ -30,5 +30,30 @@ describe("issue recipients", () => {
 
   it("heads of a project = responsible people + department heads (not executives)", () => {
     expect(headsOfProject(projects[0], users).sort()).toEqual(["as-head", "pm"]);
+  });
+});
+
+describe("digestScope (19:00 summary)", () => {
+  const projects = [
+    { id: "p1", managerIds: [], deptCodes: ["pc"], memberDeptCodes: ["as"] },
+    { id: "p2", managerIds: [], deptCodes: ["pc"], memberDeptCodes: [] },
+  ];
+  const base = { viewScope: "DEPT", projectEditScope: "NONE" };
+  it("department managers get projects their department works on", () => {
+    const mgr = { ...base, id: "m", deptCode: "as", roleName: "manager", email: "m@x" };
+    expect([...(digestScope(mgr, projects, []) || [])]).toEqual(["p1"]);
+  });
+  it("test recipients get everything; other people nothing", () => {
+    expect(digestScope({ ...base, id: "t", deptCode: "it", roleName: "member", email: "W@x" }, projects, ["w@x"])).toBeNull();
+    expect(digestScope({ ...base, id: "u", deptCode: "as", roleName: "member", email: "u@x" }, projects, [])!.size).toBe(0);
+  });
+});
+
+describe("digestScope trial mode", () => {
+  it("only test recipients get the digest while testOnly is on", () => {
+    const projects = [{ id: "p1", managerIds: [], deptCodes: ["as"] }];
+    const mgr = { id: "m", deptCode: "as", viewScope: "DEPT", projectEditScope: "NONE", roleName: "manager", email: "m@x" };
+    expect(digestScope(mgr, projects, ["w@x"], true)!.size).toBe(0);
+    expect(digestScope({ ...mgr, email: "w@x" }, projects, ["w@x"], true)).toBeNull();
   });
 });

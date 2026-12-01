@@ -46,10 +46,12 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
   const [selectedTask, setSelectedTask] = useState<TaskData | null>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
 
+  // Groups start collapsed; while searching they open so matches are visible
+  const isGroupCollapsed = (pKey: string) => !searchTerm && collapsedProjects[pKey] !== false;
   const toggleProjectCollapse = (pKey: string) => {
     setCollapsedProjects(prev => ({
       ...prev,
-      [pKey]: !prev[pKey]
+      [pKey]: !isGroupCollapsed(pKey)
     }));
   };
 
@@ -233,7 +235,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                 </tr>
               ) : groupByProject ? (
                 groupedTasksList.map((group) => {
-                  const isCollapsed = !!collapsedProjects[group.projectKey];
+                  const isCollapsed = isGroupCollapsed(group.projectKey);
                   const firstTask = group.tasks[0] as any;
                   const pName = firstTask?.project_name || "";
                   const pColor = firstTask?.project_color || "";
@@ -478,7 +480,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
             </div>
           ) : groupByProject ? (
             groupedTasksList.map((group) => {
-              const isCollapsed = !!collapsedProjects[group.projectKey];
+              const isCollapsed = isGroupCollapsed(group.projectKey);
               const firstTask = group.tasks[0] as any;
               const pName = firstTask?.project_name || "";
               const pColor = firstTask?.project_color || "";

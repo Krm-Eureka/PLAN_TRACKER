@@ -51,3 +51,4 @@ VERCEL_RECOVERY.md
 /src/generated/prisma
 playwright-report/*
 test-results/*
+.tmp-scripts/

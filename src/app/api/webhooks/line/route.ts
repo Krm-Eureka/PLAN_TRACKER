@@ -330,17 +330,11 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
   }
 
+  // เพิ่มเพื่อน: ไม่ส่งข้อความ (ใช้ Greeting message ของ LINE OA Manager) — แค่ตั้งเมนูให้ตรงสถานะ
   if (event.type === "follow") {
     const row = await prisma.lineAccount.findUnique({ where: { line_user_id: lineUserId }, select: { suspended_at: true } });
-    if (row && !row.suspended_at) {
-      await linkMainRichMenu(lineUserId);
-      await replyLineMessage(event.replyToken, [
-        { type: "text", text: "ยินดีต้อนรับกลับสู่ Eureka Dept Plan ครับ 👋\nใช้เมนูด้านล่างเพื่อแจ้งปัญหาหรือดูงานของคุณได้เลย" },
-      ]);
-    } else {
-      await unlinkRichMenu(lineUserId);
-      await replyLineMessage(event.replyToken, [row ? buildSuspendedReply() : buildNotLinkedReply({ welcome: true })]);
-    }
+    if (row && !row.suspended_at) await linkMainRichMenu(lineUserId);
+    else await unlinkRichMenu(lineUserId);
     return;
   }
 

@@ -51,7 +51,8 @@ test.describe('Tasks Page', () => {
   test('should load tasks page and display mocked minimal task', async ({ page }) => {
     await page.goto('/tasks');
     
-    // Check if the mocked task name is visible on the board or list
+    // Project groups start collapsed — searching opens them
+    await page.getByPlaceholder(/Search task/).fill('Very Minimal');
     await expect(page.locator('text=Very Minimal Task Display').first()).toBeVisible({ timeout: 10000 });
   });
 });

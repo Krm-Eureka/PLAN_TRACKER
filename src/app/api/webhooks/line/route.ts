@@ -34,7 +34,6 @@ import {
   parseProjectIssueInput,
   parsePostbackData,
   buildLineSessionContext,
-  buildDefaultQuickReply,
   buildHelpReply,
   buildProjectQuickReply,
   buildProjectSearchResults,
@@ -241,7 +240,6 @@ async function handleLinkCode(
     {
       type: "text",
       text: `เชื่อมต่อบัญชีสำเร็จแล้วครับ (${userName})\nสามารถกด 'งานของฉัน' หรือพิมพ์ 'รหัสโปรเจกต์ รายละเอียดปัญหา' เพื่อแจ้งปัญหาได้ทันที`,
-      quickReply: buildDefaultQuickReply(),
     },
   ]);
 }
@@ -285,7 +283,6 @@ async function handleStartIssue(
       {
         type: "text",
         text: "ไม่พบโปรเจกต์ในขอบเขตสิทธิ์ของคุณครับ",
-        quickReply: buildDefaultQuickReply(),
       },
     ]);
     return;
@@ -338,11 +335,11 @@ async function handleLineEvent(event: LineWebhookEvent) {
     if (row && !row.suspended_at) {
       await linkMainRichMenu(lineUserId);
       await replyLineMessage(event.replyToken, [
-        { type: "text", text: "ยินดีต้อนรับกลับครับ! กดเมนูด้านล่างเพื่อแจ้งปัญหาหรือดูงานของคุณ", quickReply: buildDefaultQuickReply() },
+        { type: "text", text: "ยินดีต้อนรับกลับสู่ Eureka Dept Plan ครับ 👋\nใช้เมนูด้านล่างเพื่อแจ้งปัญหาหรือดูงานของคุณได้เลย" },
       ]);
     } else {
       await unlinkRichMenu(lineUserId);
-      await replyLineMessage(event.replyToken, [row ? buildSuspendedReply() : buildNotLinkedReply()]);
+      await replyLineMessage(event.replyToken, [row ? buildSuspendedReply() : buildNotLinkedReply({ welcome: true })]);
     }
     return;
   }
@@ -423,7 +420,6 @@ async function handleLineEvent(event: LineWebhookEvent) {
           {
             type: "text",
             text: `ไม่สามารถอัปเดตสถานะได้: ${result.message}`,
-            quickReply: buildDefaultQuickReply(),
           },
         ]);
         return;
@@ -438,7 +434,6 @@ async function handleLineEvent(event: LineWebhookEvent) {
         {
           type: "text",
           text: `อัปเดตงาน "${result.taskName}" เป็น ${result.newStatus} (${result.newPercent}%) เรียบร้อยแล้ว${progressInfo}`,
-          quickReply: buildDefaultQuickReply(),
         },
       ]);
       return;
@@ -456,7 +451,6 @@ async function handleLineEvent(event: LineWebhookEvent) {
           {
             type: "text",
             text: `ไม่สามารถอัปเดตปัญหาได้: ${result.message}`,
-            quickReply: buildDefaultQuickReply(),
           },
         ]);
         return;
@@ -466,7 +460,6 @@ async function handleLineEvent(event: LineWebhookEvent) {
         {
           type: "text",
           text: `อัปเดต ${result.issue.issue_code} (${result.issue.project_code}) เป็น ${result.issue.status} แล้วครับ`,
-          quickReply: buildDefaultQuickReply(),
         },
       ]);
       return;
@@ -488,14 +481,12 @@ async function handleLineEvent(event: LineWebhookEvent) {
           },
         });
       }
-      const projects = await getSuggestedIssueProjects(ctx, await getVisibleIssueProjects(ctx));
       await replyLineMessage(event.replyToken, [
         {
           type: "text",
           text: hadPending
             ? "ยกเลิกการแจ้งปัญหาแล้วครับ"
             : "ไม่มีรายการที่ค้างอยู่ครับ เลือกคำสั่งด้านล่างได้เลย",
-          quickReply: buildDefaultQuickReply(projects),
         },
       ]);
       return;
@@ -514,14 +505,14 @@ async function handleLineEvent(event: LineWebhookEvent) {
 
     if (["สรุปปัญหา", "summary", "สรุป"].includes(lower)) {
       await replyLineMessage(event.replyToken, [
-        { type: "text", text: await digestTextForUser(ctx.id), quickReply: buildDefaultQuickReply() },
+        { type: "text", text: await digestTextForUser(ctx.id) },
       ]);
       return;
     }
 
     if (["ปัญหาของฉัน", "my issues"].includes(lower)) {
       await replyLineMessage(event.replyToken, [
-        { type: "text", text: await myIssuesText(ctx.id), quickReply: buildDefaultQuickReply() },
+        { type: "text", text: await myIssuesText(ctx.id) },
       ]);
       return;
     }
@@ -536,7 +527,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
       else if (command.kind === "tasks") reply = await myTasksText(ctx, command.when);
       else if (command.kind === "plans") reply = await plansText(ctx, command.offset);
       else reply = await progressText(ctx, command.code, command.index, command.percent);
-      await replyLineMessage(event.replyToken, [{ type: "text", text: reply, quickReply: buildDefaultQuickReply() }]);
+      await replyLineMessage(event.replyToken, [{ type: "text", text: reply }]);
       return;
     }
 
@@ -552,8 +543,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
           data: { pending_project_id: null, pending_expires_at: null },
         });
       }
-      const projects = await getSuggestedIssueProjects(ctx, await getVisibleIssueProjects(ctx));
-      await replyLineMessage(event.replyToken, [buildHelpImageReply(projects)]);
+      await replyLineMessage(event.replyToken, [buildHelpImageReply()]);
       return;
     }
 
@@ -613,7 +603,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
             : null;
       if (bareCode) {
         const reply = (await projectExists(bareCode))
-          ? { type: "text" as const, text: await projectSummaryText(ctx, bareCode), quickReply: buildDefaultQuickReply() }
+          ? { type: "text" as const, text: await projectSummaryText(ctx, bareCode) }
           : buildProjectNotFoundReply(bareCode, similarProjectCodes(visibleProjects, bareCode));
         await replyLineMessage(event.replyToken, [reply]);
         return;
@@ -740,8 +730,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     // Fallback: Show help & project Quick Reply buttons
-    const suggested = await getSuggestedIssueProjects(ctx, visibleProjects);
-    await replyLineMessage(event.replyToken, [buildHelpReply(suggested)]);
+    await replyLineMessage(event.replyToken, [buildHelpReply()]);
   }
 }
 

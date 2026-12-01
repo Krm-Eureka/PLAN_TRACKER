@@ -156,40 +156,8 @@ function truncateLabel(text: string, max = 20): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
 }
 
-export function buildDefaultQuickReply(
-  projects: Array<{ id: string; project_code: string }> = []
-): { items: LineQuickReplyItem[] } {
-  const items: LineQuickReplyItem[] = [
-    {
-      type: "action",
-      action: { type: "message", label: "งานของฉัน", text: "งานของฉัน" },
-    },
-    {
-      type: "action",
-      action: { type: "message", label: "แจ้งปัญหา", text: "แจ้งปัญหา" },
-    },
-  ];
 
-  // LINE allows up to 13 Quick Reply items total
-  for (const p of projects.slice(0, 11)) {
-    if (!p.project_code || p.project_code === "NONE") continue;
-    items.push({
-      type: "action",
-      action: {
-        type: "postback",
-        label: truncateLabel(p.project_code, 20),
-        data: `action=pick_issue_project&projectId=${encodeURIComponent(p.id)}`,
-        displayText: `แจ้งปัญหาโปรเจกต์ ${p.project_code}`,
-      },
-    });
-  }
-
-  return { items };
-}
-
-export function buildHelpReply(
-  projects: Array<{ id: string; project_code: string }> = []
-): LineMessage {
+export function buildHelpReply(): LineMessage {
   return {
     type: "text",
     text: [
@@ -207,7 +175,6 @@ export function buildHelpReply(
       "10) ยกเลิกปัญหาที่แจ้งผิด: 'ยกเลิก ISS-...'",
       "11) อัปเดตความคืบหน้างาน: 'อัปเดต 26LA004 50%'",
     ].join("\n"),
-    quickReply: buildDefaultQuickReply(projects),
   };
 }
 
@@ -341,14 +308,13 @@ export function buildCodeNotFoundReply(code: string, similar: IssueProjectOption
  * ปุ่ม 'ช่วยเหลือ': ส่งรูปคู่มือคำสั่ง (public/line/help.jpg) แทนข้อความยาว
  * ถ้าไม่รู้ URL ของเว็บ (ไม่มี NEXTAUTH_URL ที่เป็น https) ใช้ข้อความแทน
  */
-export function buildHelpImageReply(projects: IssueProjectOption[] = []): LineMessage {
+export function buildHelpImageReply(): LineMessage {
   const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
-  if (!base.startsWith("https://")) return buildHelpReply(projects);
+  if (!base.startsWith("https://")) return buildHelpReply();
   return {
     type: "image",
     originalContentUrl: `${base}/line/help.jpg`,
     previewImageUrl: `${base}/line/help-preview.jpg`,
-    quickReply: buildDefaultQuickReply(projects),
   };
 }
 
@@ -357,12 +323,14 @@ export function buildHelpImageReply(projects: IssueProjectOption[] = []): LineMe
  * ปุ่ม "เชื่อมต่อกับระบบ" (เปิดหน้า Settings ในเบราว์เซอร์ของเครื่อง — Google login ใช้ใน LINE ไม่ได้)
  * และปุ่ม "ติดต่อผู้ดูแลระบบ"
  */
-export function buildNotLinkedReply(): LineMessage {
+export function buildNotLinkedReply(opts: { welcome?: boolean } = {}): LineMessage {
   const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
   const settingsUrl = `${base}/settings?openExternalBrowser=1`;
   return {
     type: "flex",
-    altText: "ยังไม่ได้เชื่อมต่อ LINE กับระบบ — กดเชื่อมต่อหรือติดต่อผู้ดูแลระบบ",
+    altText: opts.welcome
+      ? "ยินดีต้อนรับสู่ Eureka Dept Plan — กดเชื่อมต่อระบบเพื่อเริ่มใช้งาน"
+      : "ยังไม่ได้เชื่อมต่อ LINE กับระบบ — กดเชื่อมต่อหรือติดต่อผู้ดูแลระบบ",
     contents: {
       type: "bubble",
       size: "kilo",
@@ -371,10 +339,19 @@ export function buildNotLinkedReply(): LineMessage {
         layout: "vertical",
         spacing: "sm",
         contents: [
-          { type: "text", text: "ยังไม่ได้เชื่อมต่อบัญชี", weight: "bold", size: "md", color: "#059669" },
           {
             type: "text",
-            text: "เชื่อมต่อ LINE กับบัญชีบริษัทเพื่อแจ้งปัญหาและดูงานของคุณ (ถ้าเคยเชื่อมแล้วยกเลิกไป ก็เชื่อมใหม่ได้ที่ปุ่มด้านล่าง)",
+            text: opts.welcome ? "ยินดีต้อนรับสู่ Eureka Dept Plan 👋" : "ยังไม่ได้เชื่อมต่อบัญชี",
+            weight: "bold",
+            size: "md",
+            color: "#059669",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: opts.welcome
+              ? "ผู้ช่วยแจ้งปัญหาและติดตามงานโปรเจกต์ของบริษัท\nเริ่มใช้งาน: กด 'เชื่อมต่อระบบ' แล้วล็อกอินด้วยอีเมลบริษัท เพื่อดูงานของคุณและแจ้งปัญหาได้จากมือถือ"
+              : "เชื่อมต่อ LINE กับบัญชีบริษัทเพื่อแจ้งปัญหาและดูงานของคุณ (ถ้าเคยเชื่อมแล้วยกเลิกไป ก็เชื่อมใหม่ได้ที่ปุ่มด้านล่าง)",
             size: "sm",
             wrap: true,
             color: "#1e293b",
@@ -515,7 +492,6 @@ export function buildMyTasksCarousel(
     return {
       type: "text",
       text: "ตอนนี้คุณไม่มีงานค้างอยู่ครับ",
-      quickReply: buildDefaultQuickReply(),
     };
   }
 
@@ -597,7 +573,6 @@ export function buildMyTasksCarousel(
       type: "carousel",
       contents: bubbles,
     },
-    quickReply: buildDefaultQuickReply(),
   };
 }
 
@@ -672,7 +647,6 @@ export function buildIssueCreatedReply(issue: {
         ],
       },
     },
-    quickReply: buildDefaultQuickReply(),
   };
 }
 

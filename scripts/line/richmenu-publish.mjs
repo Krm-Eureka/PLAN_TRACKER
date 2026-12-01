@@ -9,6 +9,8 @@ const token = (env.match(/^LINE_CHANNEL_ACCESS_TOKEN=(.*)$/m) || [])[1]?.trim().
 if (!token) throw new Error("LINE_CHANNEL_ACCESS_TOKEN not found");
 const auth = { Authorization: `Bearer ${token}` };
 const dir = path.join("scripts", "line");
+// richmenu.jpg (designed artwork) wins over the generated richmenu.png
+const imageFile = fs.existsSync(path.join(dir, "richmenu.jpg")) ? path.join(dir, "richmenu.jpg") : path.join(dir, "richmenu.png");
 
 const list = await fetch("https://api.line.me/v2/bot/richmenu/list", { headers: auth }).then((r) => r.json());
 console.log("existing API rich menus:", (list.richmenus || []).map((m) => m.name).join(", ") || "none");
@@ -25,8 +27,8 @@ console.log("created", id);
 
 const up = await fetch(`https://api-data.line.me/v2/bot/richmenu/${id}/content`, {
   method: "POST",
-  headers: { ...auth, "Content-Type": "image/png" },
-  body: fs.readFileSync(path.join(dir, "richmenu.png")),
+  headers: { ...auth, "Content-Type": imageFile.endsWith(".jpg") ? "image/jpeg" : "image/png" },
+  body: fs.readFileSync(imageFile),
 });
 if (!up.ok) throw new Error("image upload failed: " + (await up.text()));
 console.log("image uploaded");

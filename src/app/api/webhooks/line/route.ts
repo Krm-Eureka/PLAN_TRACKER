@@ -35,6 +35,8 @@ import {
   buildCodeNotFoundReply,
   buildProjectNotFoundReply,
   buildHelpImageReply,
+  buildNotLinkedReply,
+  buildContactAdminReply,
   ISSUE_SEARCH_PENDING,
   type IssueProjectOption,
   buildMyTasksCarousel,
@@ -280,12 +282,18 @@ async function handleLineEvent(event: LineWebhookEvent) {
     return;
   }
 
+  // ปุ่ม "ติดต่อผู้ดูแลระบบ" ใช้ได้แม้ยังไม่ได้เชื่อมบัญชี
+  if (event.type === "postback" && parsePostbackData(event.postback?.data || "").action === "contact_admin") {
+    await replyLineMessage(event.replyToken, [buildContactAdminReply()]);
+    return;
+  }
+
   if (event.type === "follow") {
+    const linked = await prisma.lineAccount.findUnique({ where: { line_user_id: lineUserId }, select: { id: true } });
     await replyLineMessage(event.replyToken, [
-      {
-        type: "text",
-        text: "ยินดีต้อนรับสู่ระบบแจ้งปัญหาและติดตามงาน!\nกรุณาล็อกอินเว็บ Project Tracker ด้วยอีเมลบริษัท → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้เพื่อเริ่มใช้งานครับ",
-      },
+      linked
+        ? { type: "text", text: "ยินดีต้อนรับกลับครับ! กดเมนูด้านล่างเพื่อแจ้งปัญหาหรือดูงานของคุณ", quickReply: buildDefaultQuickReply() }
+        : buildNotLinkedReply(),
     ]);
     return;
   }
@@ -305,13 +313,9 @@ async function handleLineEvent(event: LineWebhookEvent) {
     include: { user: true },
   });
 
+  // ยังไม่เคยเชื่อม หรือยกเลิกการเชื่อมไปแล้ว → การ์ดปุ่มเชื่อมต่อ / ติดต่อผู้ดูแลระบบ
   if (!lineAccount?.user) {
-    await replyLineMessage(event.replyToken, [
-      {
-        type: "text",
-        text: "บัญชียังไม่ได้เชื่อมต่อกับระบบ\nกรุณาล็อกอินเว็บ Project Tracker → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้ครับ",
-      },
-    ]);
+    await replyLineMessage(event.replyToken, [buildNotLinkedReply()]);
     return;
   }
 

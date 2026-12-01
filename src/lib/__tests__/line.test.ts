@@ -11,6 +11,8 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  buildNotLinkedReply,
+  buildContactAdminReply,
   buildProjectNotFoundReply,
   buildHelpImageReply,
   looksLikeProjectCode,
@@ -259,5 +261,22 @@ describe("bare code and help image", () => {
     process.env.NEXTAUTH_URL = "http://localhost:3000";
     expect(buildHelpImageReply().type).toBe("text");
     process.env.NEXTAUTH_URL = prev;
+  });
+});
+
+describe("unlinked LINE account", () => {
+  it("shows connect and contact-admin buttons", () => {
+    const prev = process.env.NEXTAUTH_URL;
+    process.env.NEXTAUTH_URL = "https://portal.example.com";
+    const msg = buildNotLinkedReply();
+    expect(msg.type).toBe("flex");
+    const json = JSON.stringify(msg);
+    expect(json).toContain("https://portal.example.com/settings?openExternalBrowser=1");
+    expect(json).toContain("action=contact_admin");
+    process.env.NEXTAUTH_URL = prev;
+  });
+  it("contact reply shows the admin email", () => {
+    const msg = buildContactAdminReply();
+    expect(msg.type === "text" && msg.text).toContain("witsarut@eurekaautomation.co.th");
   });
 });

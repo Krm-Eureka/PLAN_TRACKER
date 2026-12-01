@@ -1,3 +1,4 @@
+import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 import { projectCodeKey } from "@/utils/projectCode";
 import { formatDateTime } from "@/utils/date";
 import crypto from "crypto";
@@ -348,6 +349,76 @@ export function buildHelpImageReply(projects: IssueProjectOption[] = []): LineMe
     originalContentUrl: `${base}/line/help.jpg`,
     previewImageUrl: `${base}/line/help-preview.jpg`,
     quickReply: buildDefaultQuickReply(projects),
+  };
+}
+
+/**
+ * LINE ที่ยังไม่ผูกกับบัญชีในระบบ (ไม่เคยเชื่อม หรือยกเลิกไปแล้ว):
+ * ปุ่ม "เชื่อมต่อกับระบบ" (เปิดหน้า Settings ในเบราว์เซอร์ของเครื่อง — Google login ใช้ใน LINE ไม่ได้)
+ * และปุ่ม "ติดต่อผู้ดูแลระบบ"
+ */
+export function buildNotLinkedReply(): LineMessage {
+  const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
+  const settingsUrl = `${base}/settings?openExternalBrowser=1`;
+  return {
+    type: "flex",
+    altText: "ยังไม่ได้เชื่อมต่อ LINE กับระบบ — กดเชื่อมต่อหรือติดต่อผู้ดูแลระบบ",
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "ยังไม่ได้เชื่อมต่อบัญชี", weight: "bold", size: "md", color: "#059669" },
+          {
+            type: "text",
+            text: "เชื่อมต่อ LINE กับบัญชีบริษัทเพื่อแจ้งปัญหาและดูงานของคุณ (ถ้าเคยเชื่อมแล้วยกเลิกไป ก็เชื่อมใหม่ได้ที่ปุ่มด้านล่าง)",
+            size: "sm",
+            wrap: true,
+            color: "#1e293b",
+          },
+          {
+            type: "text",
+            text: "ล็อกอินด้วยอีเมลบริษัท → กด 'Connect with LINE' หรือขอรหัส LINK- แล้วส่งมาที่แชตนี้",
+            size: "xs",
+            wrap: true,
+            color: "#64748b",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          ...(base.startsWith("https://")
+            ? [{
+                type: "button",
+                style: "primary",
+                height: "sm",
+                color: "#059669",
+                action: { type: "uri", label: "เชื่อมต่อกับระบบ", uri: settingsUrl },
+              }]
+            : []),
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "postback", label: "ติดต่อผู้ดูแลระบบ", data: "action=contact_admin", displayText: "ติดต่อผู้ดูแลระบบ" },
+          },
+        ],
+      },
+    },
+  };
+}
+
+export function buildContactAdminReply(): LineMessage {
+  return {
+    type: "text",
+    text: `ติดต่อผู้ดูแลระบบ: ${ADMIN_CONTACT_EMAIL}
+แจ้งชื่อ อีเมลบริษัท และแผนก เพื่อขอเปิดสิทธิ์หรือให้ช่วยเชื่อมต่อ LINE ครับ`,
   };
 }
 

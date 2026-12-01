@@ -1,4 +1,14 @@
 import {
+  cancelAdminContact,
+  forwardAdminContact,
+  isLineSuspended,
+  isUserLineSuspended,
+  linkMainRichMenu,
+  pendingAdminContact,
+  startAdminContact,
+  unlinkRichMenu,
+} from "@/lib/lineAccess";
+import {
   parseLineCommand,
   projectSummaryText,
   projectExists,
@@ -35,6 +45,11 @@ import {
   buildCodeNotFoundReply,
   buildProjectNotFoundReply,
   buildHelpImageReply,
+  buildNotLinkedReply,
+  buildContactAdminReply,
+  buildContactLimitReply,
+  buildContactResultReply,
+  buildSuspendedReply,
   ISSUE_SEARCH_PENDING,
   type IssueProjectOption,
   buildMyTasksCarousel,
@@ -187,6 +202,12 @@ async function handleLinkCode(
     return;
   }
 
+  // ถูกระงับ (ทั้งตัว LINE นี้ หรือบัญชีในระบบ) → เชื่อมเองไม่ได้
+  if ((await isLineSuspended(lineUserId)) || (await isUserLineSuspended(tokenRecord.user_id))) {
+    await replyLineMessage(replyToken, [buildSuspendedReply()]);
+    return;
+  }
+
   const profile = await getLineUserProfile(lineUserId);
 
   await prisma.$transaction([
@@ -210,6 +231,8 @@ async function handleLinkCode(
       data: { used_at: new Date() },
     }),
   ]);
+
+  await linkMainRichMenu(lineUserId);
 
   const userName =
     tokenRecord.user.name_th || tokenRecord.user.name_en || tokenRecord.user.email;
@@ -280,13 +303,47 @@ async function handleLineEvent(event: LineWebhookEvent) {
     return;
   }
 
+  // ปุ่ม/ข้อความ "ติดต่อผู้ดูแลระบบ" ใช้ได้เสมอ (แม้ยังไม่เชื่อม หรือถูกระงับ)
+  const isContactButton =
+    (event.type === "postback" && parsePostbackData(event.postback?.data || "").action === "contact_admin") ||
+    (event.type === "message" && event.message?.type === "text" && (event.message.text || "").trim() === "ติดต่อผู้ดูแลระบบ");
+  if (isContactButton) {
+    const known = await prisma.lineAccount.findUnique({ where: { line_user_id: lineUserId }, select: { user_id: true } });
+    const profile = await getLineUserProfile(lineUserId);
+    const started = await startAdminContact(lineUserId, profile.displayName || null, known?.user_id ?? null);
+    await replyLineMessage(event.replyToken, [started.ok ? buildContactAdminReply() : buildContactLimitReply()]);
+    return;
+  }
+
+  // กำลังรอข้อความถึงผู้ดูแลระบบ → ส่งต่อเข้า LINE ของแอดมิน
+  if (event.type === "message" && event.message?.type === "text") {
+    const pendingContact = await pendingAdminContact(lineUserId);
+    if (pendingContact) {
+      const typed = (event.message.text || "").trim();
+      if (["ยกเลิก", "cancel"].includes(typed.toLowerCase())) {
+        await cancelAdminContact(lineUserId);
+        await replyLineMessage(event.replyToken, [{ type: "text", text: "ยกเลิกการติดต่อผู้ดูแลระบบแล้วครับ" }]);
+        return;
+      }
+      if (typed) {
+        const result = await forwardAdminContact(pendingContact.id, typed);
+        await replyLineMessage(event.replyToken, [buildContactResultReply(result)]);
+        return;
+      }
+    }
+  }
+
   if (event.type === "follow") {
-    await replyLineMessage(event.replyToken, [
-      {
-        type: "text",
-        text: "ยินดีต้อนรับสู่ระบบแจ้งปัญหาและติดตามงาน!\nกรุณาล็อกอินเว็บ Project Tracker ด้วยอีเมลบริษัท → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้เพื่อเริ่มใช้งานครับ",
-      },
-    ]);
+    const row = await prisma.lineAccount.findUnique({ where: { line_user_id: lineUserId }, select: { suspended_at: true } });
+    if (row && !row.suspended_at) {
+      await linkMainRichMenu(lineUserId);
+      await replyLineMessage(event.replyToken, [
+        { type: "text", text: "ยินดีต้อนรับกลับครับ! กดเมนูด้านล่างเพื่อแจ้งปัญหาหรือดูงานของคุณ", quickReply: buildDefaultQuickReply() },
+      ]);
+    } else {
+      await unlinkRichMenu(lineUserId);
+      await replyLineMessage(event.replyToken, [row ? buildSuspendedReply() : buildNotLinkedReply()]);
+    }
     return;
   }
 
@@ -305,13 +362,18 @@ async function handleLineEvent(event: LineWebhookEvent) {
     include: { user: true },
   });
 
+  // ถูกแอดมินระงับสิทธิ์ → บล็อกทุกคำสั่ง ให้ติดต่อผู้ดูแลระบบได้อย่างเดียว
+  if (lineAccount?.suspended_at) {
+    await unlinkRichMenu(lineUserId);
+    await replyLineMessage(event.replyToken, [buildSuspendedReply()]);
+    return;
+  }
+
+  // ยังไม่เคยเชื่อม หรือยกเลิกการเชื่อมไปแล้ว → การ์ดปุ่มเชื่อมต่อ / ติดต่อผู้ดูแลระบบ
+  // (สั่งคืนเมนู 2 ปุ่มซ้ำ เผื่อหน้าจอยังค้างเมนู 6 ปุ่ม)
   if (!lineAccount?.user) {
-    await replyLineMessage(event.replyToken, [
-      {
-        type: "text",
-        text: "บัญชียังไม่ได้เชื่อมต่อกับระบบ\nกรุณาล็อกอินเว็บ Project Tracker → หน้า Settings → กด 'เชื่อมต่อ LINE OA' แล้วส่งรหัส LINK-XXXXXX มาที่แชตนี้ครับ",
-      },
-    ]);
+    await unlinkRichMenu(lineUserId);
+    await replyLineMessage(event.replyToken, [buildNotLinkedReply()]);
     return;
   }
 

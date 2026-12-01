@@ -11,6 +11,10 @@ import {
   buildIssueCreatedReply,
   buildLineSessionContext,
   searchIssueProjects,
+  buildSuspendedReply,
+  buildContactResultReply,
+  buildNotLinkedReply,
+  buildContactAdminReply,
   buildProjectNotFoundReply,
   buildHelpImageReply,
   looksLikeProjectCode,
@@ -259,5 +263,36 @@ describe("bare code and help image", () => {
     process.env.NEXTAUTH_URL = "http://localhost:3000";
     expect(buildHelpImageReply().type).toBe("text");
     process.env.NEXTAUTH_URL = prev;
+  });
+});
+
+describe("unlinked LINE account", () => {
+  it("shows connect and contact-admin buttons", () => {
+    const prev = process.env.NEXTAUTH_URL;
+    process.env.NEXTAUTH_URL = "https://portal.example.com";
+    const msg = buildNotLinkedReply();
+    expect(msg.type).toBe("flex");
+    const json = JSON.stringify(msg);
+    expect(json).toContain("https://portal.example.com/settings?openExternalBrowser=1");
+    expect(json).toContain("action=contact_admin");
+    process.env.NEXTAUTH_URL = prev;
+  });
+  it("contact button asks the person to type their message", () => {
+    const msg = buildContactAdminReply();
+    expect(msg.type === "text" && msg.text).toContain("พิมพ์ข้อความที่ต้องการแจ้งผู้ดูแลระบบ");
+  });
+});
+
+describe("suspended and contact replies", () => {
+  it("suspended card only offers contacting the admin", () => {
+    const json = JSON.stringify(buildSuspendedReply());
+    expect(json).toContain("action=contact_admin");
+    expect(json).not.toContain("openExternalBrowser");
+  });
+  it("contact result tells the user what happened", () => {
+    const sent = buildContactResultReply("sent");
+    const failed = buildContactResultReply("no_admin");
+    expect(sent.type === "text" && sent.text).toContain("ส่งข้อความถึงผู้ดูแลระบบแล้ว");
+    expect(failed.type === "text" && failed.text).toContain("witsarut@eurekaautomation.co.th");
   });
 });

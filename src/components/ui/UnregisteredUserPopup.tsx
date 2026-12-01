@@ -2,8 +2,9 @@
 
 import { ShieldAlert } from "lucide-react";
 import { signOut } from "next-auth/react";
+import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 
-const ADMIN_EMAIL = "witsarut@eurekaautomation.co.th";
+const ADMIN_EMAIL = ADMIN_CONTACT_EMAIL;
 
 /** Shown to signed-in people who have no account (or no role yet) in the system. */
 export function UnregisteredUserPopup() {

@@ -1,3 +1,4 @@
+import { isUserLineSuspended, unlinkRichMenu } from "@/lib/lineAccess";
 import { v7 as uuidv7 } from "uuid";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -79,6 +80,13 @@ export async function POST() {
       );
     }
 
+    if (await isUserLineSuspended(ctx.id)) {
+      return NextResponse.json(
+        { status: "error", message: "Your LINE access is suspended. Please contact the system administrator." },
+        { status: 403 }
+      );
+    }
+
     const code = generateLinkCode();
     const expiresAt = new Date(Date.now() + LINK_TOKEN_TTL_MS);
 
@@ -127,6 +135,17 @@ export async function DELETE() {
       );
     }
 
+    const existing = await prisma.lineAccount.findUnique({
+      where: { user_id: ctx.id },
+      select: { line_user_id: true, suspended_at: true },
+    });
+    if (existing?.suspended_at) {
+      return NextResponse.json(
+        { status: "error", message: "Your LINE access is suspended. Please contact the system administrator." },
+        { status: 403 }
+      );
+    }
+
     await prisma.$transaction([
       prisma.lineAccount.deleteMany({
         where: { user_id: ctx.id },
@@ -136,6 +155,9 @@ export async function DELETE() {
         data: { used_at: new Date() },
       }),
     ]);
+
+    // back to the default (2-button) menu; a LINE API error must not undo the disconnect
+    if (existing?.line_user_id) await unlinkRichMenu(existing.line_user_id);
 
     return NextResponse.json({ status: "success" });
   } catch (error: unknown) {

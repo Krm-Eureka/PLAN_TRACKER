@@ -74,7 +74,10 @@ export default async function SettingsPage() {
     }),
     isUserAdmin
       ? prisma.user.findMany({
-          select: { id: true, name_th: true, name_en: true, email: true, position: true, role_system: true, department_id: true },
+          select: {
+            id: true, name_th: true, name_en: true, email: true, position: true, role_system: true, department_id: true,
+            line_account: { select: { display_name: true, suspended_at: true } },
+          },
           orderBy: [{ department_id: "asc" }, { name_th: "asc" }],
         })
       : Promise.resolve([]),
@@ -95,7 +98,8 @@ export default async function SettingsPage() {
   const [lineAccount, activeLineToken] = lineStatusPair;
 
   const initialLineStatus: LineLinkStatus = {
-    linked: Boolean(lineAccount?.line_user_id),
+    linked: Boolean(lineAccount?.line_user_id && !lineAccount.suspended_at),
+    suspended: Boolean(lineAccount?.suspended_at),
     lineDisplayName: lineAccount?.display_name || null,
     linkedAt: lineAccount?.linked_at ? lineAccount.linked_at.toISOString() : null,
     oaBasicId: getLineOaBasicId(),
@@ -192,7 +196,10 @@ export default async function SettingsPage() {
           </h2>
           <AdminPanel
             myUserId={ctx.id}
-            users={adminUsers}
+            users={adminUsers.map(({ line_account, ...u }) => ({
+              ...u,
+              line: line_account ? { display_name: line_account.display_name, suspended: Boolean(line_account.suspended_at) } : null,
+            }))}
             departments={departments.map((d) => ({
               department_id: d.department_id,
               label: d.department_name || d.name || d.department_id,

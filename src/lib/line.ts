@@ -1,3 +1,4 @@
+import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 import { projectCodeKey } from "@/utils/projectCode";
 import { formatDateTime } from "@/utils/date";
 import crypto from "crypto";
@@ -348,6 +349,131 @@ export function buildHelpImageReply(projects: IssueProjectOption[] = []): LineMe
     originalContentUrl: `${base}/line/help.jpg`,
     previewImageUrl: `${base}/line/help-preview.jpg`,
     quickReply: buildDefaultQuickReply(projects),
+  };
+}
+
+/**
+ * LINE ที่ยังไม่ผูกกับบัญชีในระบบ (ไม่เคยเชื่อม หรือยกเลิกไปแล้ว):
+ * ปุ่ม "เชื่อมต่อกับระบบ" (เปิดหน้า Settings ในเบราว์เซอร์ของเครื่อง — Google login ใช้ใน LINE ไม่ได้)
+ * และปุ่ม "ติดต่อผู้ดูแลระบบ"
+ */
+export function buildNotLinkedReply(): LineMessage {
+  const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
+  const settingsUrl = `${base}/settings?openExternalBrowser=1`;
+  return {
+    type: "flex",
+    altText: "ยังไม่ได้เชื่อมต่อ LINE กับระบบ — กดเชื่อมต่อหรือติดต่อผู้ดูแลระบบ",
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "ยังไม่ได้เชื่อมต่อบัญชี", weight: "bold", size: "md", color: "#059669" },
+          {
+            type: "text",
+            text: "เชื่อมต่อ LINE กับบัญชีบริษัทเพื่อแจ้งปัญหาและดูงานของคุณ (ถ้าเคยเชื่อมแล้วยกเลิกไป ก็เชื่อมใหม่ได้ที่ปุ่มด้านล่าง)",
+            size: "sm",
+            wrap: true,
+            color: "#1e293b",
+          },
+          {
+            type: "text",
+            text: "ล็อกอินด้วยอีเมลบริษัท → กด 'Connect with LINE' หรือขอรหัส LINK- แล้วส่งมาที่แชตนี้",
+            size: "xs",
+            wrap: true,
+            color: "#64748b",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          ...(base.startsWith("https://")
+            ? [{
+                type: "button",
+                style: "primary",
+                height: "sm",
+                color: "#059669",
+                action: { type: "uri", label: "เชื่อมต่อกับระบบ", uri: settingsUrl },
+              }]
+            : []),
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "postback", label: "ติดต่อผู้ดูแลระบบ", data: "action=contact_admin", displayText: "ติดต่อผู้ดูแลระบบ" },
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** หลังกด "ติดต่อผู้ดูแลระบบ": ขอให้พิมพ์ข้อความที่จะส่งถึงแอดมิน */
+export function buildContactAdminReply(): LineMessage {
+  return {
+    type: "text",
+    text: "พิมพ์ข้อความที่ต้องการแจ้งผู้ดูแลระบบได้เลยครับ (ภายใน 10 นาที)\nเช่น ชื่อ แผนก และสิ่งที่ต้องการ — ระบบจะส่งต่อให้ทาง LINE\nหรือพิมพ์ 'ยกเลิก'",
+    quickReply: { items: [CANCEL_BUTTON] },
+  };
+}
+
+export function buildContactLimitReply(): LineMessage {
+  return {
+    type: "text",
+    text: `วันนี้ส่งข้อความถึงผู้ดูแลระบบครบจำนวนแล้วครับ ลองใหม่พรุ่งนี้ หรือติดต่อ ${ADMIN_CONTACT_EMAIL}`,
+  };
+}
+
+export function buildContactResultReply(result: "sent" | "no_admin" | "no_quota" | "failed"): LineMessage {
+  const text =
+    result === "sent"
+      ? "ส่งข้อความถึงผู้ดูแลระบบแล้วครับ 👍 ผู้ดูแลระบบจะติดต่อกลับ"
+      : `ส่งต่อทาง LINE ไม่ได้ในตอนนี้ กรุณาติดต่อ ${ADMIN_CONTACT_EMAIL} ครับ`;
+  return { type: "text", text };
+}
+
+/** บัญชี LINE ที่แอดมินระงับสิทธิ์: กดได้แค่ติดต่อผู้ดูแลระบบ */
+export function buildSuspendedReply(): LineMessage {
+  return {
+    type: "flex",
+    altText: "บัญชี LINE นี้ถูกระงับสิทธิ์ — ติดต่อผู้ดูแลระบบ",
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "บัญชีนี้ถูกระงับสิทธิ์", weight: "bold", size: "md", color: "#dc2626" },
+          {
+            type: "text",
+            text: "ใช้คำสั่งของระบบไม่ได้ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ",
+            size: "sm",
+            wrap: true,
+            color: "#1e293b",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "postback", label: "ติดต่อผู้ดูแลระบบ", data: "action=contact_admin", displayText: "ติดต่อผู้ดูแลระบบ" },
+          },
+        ],
+      },
+    },
   };
 }
 

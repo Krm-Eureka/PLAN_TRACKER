@@ -33,7 +33,6 @@ export function ProjectListTable({
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkManagers, setBulkManagers] = useState<string[]>([]);
-  const [bulkMode, setBulkMode] = useState<"add" | "replace">("add");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkMsg, setBulkMsg] = useState("");
   // checkboxes appear only after choosing "Assign responsible person to several projects"
@@ -50,7 +49,7 @@ export function ProjectListTable({
       const res = await axios.post("/api/projects/bulk-managers", {
         projectIds: selected,
         managerIds: bulkManagers,
-        mode: bulkMode,
+        mode: "add",
       });
       setBulkMsg(res.data?.message || "Saved");
       setSelected([]);
@@ -101,7 +100,7 @@ export function ProjectListTable({
             Close
           </button>
         </div>
-        <div className="grid gap-3 lg:grid-cols-[auto_1fr_auto_auto] lg:items-end">
+        <div className="grid gap-3 lg:grid-cols-[auto_1fr_auto] lg:items-end">
           <div className="text-sm">
             <span className="mb-1 block text-xs font-medium text-slate-600">1. Tick projects in the table</span>
             <span className={`inline-block rounded-md px-2 py-2 ${selected.length ? "bg-white font-medium text-emerald-800" : "text-slate-500"}`}>
@@ -112,17 +111,6 @@ export function ProjectListTable({
             <span className="mb-1 block text-xs font-medium text-slate-600">2. Choose the responsible people</span>
             <ManagerMultiSelect users={users as never} value={bulkManagers} onChange={setBulkManagers} />
           </div>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-slate-600">3. Current people</span>
-            <select
-              value={bulkMode}
-              onChange={(e) => setBulkMode(e.target.value as "add" | "replace")}
-              className="rounded-md border border-slate-200 bg-white px-2 py-2 text-sm"
-            >
-              <option value="add">Keep, and add these</option>
-              <option value="replace">Replace with these</option>
-            </select>
-          </label>
           <button
             type="button"
             disabled={bulkBusy || bulkManagers.length === 0 || selected.length === 0}
@@ -132,6 +120,7 @@ export function ProjectListTable({
             {bulkBusy ? "Saving…" : "Save"}
           </button>
         </div>
+        <p className="text-xs text-slate-500">People are added; anyone already responsible stays. To remove someone, edit that project.</p>
         {bulkMsg && <p className="text-xs text-emerald-800">{bulkMsg}</p>}
       </div>
     )}

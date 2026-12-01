@@ -20,7 +20,7 @@ export default async function DashboardLayout({
     <>
       <NavigationProgress />
       <MainLayout>{children}</MainLayout>
-      {(isUnregistered || isPending) && <UnregisteredUserPopup forcePending={isPending} />}
+      {(isUnregistered || isPending) && <UnregisteredUserPopup />}
     </>
   );
 }

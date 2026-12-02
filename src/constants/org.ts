@@ -22,6 +22,9 @@ export const ORG_NAME_MAX = 120;
 export const ORG_REASON_MAX = 1000;
 /** จำนวนการเปลี่ยนแปลงสูงสุดต่อการบันทึกหนึ่งครั้ง */
 export const ORG_MAX_OPS = 300;
+/** ตำแหน่งบน canvas: ขอบเขตพิกัด และจำนวนกล่องสูงสุดต่อหนึ่ง op */
+export const ORG_LAYOUT_LIMIT = 100_000;
+export const ORG_MAX_POSITIONS = 1000;
 
 export function isOrgNodeType(v: unknown): v is OrgNodeType {
   return typeof v === "string" && (ORG_NODE_TYPES as readonly string[]).includes(v);

@@ -77,4 +77,46 @@ test.describe('Org Chart UI', () => {
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     await expect(page.getByTestId(`org-node-${name}`)).toBeVisible();
   });
+
+  test('chart view shows boxes, minimap and exports a PNG', async ({ page }) => {
+    await page.goto('/org');
+    await page.getByRole('button', { name: 'Chart' }).click();
+    await expect(page).toHaveURL(/view=chart/);
+    await expect(page.getByTestId('org-canvas')).toBeVisible();
+    await expect(page.getByTestId('org-box-IT')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Org chart overview' })).toBeVisible();
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'PNG' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^org-chart-\d{4}-\d{2}-\d{2}\.png$/);
+
+    // กลับมุมมอง Tree ได้
+    await page.getByRole('button', { name: 'Tree' }).click();
+    await expect(page.getByRole('list', { name: 'Organization chart' })).toBeVisible();
+  });
+
+  test('dragging a box in the chart saves its position', async ({ page }) => {
+    test.skip(!process.env.CI, 'writes to the database — CI only');
+    await page.goto('/org?view=chart');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const box = page.getByTestId('org-box-IT');
+    const b = (await box.boundingBox())!;
+    await page.mouse.move(b.x + 40, b.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 140, b.y + 120, { steps: 8 });
+    await page.mouse.up();
+
+    await page.getByRole('button', { name: /Review & save \(1\)/ }).click();
+    const review = page.getByRole('dialog', { name: /Review 1 change/ });
+    await expect(review.getByText('1 unit moved')).toBeVisible();
+    await review.getByLabel(/Reason/).fill('e2e: move a box');
+    await review.getByRole('button', { name: 'Save changes' }).click();
+    await expect(review).toHaveCount(0);
+
+    const { nodes } = await (await page.request.get('/api/org')).json();
+    const it = nodes.find((n: { name: string }) => n.name === 'IT');
+    expect(typeof it.layout_x).toBe('number');
+    expect(typeof it.layout_y).toBe('number');
+  });
 });

@@ -55,6 +55,8 @@ export async function loadOrgState(db: Db = prisma) {
       sort_order: n.sort_order,
       color: n.color,
       is_active: n.is_active,
+      layout_x: n.layout_x,
+      layout_y: n.layout_y,
       updated_at: n.updated_at.toISOString(),
     })),
     people: users.map((u) => ({
@@ -69,7 +71,7 @@ export async function loadOrgState(db: Db = prisma) {
   return { state, users, nodes, activeProjects };
 }
 
-export type OrgViewNode = OrgState["nodes"][number] & {
+export type OrgViewNode = Omit<OrgState["nodes"][number], "layout_x" | "layout_y"> & {
   layout_x: number | null;
   layout_y: number | null;
   division_name: string | null;
@@ -92,8 +94,7 @@ export type OrgView = { nodes: OrgViewNode[]; people: OrgViewPerson[]; projectLi
 
 /** ผังสำหรับหน้าเว็บ — ทุกคนที่ใช้งานได้เห็นทั้งผัง; บัญชีรออนุมัติแสดงเฉพาะผู้ที่แก้ผังได้ */
 export async function getOrgView(ctx: SessionContext): Promise<OrgView> {
-  const [{ state, users, nodes, activeProjects }, canEdit] = await Promise.all([loadOrgState(), canManageOrg(ctx)]);
-  const layout = new Map(nodes.map((n) => [n.department_id, { x: n.layout_x, y: n.layout_y }]));
+  const [{ state, users, activeProjects }, canEdit] = await Promise.all([loadOrgState(), canManageOrg(ctx)]);
   const people = users
     .map((u) => ({
       id: u.id,
@@ -113,8 +114,8 @@ export async function getOrgView(ctx: SessionContext): Promise<OrgView> {
   return {
     nodes: state.nodes.map((n) => ({
       ...n,
-      layout_x: layout.get(n.department_id)?.x ?? null,
-      layout_y: layout.get(n.department_id)?.y ?? null,
+      layout_x: n.layout_x ?? null,
+      layout_y: n.layout_y ?? null,
       division_name: divisionNameOf(state.nodes, n.department_id),
       stats: { people: peopleIn.get(n.department_id) ?? 0, active_projects: activeProjects[n.department_id] ?? 0 },
     })),
@@ -151,6 +152,7 @@ export function orgAuditDetails(changes: OrgChange[], opsCount: number): Record<
       ops: opsCount,
       created_units: changes.filter((c) => c.kind === "node_created").length,
       moved_people: changes.filter((c) => c.kind === "person_moved").length,
+      layout_changed: changes.some((c) => c.kind === "layout_changed"),
     },
   };
 }
@@ -195,6 +197,8 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
             color: n.color,
             sort_order: n.sort_order,
             is_active: n.is_active,
+            layout_x: n.layout_x ?? null,
+            layout_y: n.layout_y ?? null,
           },
         });
       }
@@ -217,14 +221,25 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
             o.head_user_id !== n.head_user_id ||
             o.color !== n.color ||
             o.sort_order !== n.sort_order ||
-            o.is_active !== n.is_active);
+            o.is_active !== n.is_active ||
+            (o.layout_x ?? null) !== (n.layout_x ?? null) ||
+            (o.layout_y ?? null) !== (n.layout_y ?? null));
         if (!parentChanged && !fieldsChanged) continue;
         await tx.department.update({
           where: { department_id: idOf(n.department_id) as string },
           data: {
             ...(parentChanged ? { parent_department_id: idOf(n.parent_department_id) } : {}),
             ...(fieldsChanged
-              ? { name: n.name, node_type: n.node_type, head_user_id: n.head_user_id, color: n.color, sort_order: n.sort_order, is_active: n.is_active }
+              ? {
+                  name: n.name,
+                  node_type: n.node_type,
+                  head_user_id: n.head_user_id,
+                  color: n.color,
+                  sort_order: n.sort_order,
+                  is_active: n.is_active,
+                  layout_x: n.layout_x ?? null,
+                  layout_y: n.layout_y ?? null,
+                }
               : {}),
           },
         });

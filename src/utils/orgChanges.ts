@@ -21,6 +21,9 @@ export type OrgNode = {
   sort_order: number;
   color: string | null;
   is_active: boolean;
+  /** ตำแหน่งบนผัง canvas (null = จัดอัตโนมัติ) */
+  layout_x?: number | null;
+  layout_y?: number | null;
   /** เวลาแก้ล่าสุดจาก DB (null = โหนดใหม่ใน draft) */
   updated_at: string | null;
 };
@@ -63,7 +66,11 @@ export type OrgOp =
     }
   | { op: "move_node"; department_id: string; parent: string | null; expected_updated_at?: string | null }
   | { op: "set_active"; department_id: string; is_active: boolean; expected_updated_at?: string | null }
-  | { op: "move_person"; user_id: string; department_id: string; expected_updated_at?: string | null };
+  | { op: "move_person"; user_id: string; department_id: string; expected_updated_at?: string | null }
+  /** ตำแหน่งกล่องบน canvas — x/y = null คือกลับไปจัดอัตโนมัติ (ไม่ตรวจ stale: ตำแหน่งชนกันไม่ทำให้ข้อมูลผิด) */
+  | { op: "set_layout"; positions: OrgPosition[] };
+
+export type OrgPosition = { department_id: string; x: number | null; y: number | null };
 
 export type OrgIssue = { code: string; message: string; subject?: string };
 
@@ -106,6 +113,8 @@ export function applyOrgOps(base: OrgState, ops: readonly OrgOp[]): { state: Org
         sort_order: 0,
         color: o.color || null,
         is_active: true,
+        layout_x: null,
+        layout_y: null,
         updated_at: null,
       };
       state.nodes.push(node);
@@ -119,6 +128,19 @@ export function applyOrgOps(base: OrgState, ops: readonly OrgOp[]): { state: Org
         return;
       }
       p.department_id = o.department_id || null;
+      return;
+    }
+    if (o.op === "set_layout") {
+      for (const pos of o.positions) {
+        const target = nodeById.get(pos.department_id);
+        if (!target) {
+          issues.push({ code: "unknown_node", message: `${at}: unit not found`, subject: pos.department_id });
+          continue;
+        }
+        const both = pos.x !== null && pos.y !== null;
+        target.layout_x = both ? pos.x : null;
+        target.layout_y = both ? pos.y : null;
+      }
       return;
     }
     const n = nodeById.get(o.department_id);
@@ -266,7 +288,7 @@ export function staleOrgOps(current: OrgState, ops: readonly OrgOp[]): string[] 
   const same = (a: string | null | undefined, b: string | null | undefined) =>
     !a || !b || new Date(a).getTime() === new Date(b).getTime();
   for (const o of ops) {
-    if (o.op === "create_node") continue;
+    if (o.op === "create_node" || o.op === "set_layout") continue;
     if (o.op === "move_person") {
       if (!same(o.expected_updated_at, personAt.get(o.user_id))) stale.add(o.user_id);
     } else if (!isTempId(o.department_id) && !same(o.expected_updated_at, nodeAt.get(o.department_id))) {
@@ -277,7 +299,7 @@ export function staleOrgOps(current: OrgState, ops: readonly OrgOp[]): string[] 
 }
 
 export type OrgChange = {
-  kind: "node_created" | "node_updated" | "person_moved";
+  kind: "node_created" | "node_updated" | "person_moved" | "layout_changed";
   /** รหัสโหนด / ผู้ใช้ */
   id: string;
   subject: string;
@@ -314,6 +336,22 @@ export function diffOrgStates(before: OrgState, after: OrgState): OrgChange[] {
     for (const [field, b, a] of fields) {
       if (b !== a) out.push({ kind: "node_updated", id: n.department_id, subject: o.name, field, before: b, after: a });
     }
+  }
+
+  // ตำแหน่งบน canvas: สรุปเป็นรายการเดียว (ไม่แยกทีละกล่อง) — หน่วยใหม่นับใน node_created แล้ว
+  const moved = after.nodes.filter((n) => {
+    const o = oldNode.get(n.department_id);
+    return o && ((o.layout_x ?? null) !== (n.layout_x ?? null) || (o.layout_y ?? null) !== (n.layout_y ?? null));
+  });
+  if (moved.length) {
+    out.push({
+      kind: "layout_changed",
+      id: "layout",
+      subject: "Positions",
+      field: "layout",
+      before: null,
+      after: `${moved.length} unit${moved.length === 1 ? "" : "s"} moved`,
+    });
   }
 
   const oldPerson = new Map(before.people.map((p) => [p.id, p]));

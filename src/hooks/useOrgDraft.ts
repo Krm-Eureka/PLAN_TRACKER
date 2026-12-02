@@ -18,7 +18,7 @@ export function useOrgDraft(base: OrgState) {
 
   const stamp = useCallback(
     (op: OrgOp): OrgOp => {
-      if (op.op === "create_node") return op;
+      if (op.op === "create_node" || op.op === "set_layout") return op;
       if (op.op === "move_person") {
         return { ...op, expected_updated_at: base.people.find((p) => p.id === op.user_id)?.updated_at ?? null };
       }

@@ -5,7 +5,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin } from "@/lib/adminGuard";
 import { parseJson } from "@/lib/validation";
 import { linkMainRichMenu, unlinkRichMenu } from "@/lib/lineAccess";
-import { logActivity } from "@/lib/logger";
+import { audit } from "@/lib/logger";
 
 const payload = z.object({ action: z.enum(["suspend", "unsuspend", "unlink"]) });
 
@@ -49,12 +49,12 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       else await linkMainRichMenu(account.line_user_id);
     }
 
-    await logActivity(auth.ctx.token, {
+    await audit(auth.ctx, {
       action: `LINE ${action.toUpperCase()}`,
-      project_id: "",
-      project_name: account.user.email,
-      user_name: auth.ctx.email,
-      user_email: auth.ctx.email,
+      entity_type: "line",
+      entity_id: id,
+      label: account.user.email,
+      details: { line_display_name: account.display_name, was_suspended: Boolean(account.suspended_at) },
     });
 
     return NextResponse.json({

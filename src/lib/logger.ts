@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { v7 as uuidv7 } from "uuid";
 import type { Prisma } from "@prisma/client";
 
-export type LogEntity = "project" | "task" | "issue" | "user" | "role" | "customer" | "line" | "auth" | "system";
+export type LogEntity = "project" | "task" | "issue" | "plan" | "user" | "role" | "customer" | "line" | "auth" | "system";
 export type LogSource = "WEB" | "LINE" | "SYSTEM";
 
 export interface ActivityLog {

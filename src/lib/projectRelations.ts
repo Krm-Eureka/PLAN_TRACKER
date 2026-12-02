@@ -7,7 +7,27 @@ import { customerDisplayName } from "@/utils/customerName";
  * อ่านค่าความสัมพันธ์ของโปรเจกต์จากฟอร์ม (แผนก / ผู้รับผิดชอบหลายคน / ลูกค้า / โปรเจกต์อ้างอิง)
  * และตรวจว่ามีอยู่จริง — ค่าที่ไม่ได้ส่งมา = undefined (คงค่าเดิม)
  */
-export async function resolveProjectRelations(body: Record<string, unknown>) {
+/**
+ * โปรเจกต์ start (หรือโปรเจกต์อ้างอิงของมันต่อขึ้นไป) ชี้กลับมาที่ target หรือไม่
+ * ใช้กันการตั้งโปรเจกต์อ้างอิงวนกัน (A → B → A)
+ */
+async function referencesProject(start: string, target: string): Promise<boolean> {
+  const seen = new Set<string>();
+  let cur: string | null = start;
+  while (cur && !seen.has(cur) && seen.size < 100) {
+    if (cur === target) return true;
+    seen.add(cur);
+    const row: { parent_project_id: string | null } | null = await prisma.project.findUnique({
+      where: { id: cur },
+      select: { parent_project_id: true },
+    });
+    cur = row?.parent_project_id ?? null;
+  }
+  return false;
+}
+
+/** selfId = โปรเจกต์ที่กำลังแก้ (ใช้ตรวจโปรเจกต์อ้างอิงวนกลับมาหาตัวเอง) */
+export async function resolveProjectRelations(body: Record<string, unknown>, selfId?: string) {
   const result: {
     departmentCodes?: string[];
     unmatchedDepartments?: string[];
@@ -61,6 +81,8 @@ export async function resolveProjectRelations(body: Record<string, unknown>) {
         select: { id: true },
       });
       if (!p) result.error = "Referenced project not found";
+      else if (selfId && (await referencesProject(p.id, selfId)))
+        result.error = "Referenced project cannot point back to this project (circular reference)";
       else result.parentProjectId = p.id;
     }
   }

@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 
     const parsed = await parseJson(req, roleUpdatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const data: Record<string, string> = {};
     for (const key of ["view_scope", "project_edit_scope", "task_edit_scope", "user_manage_scope"] as const) {
       if (body[key] !== undefined) {

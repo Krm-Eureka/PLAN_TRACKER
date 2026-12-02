@@ -12,7 +12,7 @@ export async function PUT(req: NextRequest) {
 
     const parsed = await parseJson(req, taskStatusPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const { task_id, new_status } = body;
 
     if (!task_id || !new_status) {

@@ -1,4 +1,4 @@
-import { safeErrorMessage } from "@/lib/apiError";
+import { safeErrorMessage, uniqueViolationField } from "@/lib/apiError";
 import { serializeProject } from "@/lib/serialize";
 import { parseJson, projectCreatePayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
@@ -8,7 +8,7 @@ import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRela
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
 import { v7 as uuidv7 } from "uuid";
 import { revalidatePath } from "next/cache";
-import { logActivity } from "@/lib/logger";
+import { audit } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, projectCreatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const { project_name, client_name, start_date, end_date, status, priority, project_email_update, color, progress } = body;
 
     if (!body.project_code || !project_name) {
@@ -63,6 +63,10 @@ export async function POST(req: NextRequest) {
     // ผู้ที่ไม่ใช่สิทธิ์ทั้งองค์กร: โปรเจกต์ต้องมีแผนกของตัวเองอยู่ด้วยเสมอ
     let departmentCodes = rel.departmentCodes || [];
     const perms = await getRolePermissions(ctx);
+    // role ที่ไม่มีสิทธิ์แก้ไขโปรเจกต์ (เช่น ผู้บริหารที่ดูอย่างเดียว / ผู้ใช้รออนุมัติ) สร้างโปรเจกต์ไม่ได้
+    if (perms.projectEditScope === "NONE") {
+      return NextResponse.json({ status: "error", message: "Forbidden: Your role cannot create projects." }, { status: 403 });
+    }
     if (perms.projectEditScope !== "GLOBAL") {
       const departments = await prisma.department.findMany({
         select: { id: true, department_id: true, name: true, department_name: true },
@@ -101,21 +105,33 @@ export async function POST(req: NextRequest) {
     });
     invalidateProjectAccessCache();
 
-    if (ctx) {
-      await logActivity(ctx.token, {
-        action: 'CREATE PROJECT',
-        project_id: id,
-        project_name: `${project_code} - ${project_name}`,
-        user_name: ctx.email,
-        user_email: ctx.email
-      });
-    }
+    await audit(ctx, {
+      action: "CREATE PROJECT",
+      entity_type: "project",
+      entity_id: id,
+      project_id: id,
+      label: `${project_code} - ${project_name}`,
+      details: {
+        status: newProject.status,
+        start_date: newProject.start_date,
+        end_date: newProject.end_date,
+        customer_id: newProject.customer_id,
+        departments: departmentCodes,
+        managers: managerIds,
+      },
+    });
 
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", message: "Project created successfully", data: newProject });
   } catch (error: unknown) {
     const err = error as Error;
     console.error("API error creating project:", err);
+    if (uniqueViolationField(error)?.includes("project_code")) {
+      return NextResponse.json(
+        { status: "error", message: "รหัสโปรเจกต์นี้เพิ่งถูกใช้ไป กรุณากดขอรหัสถัดไปใหม่" },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ status: "error", message: safeErrorMessage(err, "Failed to create project") }, { status: 500 });
   }
 }

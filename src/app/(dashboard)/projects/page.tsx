@@ -1,4 +1,6 @@
 import { shortPersonName } from "@/utils/personName";
+import { lockedProjectSummary } from "@/lib/projectSummary";
+import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
@@ -74,7 +76,7 @@ export default async function ProjectsPage({
           departments: { select: { department_id: true } },
         },
       }),
-      prisma.user.findMany(),
+      prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
       prisma.department.findMany(),
     ]);
 
@@ -142,6 +144,11 @@ export default async function ProjectsPage({
       .map((r) => {
         const proj: any = fullById.get(r.id);
         if (!proj) return null;
+        // โปรเจกต์ที่เห็นรายละเอียดไม่ได้ (แผนกอื่น): ส่งเฉพาะฟิลด์สรุปที่ตาราง/การ์ดแสดง
+        // ไม่ส่ง custom_columns / progress / priority / project_email_update / customer ฯลฯ ไปเบราว์เซอร์
+        if (!canSee(String(proj.id))) {
+          return lockedProjectSummary(proj, r.status, fetchedDepts as any[]);
+        }
         return {
           ...proj,
           status: r.status,

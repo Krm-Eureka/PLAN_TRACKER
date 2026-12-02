@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext } from "@/lib/permissions";
+import { getSessionContext, isActiveContext } from "@/lib/permissions";
 import {
   LINE_OAUTH_COOKIE_NAME,
   isLineLoginConfigured,
@@ -27,6 +27,12 @@ export async function GET(req: NextRequest) {
   const ctx = await getSessionContext();
   if (!ctx?.id) {
     return redirectWithClear(new URL("/auth/signin", req.url), req);
+  }
+  // บัญชีรออนุมัติ / ถูกลดสิทธิ์ เชื่อม LINE ไม่ได้ (ตรวจซ้ำตอนจบ flow เผื่อถูกลดสิทธิ์ระหว่างทาง)
+  if (!isActiveContext(ctx)) {
+    const url = new URL("/settings", req.url);
+    url.searchParams.set("lineError", "no_access");
+    return redirectWithClear(url, req);
   }
 
   const settingsUrl = new URL("/settings", req.url);

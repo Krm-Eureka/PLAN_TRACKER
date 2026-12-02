@@ -1,14 +1,15 @@
 import { audit, changedFields } from "@/lib/logger";
-import { safeErrorMessage } from "@/lib/apiError";
+import { safeErrorMessage, uniqueViolationField } from "@/lib/apiError";
 import { parseJson, projectPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionContext, canEditProject, filterProjectsByDepartment, getRolePermissions, invalidateProjectAccessCache, projectManagerIds, projectDepartmentCodes } from "@/lib/permissions";
 import { resolveProjectRelations, syncProjectRelations } from "@/lib/projectRelations";
-import { logActivity } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
+import { isAdminRole } from "@/lib/roles";
+import { Prisma } from "@prisma/client";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -54,7 +55,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const projectId = resolvedParams.id;
     const parsed = await parseJson(req, projectPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
 
     const existingProject = await prisma.project.findFirst({
       where: {
@@ -104,7 +105,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     // แผนก / ผู้รับผิดชอบหลายคน / ลูกค้า / โปรเจกต์อ้างอิง (undefined = ไม่ได้ส่งมา → คงค่าเดิม)
-    const rel = await resolveProjectRelations(body);
+    const rel = await resolveProjectRelations(body, existingProject.id);
     if (rel.error) {
       return NextResponse.json({ status: "error", message: rel.error }, { status: 400 });
     }
@@ -168,7 +169,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           progress: progress !== undefined ? progress : existingProject.progress,
           project_email_update: project_email_update !== undefined ? project_email_update : existingProject.project_email_update,
           color: color !== undefined ? color : existingProject.color,
-          custom_columns: custom_columns !== undefined ? custom_columns : existingProject.custom_columns
+          ...(custom_columns !== undefined
+            ? { custom_columns: custom_columns === null ? Prisma.JsonNull : (custom_columns as Prisma.InputJsonValue) }
+            : {}),
         }
       });
       await syncProjectRelations(tx, existingProject.id, {
@@ -204,6 +207,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error: unknown) {
     const err = error as Error;
     console.error("API error updating project:", err);
+    if (uniqueViolationField(error)?.includes("project_code")) {
+      return NextResponse.json({ status: "error", message: "Project Code already exists. Please use a unique code." }, { status: 409 });
+    }
     return NextResponse.json({ status: "error", message: safeErrorMessage(err, "Failed to update project") }, { status: 500 });
   }
 }
@@ -215,8 +221,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     const resolvedParams = await params;
     const projectId = resolvedParams.id;
-    const email = ctx.email || "";
-    const name = ctx.name_en || ctx.name_th || "Unknown";
 
     const existingProject = await prisma.project.findFirst({
       where: {
@@ -233,22 +237,44 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     const projectName = existingProject.project_name || "Unknown Project";
 
-    if (!(await canEditProject(ctx, existingProject))) {
-      return NextResponse.json({ status: "error", message: "Forbidden: You do not have permission to delete this project." }, { status: 403 });
+    // ลบถาวร (ลบ task / issue / comment ของโปรเจกต์ไปด้วย) ได้เฉพาะแอดมิน
+    // ผู้ใช้อื่นให้เปลี่ยนสถานะโปรเจกต์เป็น Cancel แทน เพื่อให้ตรวจย้อนหลังได้
+    if (!isAdminRole(ctx.role_system)) {
+      return NextResponse.json(
+        { status: "error", message: "ลบโปรเจกต์ได้เฉพาะผู้ดูแลระบบ หากไม่ใช้แล้วให้เปลี่ยนสถานะเป็น Cancel" },
+        { status: 403 }
+      );
     }
+
+    // เก็บจำนวนข้อมูลที่จะหายไปไว้ใน log ก่อนลบ
+    const [taskCount, issueCount, planCount] = await Promise.all([
+      prisma.task.count({ where: { project_id: { in: [existingProject.id, existingProject.project_code] } } }),
+      prisma.projectIssue.count({ where: { project_id: existingProject.id } }),
+      prisma.plan.count({ where: { project_id: existingProject.id } }),
+    ]);
 
     // Delete Project (this will cascade delete Tasks because of onDelete: Cascade in schema)
     await prisma.project.delete({
       where: { id: existingProject.id }
     });
 
-    // Write to Logs
-    await logActivity(ctx.token, {
+    await audit(ctx, {
       action: "DELETE PROJECT",
+      entity_type: "project",
+      entity_id: existingProject.id,
       project_id: existingProject.id,
-      project_name: projectName,
-      user_name: name,
-      user_email: email
+      label: `${existingProject.project_code} · ${projectName}`,
+      details: {
+        project_code: existingProject.project_code,
+        project_name: projectName,
+        status: existingProject.status,
+        customer_id: existingProject.customer_id,
+        start_date: existingProject.start_date,
+        end_date: existingProject.end_date,
+        deleted_tasks: taskCount,
+        deleted_issues: issueCount,
+        unlinked_plans: planCount,
+      },
     });
 
     revalidatePath("/projects");

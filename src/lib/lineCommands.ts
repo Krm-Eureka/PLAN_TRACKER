@@ -8,22 +8,25 @@
  *   อัปเดต <รหัส> [ลำดับ] 50%  อัปเดตความคืบหน้างานของฉัน
  */
 import { prisma } from "@/lib/prisma";
+import { lineErrorText } from "@/lib/line";
+import { audit } from "@/lib/logger";
 import { issueTypeLabel } from "@/constants/issueTypes";
 import { canEditTask, getProjectAccess, type SessionContext } from "@/lib/permissions";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { updateProjectIssueStatus } from "@/lib/issueService";
 import { updateTaskStatusCore } from "@/lib/taskStatusService";
-import { isCancelStatus, isDoneStatus, isTodoStatus } from "@/constants/status";
+import { isCancelStatus, isDoneStatus } from "@/constants/status";
 import { projectCodeKey } from "@/utils/projectCode";
 import { shortPersonName } from "@/utils/personName";
-import { formatDateDDMMYYYY, formatDateTime } from "@/utils/date";
+import { formatDateDDMMYYYY, formatDateTime, todayBangkok, toYMD } from "@/utils/date";
+import { isTaskOverdue, taskProgressPatch } from "@/utils/status";
 import { addDays } from "@/utils/week";
 
 const MAX_LINES = 10;
 
 /** วันนี้ตามเวลาไทย "YYYY-MM-DD" */
 export function bangkokToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(now);
+  return todayBangkok(now);
 }
 
 const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -145,8 +148,8 @@ export async function cancelIssueText(ctx: SessionContext, code: string): Promis
   if (!i) return `ไม่พบปัญหา ${code}`;
   if (i.reported_by_id !== ctx.id) return `ยกเลิกได้เฉพาะปัญหาที่คุณแจ้งเองครับ`;
   if (i.status === "Resolved" || i.status === "Closed") return `${i.issue_code} ปิดไปแล้ว (${i.status})`;
-  const res = await updateProjectIssueStatus({ ctx, issueIdOrCode: i.id, newStatus: "Closed", resolutionNote: "ยกเลิกโดยผู้แจ้ง (แจ้งผิด)" });
-  return res.ok ? `ยกเลิก ${i.issue_code} แล้วครับ` : `ยกเลิกไม่สำเร็จ: ${res.message}`;
+  const res = await updateProjectIssueStatus({ ctx, issueIdOrCode: i.id, newStatus: "Closed", resolutionNote: "ยกเลิกโดยผู้แจ้ง (แจ้งผิด)", cancelled: true, source: "LINE" });
+  return res.ok ? `ยกเลิก ${i.issue_code} แล้วครับ` : `ยกเลิกไม่สำเร็จ: ${lineErrorText(res)}`;
 }
 
 async function myOpenTasks(userId: string) {
@@ -160,11 +163,13 @@ async function myOpenTasks(userId: string) {
 
 /** งานวันนี้ / งานเลยกำหนด */
 export async function myTasksText(ctx: SessionContext, when: "today" | "overdue"): Promise<string> {
+  // กติกาเดียวกับเว็บ: เลยกำหนด = เลย 09:00 น. ของวันถัดจาก due (เวลาไทย); วันนี้ = due ตรงกับวันนี้
   const today = bangkokToday();
+  const now = new Date();
   const tasks = (await myOpenTasks(ctx.id)).filter((t) => {
-    const due = (t.due_date || "").slice(0, 10);
+    const due = toYMD(t.due_date);
     if (!due) return false;
-    return when === "today" ? due === today : due < today;
+    return when === "today" ? due === today : isTaskOverdue(t.status || "", t.due_date, now);
   });
   if (!tasks.length) return when === "today" ? "วันนี้ไม่มีงานที่ครบกำหนดครับ" : "ไม่มีงานที่เลยกำหนดครับ 👍";
   const lines = tasks.slice(0, MAX_LINES).map((t) => {
@@ -185,13 +190,15 @@ export async function plansText(ctx: SessionContext, offset: 0 | 1): Promise<str
   const people = new Map(team.map((u) => [u.id, shortPersonName(u)]));
   if (ctx.id && !people.has(ctx.id)) people.set(ctx.id, "คุณ");
   const from = addDays(day, -31);
-  const plans = await prisma.plan.findMany({
-    where: {
-      start_date: { gte: from, lte: day + "￿" },
-      OR: [{ user_id: { in: [...people.keys()] } }, { members: { some: { user_id: { in: [...people.keys()] } } } }],
-    },
-    include: { members: { select: { user_id: true } }, project: { select: { project_code: true } } },
-  });
+  // ผู้ร่วมอ่านจาก companions (ตาราง PlanMember มาจาก backfill ครั้งเดียวและไม่ถูกอัปเดต)
+  const companionIds = (p: { companions: string | null }) =>
+    String(p.companions || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const plans = (
+    await prisma.plan.findMany({
+      where: { start_date: { gte: from, lte: day + "￿" } },
+      include: { project: { select: { project_code: true } } },
+    })
+  ).filter((p) => people.has(p.user_id || "") || companionIds(p).some((id) => people.has(id)));
   const onDay = plans.filter((p) => {
     const start = String(p.start_date || "").slice(0, 10);
     const days = Math.max(1, parseInt(String(p.duration_days || "1"), 10) || 1);
@@ -201,7 +208,7 @@ export async function plansText(ctx: SessionContext, offset: 0 | 1): Promise<str
   if (!onDay.length) return `${label} (${formatDateDDMMYYYY(day)}) ไม่มีแผนออกหน้างานของแผนกครับ`;
   onDay.sort((a, b) => String(a.start_time || "99").localeCompare(String(b.start_time || "99")));
   const lines = onDay.slice(0, MAX_LINES).map((p) => {
-    const ids = [p.user_id, ...p.members.map((m) => m.user_id)].filter(Boolean) as string[];
+    const ids = [p.user_id, ...companionIds(p)].filter(Boolean) as string[];
     const names = [...new Set(ids)].map((id) => people.get(id)).filter(Boolean).join(", ");
     const time = p.start_time ? `${p.start_time}${p.end_time ? `–${p.end_time}` : ""} ` : "";
     return `• ${time}${p.location || "แผนงาน"}${p.project ? ` (${p.project.project_code})` : ""} — ${names || "-"}`;
@@ -225,16 +232,39 @@ export async function progressText(ctx: SessionContext, code: string, index: num
   const project = await prisma.project.findUnique({ where: { id: task.project_id } });
   if (!(await canEditTask(ctx, task, project))) return `ไม่มีสิทธิ์แก้งานนี้ครับ`;
   if (percent === 100) {
-    const res = await updateTaskStatusCore({ ctx, taskId: task.id, newStatus: "Done" });
-    return res.ok ? `อัปเดต "${short(task.task_name, 40)}" เป็น Done (100%) แล้วครับ` : `อัปเดตไม่สำเร็จ: ${res.message}`;
+    const res = await updateTaskStatusCore({ ctx, taskId: task.id, newStatus: "Done", source: "LINE" });
+    return res.ok ? `อัปเดต "${short(task.task_name, 40)}" เป็น Done (100%) แล้วครับ` : `อัปเดตไม่สำเร็จ: ${lineErrorText(res)}`;
   }
+  // งานหลักที่มีงานย่อย: % คำนวณจากงานย่อย (กติกาเดียวกับเว็บ)
+  const activeChildren = await prisma.task.count({
+    where: { parent_task_id: task.id, NOT: { status: { contains: "cancel", mode: "insensitive" } } },
+  });
+  if (activeChildren > 0) return `"${short(task.task_name, 40)}" เป็นงานหลัก ความคืบหน้าคำนวณจากงานย่อย กรุณาอัปเดตที่งานย่อยครับ`;
+
+  // สถานะ / % / ล่าช้า — สูตรเดียวกับเว็บ (เช่น To Do + 30% → In Progress)
+  const patch = taskProgressPatch({ existing: task, percent, today: todayBangkok() });
+  const newStatus = patch.status;
   await prisma.task.update({
     where: { id: task.id },
     data: {
-      percent_complete: String(percent),
-      ...(percent > 0 && isTodoStatus(task.status) ? { status: "In Progress" } : {}),
+      percent_complete: patch.percent_complete,
+      is_delay: patch.is_delay,
+      ...(newStatus !== task.status ? { status: newStatus } : {}),
     },
   });
   await updateProjectAndParentTasks(task.project_id);
+  // บันทึกใน Activity Log เหมือนการแก้จากเว็บ (ไม่ให้การบันทึก log ทำให้คำสั่งล้ม)
+  await audit(ctx, {
+    action: "UPDATE TASK PROGRESS",
+    entity_type: "task",
+    entity_id: task.id,
+    project_id: task.project_id,
+    label: `${task.project?.project_code || ""} · ${task.task_name}`,
+    details: {
+      percent_complete: { from: task.percent_complete ?? null, to: String(percent) },
+      ...(newStatus !== task.status ? { status: { from: task.status, to: newStatus } } : {}),
+    },
+    source: "LINE",
+  }).catch((e) => console.error("progressText audit failed:", e));
   return `อัปเดต "${short(task.task_name, 40)}" เป็น ${percent}% แล้วครับ`;
 }

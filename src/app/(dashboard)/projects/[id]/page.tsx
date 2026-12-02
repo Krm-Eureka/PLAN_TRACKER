@@ -1,8 +1,9 @@
 import { shortPersonName } from "@/utils/personName";
+import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, canViewProject } from "@/lib/permissions"
+import { getSessionContext, canViewProject, canEditProject, canManageTask } from "@/lib/permissions"
 import { IssueListSection } from "@/components/issues/IssueListSection"
 import { Lock } from "lucide-react"
 import { FolderKanban, ArrowLeft, AlertCircle } from "lucide-react"
@@ -116,10 +117,14 @@ export default async function ProjectDetailsPage({
         activity_type: issue.activity_type,
         resolution_note: issue.resolution_note,
         updated_at: issue.updated_at.toISOString(),
+        // มุมมองสรุป (โปรเจกต์แผนกอื่น): เห็นเฉพาะเรื่องที่ตัวเองแจ้ง → ยกเลิกได้อย่างเดียว
+        can_edit: false,
+        is_mine: true,
       }));
     }
 
     if (fetchedProject && fullAccess) {
+      const canEditThisProject = await canEditProject(ctx, fetchedProject);
       const [fetchedTasks, fetchedIssues, fetchedUsers, fetchedDepartments] = await Promise.all([
         prisma.task.findMany({
           where: { project_id: fetchedProject.id },
@@ -132,7 +137,7 @@ export default async function ProjectDetailsPage({
             include: { task: { select: { task_name: true } } },
           })
           .catch(() => []),
-        prisma.user.findMany(),
+        prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
         prisma.department.findMany()
       ]);
 
@@ -156,6 +161,8 @@ export default async function ProjectDetailsPage({
         activity_type: issue.activity_type,
         resolution_note: issue.resolution_note,
         updated_at: issue.updated_at.toISOString(),
+        can_edit: canEditThisProject,
+        is_mine: Boolean(ctx.id) && issue.reported_by_id === ctx.id,
       }));
 
       // Sort by task_order manually since it's a string, or rely on created_at
@@ -177,13 +184,18 @@ export default async function ProjectDetailsPage({
         project_email_update: fetchedProject.project_email_update || ""
       };
 
-      allTasks = fetchedTasks.map((task: any) => ({
-        ...task,
-        start_date: task.start_date || "",
-        due_date: task.due_date || "",
-        created_at: task.created_at ? task.created_at.toISOString() : "",
-        updated_at: task.updated_at ? task.updated_at.toISOString() : "",
-      }));
+      // สิทธิ์ต่อ task (กติกาเดียวกับ server): ฟอร์มแก้งานล็อกช่องที่แก้ไม่ได้ / ปุ่มลบแสดงเฉพาะคนที่ลบได้
+      allTasks = await Promise.all(
+        fetchedTasks.map(async (task: any) => ({
+          ...task,
+          start_date: task.start_date || "",
+          due_date: task.due_date || "",
+          created_at: task.created_at ? task.created_at.toISOString() : "",
+          updated_at: task.updated_at ? task.updated_at.toISOString() : "",
+          can_manage: await canManageTask(ctx, task, fetchedProject),
+          can_delete: canEditThisProject,
+        }))
+      );
 
       users = fetchedUsers;
       departments = fetchedDepartments.map((dept: any) => ({

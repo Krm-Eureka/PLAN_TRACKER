@@ -24,7 +24,8 @@ import { projectCodeKey } from "@/utils/projectCode";
 import { NextRequest, NextResponse } from "next/server";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
-import { filterProjectsByDepartment, type SessionContext } from "@/lib/permissions";
+import { type SessionContext } from "@/lib/permissions";
+import { isActiveAccount } from "@/lib/roles";
 import { updateTaskStatusCore } from "@/lib/taskStatusService";
 import { createProjectIssue, updateProjectIssueStatus } from "@/lib/issueService";
 import { digestTextForUser, myIssuesText } from "@/lib/issueNotifyJob";
@@ -51,6 +52,9 @@ import {
   buildContactResultReply,
   buildSuspendedReply,
   ISSUE_SEARCH_PENDING,
+  ISSUE_FLOW_POSTBACKS,
+  lineErrorText,
+  reportableIssueProjects,
   type IssueProjectOption,
   buildMyTasksCarousel,
   buildIssueCreatedReply,
@@ -61,7 +65,8 @@ import {
 
 const PENDING_PROJECT_TTL_MS = 10 * 60 * 1000;
 
-async function getVisibleIssueProjects(ctx: SessionContext) {
+/** โปรเจกต์ที่แจ้งปัญหาได้ (ทุกโปรเจกต์ที่ยังไม่ยกเลิก — ดู reportableIssueProjects) */
+async function getReportableProjects() {
   const allProjects = await prisma.project.findMany({
     select: {
       id: true,
@@ -69,40 +74,33 @@ async function getVisibleIssueProjects(ctx: SessionContext) {
       project_name: true,
       client_name: true,
       manager_id: true,
-      department: true,
       status: true,
     },
     orderBy: { updated_at: "desc" },
   });
-
-  const visible = await filterProjectsByDepartment(
-    ctx,
-    allProjects as unknown as Record<string, unknown>[]
-  );
-
-  // Include both active and Done projects (warranty/service repairs), excluding Cancelled & NONE
-  return visible
-    .filter((p) => {
-      const code = String(p.project_code || "").trim();
-      const s = String(p.status || "");
-      return code !== "" && code.toUpperCase() !== "NONE" && !isCancelStatus(s);
-    })
-    .sort((a, b) => {
-      const aDone = isDoneStatus(String(a.status || "")) ? 1 : 0;
-      const bDone = isDoneStatus(String(b.status || "")) ? 1 : 0;
-      return aDone - bDone;
-    })
-    .map((p) => ({
-      id: String(p.id),
-      project_code: String(p.project_code || ""),
-      project_name: String(p.project_name || ""),
-      client_name: p.client_name ? String(p.client_name) : null,
-      manager_id: p.manager_id ? String(p.manager_id) : "",
-      isDone: isDoneStatus(String(p.status || "")),
-    }));
+  return reportableIssueProjects(allProjects);
 }
 
-type VisibleIssueProject = Awaited<ReturnType<typeof getVisibleIssueProjects>>[number];
+type VisibleIssueProject = ReturnType<typeof reportableIssueProjects>[number];
+
+/** ล้างสถานะ "กำลังแจ้งปัญหา" ที่ค้าง (เมื่อผู้ใช้ไปทำคำสั่งอื่น) */
+async function clearPending(lineAccount: { id: string; pending_project_id: string | null }) {
+  if (!lineAccount.pending_project_id) return;
+  await prisma.lineAccount.update({
+    where: { id: lineAccount.id },
+    data: { pending_project_id: null, pending_expires_at: null },
+  });
+  lineAccount.pending_project_id = null;
+}
+
+/** ข้อความ LINE ที่เป็นไฟล์สื่อ (ยังไม่รองรับการเก็บ) */
+const MEDIA_MESSAGE_TYPES: ReadonlySet<string> = new Set(["image", "video", "audio", "file"]);
+const MEDIA_LABEL: Record<string, string> = { image: "รูปภาพ", video: "วิดีโอ", audio: "คลิปเสียง", file: "ไฟล์" };
+
+const NOT_ACTIVE_REPLY = {
+  type: "text" as const,
+  text: "บัญชีของคุณยังไม่มีสิทธิ์ใช้งานระบบ กด 'ติดต่อผู้ดูแลระบบ' เพื่อขอสิทธิ์ครับ",
+};
 
 /**
  * โปรเจกต์ที่น่าจะเกี่ยวกับผู้ใช้ (ใช้เป็นปุ่มลัด แทนการโชว์โปรเจกต์ทั้งหมด)
@@ -208,16 +206,29 @@ async function handleLinkCode(
     return;
   }
 
+  // บัญชีที่ยังไม่ได้รับสิทธิ์ (pending) หรือถูกลดสิทธิ์ → เชื่อม LINE ไม่ได้
+  if (!isActiveAccount(tokenRecord.user.id, tokenRecord.user.role_system)) {
+    await replyLineMessage(replyToken, [NOT_ACTIVE_REPLY]);
+    return;
+  }
+
   const profile = await getLineUserProfile(lineUserId);
 
-  await prisma.$transaction([
+  // ใช้รหัสแบบ atomic: claim ด้วยเงื่อนไข "ยังไม่ถูกใช้ + ยังไม่หมดอายุ" ในธุรกรรมเดียวกับการเชื่อม
+  // ถ้ามีสองข้อความใช้รหัสเดียวกันพร้อมกัน จะมีแค่รายการเดียวที่ claim สำเร็จ
+  const claimed = await prisma.$transaction(async (tx) => {
+    const claim = await tx.lineLinkToken.updateMany({
+      where: { id: tokenRecord.id, used_at: null, expires_at: { gt: new Date() } },
+      data: { used_at: new Date() },
+    });
+    if (claim.count !== 1) return false;
     // Ensure line_user_id is detached from any previous user if re-binding
-    prisma.lineAccount.deleteMany({
+    await tx.lineAccount.deleteMany({
       where: {
         OR: [{ line_user_id: lineUserId }, { user_id: tokenRecord.user_id }],
       },
-    }),
-    prisma.lineAccount.create({
+    });
+    await tx.lineAccount.create({
       data: {
         id: uuidv7(),
         user_id: tokenRecord.user_id,
@@ -225,12 +236,15 @@ async function handleLinkCode(
         display_name: profile.displayName || null,
         linked_at: new Date(),
       },
-    }),
-    prisma.lineLinkToken.update({
-      where: { id: tokenRecord.id },
-      data: { used_at: new Date() },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!claimed) {
+    await replyLineMessage(replyToken, [
+      { type: "text", text: "รหัสเชื่อมต่อนี้ถูกใช้ไปแล้วหรือหมดอายุ กรุณากดสร้างรหัสใหม่ที่หน้า Settings บนเว็บครับ" },
+    ]);
+    return;
+  }
 
   await linkMainRichMenu(lineUserId);
   await audit(
@@ -282,12 +296,12 @@ async function handleStartIssue(
   lineAccountId: string,
   replyToken?: string
 ) {
-  const visible = await getVisibleIssueProjects(ctx);
+  const visible = await getReportableProjects();
   if (visible.length === 0) {
     await replyLineMessage(replyToken, [
       {
         type: "text",
-        text: "ไม่พบโปรเจกต์ในขอบเขตสิทธิ์ของคุณครับ",
+        text: "ยังไม่มีโปรเจกต์ที่แจ้งปัญหาได้ครับ",
       },
     ]);
     return;
@@ -337,9 +351,15 @@ async function handleLineEvent(event: LineWebhookEvent) {
 
   // เพิ่มเพื่อน: ไม่ส่งข้อความ (ใช้ Greeting message ของ LINE OA Manager) — แค่ตั้งเมนูให้ตรงสถานะ
   if (event.type === "follow") {
-    const row = await prisma.lineAccount.findUnique({ where: { line_user_id: lineUserId }, select: { suspended_at: true } });
-    if (row && !row.suspended_at) await linkMainRichMenu(lineUserId);
-    else await unlinkRichMenu(lineUserId);
+    const row = await prisma.lineAccount.findUnique({
+      where: { line_user_id: lineUserId },
+      select: { suspended_at: true, user: { select: { id: true, role_system: true } } },
+    });
+    if (row && !row.suspended_at && row.user && isActiveAccount(row.user.id, row.user.role_system)) {
+      await linkMainRichMenu(lineUserId);
+    } else {
+      await unlinkRichMenu(lineUserId);
+    }
     return;
   }
 
@@ -374,11 +394,22 @@ async function handleLineEvent(event: LineWebhookEvent) {
   }
 
   const user = lineAccount.user;
+
+  // บัญชีรออนุมัติ / ถูกลดสิทธิ์ → ใช้คำสั่งใด ๆ ไม่ได้ (ติดต่อผู้ดูแลระบบได้อย่างเดียว ซึ่งจัดการไปแล้วด้านบน)
+  if (!isActiveAccount(user.id, user.role_system)) {
+    await clearPending(lineAccount);
+    await unlinkRichMenu(lineUserId);
+    await replyLineMessage(event.replyToken, [NOT_ACTIVE_REPLY]);
+    return;
+  }
+
   const ctx = buildLineSessionContext(user);
 
   if (event.type === "postback" && event.postback?.data) {
     const params = parsePostbackData(event.postback.data);
     const action = params.action;
+    // ปุ่มอื่นที่ไม่ใช่ขั้นตอนแจ้งปัญหา → ยกเลิกการแจ้งปัญหาที่ค้าง (กันข้อความถัดไปกลายเป็นปัญหาโดยไม่ตั้งใจ)
+    if (!ISSUE_FLOW_POSTBACKS.has(action || "")) await clearPending(lineAccount);
 
     if (action === "my_tasks") {
       await handleMyTasks(ctx, event.replyToken);
@@ -391,7 +422,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (action === "pick_issue_project" && params.projectId) {
-      const visibleProjects = await getVisibleIssueProjects(ctx);
+      const visibleProjects = await getReportableProjects();
       const picked = visibleProjects.find((p) => p.id === params.projectId);
       if (!picked) {
         await replyLineMessage(event.replyToken, [
@@ -408,17 +439,26 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (action === "task_status" && params.taskId && params.status) {
+      // ปุ่มในการ์ดถูกสร้างตามสถานะตอนส่งการ์ด — งานที่ปิดไปแล้ว (Done/Cancel) ไม่เปิดกลับจากปุ่มการ์ดเก่า
+      const current = await prisma.task.findUnique({ where: { id: params.taskId }, select: { status: true } });
+      if (current && (isDoneStatus(current.status) || isCancelStatus(current.status))) {
+        await replyLineMessage(event.replyToken, [
+          { type: "text", text: `งานนี้ปิดไปแล้ว (${current.status}) ไม่ได้เปลี่ยนสถานะ กด 'งานของฉัน' เพื่อดูรายการล่าสุดครับ` },
+        ]);
+        return;
+      }
       const result = await updateTaskStatusCore({
         ctx,
         taskId: params.taskId,
         newStatus: params.status,
+        source: "LINE",
       });
 
       if (!result.ok) {
         await replyLineMessage(event.replyToken, [
           {
             type: "text",
-            text: `ไม่สามารถอัปเดตสถานะได้: ${result.message}`,
+            text: `อัปเดตสถานะไม่สำเร็จ: ${lineErrorText(result)}`,
           },
         ]);
         return;
@@ -443,13 +483,14 @@ async function handleLineEvent(event: LineWebhookEvent) {
         ctx,
         issueIdOrCode: params.issueId,
         newStatus: params.status,
+        source: "LINE",
       });
 
       if (!result.ok) {
         await replyLineMessage(event.replyToken, [
           {
             type: "text",
-            text: `ไม่สามารถอัปเดตปัญหาได้: ${result.message}`,
+            text: `อัปเดตปัญหาไม่สำเร็จ: ${lineErrorText(result)}`,
           },
         ]);
         return;
@@ -463,6 +504,30 @@ async function handleLineEvent(event: LineWebhookEvent) {
       ]);
       return;
     }
+  }
+
+  // ข้อความที่ไม่ใช่ตัวอักษร — เดิมเงียบ ผู้ใช้เข้าใจว่าระบบรับรูป/เสียงแล้ว
+  //  - รูป / วิดีโอ / คลิปเสียง / ไฟล์: แจ้งทุกครั้งว่ายังไม่รองรับการเก็บ (ไม่ได้บันทึก)
+  //  - สติกเกอร์ / ตำแหน่ง ฯลฯ: แจ้งเฉพาะตอนกำลังแจ้งปัญหา (นอกนั้นเงียบ กันตอบรบกวน)
+  if (event.type === "message" && event.message?.type && event.message.type !== "text") {
+    const inIssueFlow = Boolean(
+      lineAccount.pending_project_id && lineAccount.pending_expires_at && lineAccount.pending_expires_at > new Date()
+    );
+    const isMedia = MEDIA_MESSAGE_TYPES.has(event.message.type);
+    if (isMedia || inIssueFlow) {
+      await replyLineMessage(event.replyToken, [
+        {
+          type: "text",
+          text: isMedia
+            ? `ระบบยังไม่รองรับการเก็บ${MEDIA_LABEL[event.message.type] || "ไฟล์"} ไฟล์นี้จึงไม่ได้ถูกบันทึกครับ\n` +
+              (inIssueFlow
+                ? "กรุณาพิมพ์รายละเอียดปัญหาเป็นข้อความ (กดไมค์บนคีย์บอร์ดเพื่อพูดเป็นตัวอักษรได้) หรือกด 'ยกเลิก'"
+                : "ถ้าต้องการแจ้งปัญหา กด 'แจ้งปัญหา' แล้วพิมพ์รายละเอียดเป็นข้อความครับ")
+            : "ตอนนี้รับรายละเอียดปัญหาเป็นข้อความเท่านั้น พิมพ์หรือกดไมค์บนคีย์บอร์ดเพื่อพูดเป็นตัวอักษรได้ครับ (หรือกด 'ยกเลิก')",
+        },
+      ]);
+    }
+    return;
   }
 
   if (event.type === "message" && event.message?.type === "text") {
@@ -503,6 +568,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (["สรุปปัญหา", "summary", "สรุป"].includes(lower)) {
+      await clearPending(lineAccount);
       await replyLineMessage(event.replyToken, [
         { type: "text", text: await digestTextForUser(ctx.id) },
       ]);
@@ -510,6 +576,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     if (["ปัญหาของฉัน", "my issues"].includes(lower)) {
+      await clearPending(lineAccount);
       await replyLineMessage(event.replyToken, [
         { type: "text", text: await myIssuesText(ctx.id) },
       ]);
@@ -519,6 +586,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     // คำสั่งเพิ่มเติม: โปรเจกต์ <รหัส>, ISS-..., งานวันนี้/เลยกำหนด, แผนวันนี้/พรุ่งนี้, ยกเลิก ISS-..., อัปเดต <รหัส> 50%
     const command = parseLineCommand(text);
     if (command) {
+      await clearPending(lineAccount);
       let reply: string;
       if (command.kind === "project") reply = await projectSummaryText(ctx, command.code);
       else if (command.kind === "issue") reply = await issueDetailText(ctx, command.code);
@@ -547,7 +615,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
     }
 
     // Check 1: Single-line / voice input starting with a valid visible Project Code
-    const visibleProjects = await getVisibleIssueProjects(ctx);
+    const visibleProjects = await getReportableProjects();
     const parsed = parseProjectIssueInput(text);
     if (parsed) {
       const matchedProject = visibleProjects.find(
@@ -577,7 +645,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
           ]);
         } else {
           await replyLineMessage(event.replyToken, [
-            { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+            { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${lineErrorText(created)}` },
           ]);
         }
         return;
@@ -628,7 +696,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         await replyLineMessage(event.replyToken, [
           created.ok
             ? buildIssueCreatedReply(created.issue)
-            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${lineErrorText(created)}` },
         ]);
         return;
       }
@@ -679,7 +747,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         await replyLineMessage(event.replyToken, [
           created.ok
             ? buildIssueCreatedReply(created.issue)
-            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+            : { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${lineErrorText(created)}` },
         ]);
         return;
       }
@@ -722,7 +790,7 @@ async function handleLineEvent(event: LineWebhookEvent) {
         ]);
       } else {
         await replyLineMessage(event.replyToken, [
-          { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${created.message}` },
+          { type: "text", text: `บันทึกปัญหาไม่สำเร็จ: ${lineErrorText(created)}` },
         ]);
       }
       return;
@@ -762,8 +830,14 @@ export async function POST(req: NextRequest) {
     const payload = JSON.parse(rawBody) as { events?: LineWebhookEvent[] };
     const events = Array.isArray(payload.events) ? payload.events : [];
 
+    // ประมวลผลทีละ event แยกกัน: event หนึ่งล้มต้องไม่ทำให้ event ที่เหลือหาย
+    // และตอบ 200 เสมอเมื่อ signature ถูกต้อง (กัน LINE ส่งซ้ำทั้งชุด)
     for (const event of events) {
-      await handleLineEvent(event);
+      try {
+        await handleLineEvent(event);
+      } catch (error) {
+        console.error("LINE webhook event failed:", event.type, error);
+      }
     }
 
     return NextResponse.json({ status: "ok" });

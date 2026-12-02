@@ -40,6 +40,9 @@ export function EditTaskModal({
   project
 }: EditTaskModalProps) {
   useEscapeToClose(isOpen, onClose);
+  // ผู้รับงานที่ไม่ใช่ PM/หัวหน้า แก้ได้เฉพาะสถานะ ความคืบหน้า และรายละเอียด (server ตรวจซ้ำ)
+  // can_manage มาจาก server; ถ้าไม่ได้ส่งมา (undefined) ถือว่าแก้ได้ตามเดิม
+  const locked = task?.can_manage === false;
   const { data: session } = useSession();
 
   const [formData, setFormData] = useState({
@@ -210,6 +213,12 @@ export function EditTaskModal({
         {/* Form Body */}
         {activeTab === 'details' ? (
           <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-5">
+            {locked && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                You are an assignee of this task: you can update status, progress and description. Name, dates,
+                assignees, priority, type and parent can only be changed by the project manager or department head.
+              </div>
+            )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
@@ -228,6 +237,7 @@ export function EditTaskModal({
                 name="task_name"
                 type="text"
                 required
+                disabled={locked}
                 value={formData.task_name}
                 onChange={handleChange}
                 placeholder="e.g. Design Homepage"
@@ -255,6 +265,7 @@ export function EditTaskModal({
               <input
                 type="text"
                 placeholder="Search assignees by name or email..."
+                disabled={locked}
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
@@ -278,6 +289,7 @@ export function EditTaskModal({
                     <input
                       type="checkbox"
                       checked={formData.assignee_id.includes(uid)}
+                      disabled={locked}
                       onChange={(e) => {
                          const checked = e.target.checked;
                          setFormData(prev => ({
@@ -313,6 +325,7 @@ export function EditTaskModal({
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
               <DateInput
+                disabled={locked}
                 name="start_date"
                 value={formData.start_date}
                 onChange={handleChange}
@@ -322,6 +335,7 @@ export function EditTaskModal({
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Due Date</label>
               <DateInput
+                disabled={locked}
                 name="due_date"
                 value={formData.due_date}
                 onChange={handleChange}
@@ -350,6 +364,7 @@ export function EditTaskModal({
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
               <select
+                disabled={locked}
                 name="priority"
                 value={formData.priority}
                 onChange={handleChange}
@@ -360,24 +375,29 @@ export function EditTaskModal({
                 <option value="Low">Low</option>
               </select>
             </div>
-            <TaskTypeSelect
-              value={(formData.custom_data as Record<string, unknown>)?.task_type as string | undefined}
-              onChange={(v) => handleCustomDataChange('task_type', v || undefined)}
-            />
+            <fieldset disabled={locked} className="contents">
+              <TaskTypeSelect
+                value={(formData.custom_data as Record<string, unknown>)?.task_type as string | undefined}
+                onChange={(v) => handleCustomDataChange('task_type', v || undefined)}
+              />
+            </fieldset>
           </div>
 
-          <PhaseTagPicker
-            value={phaseTagsOf(formData.custom_data)}
-            onChange={(tags) => {
-              handleCustomDataChange('phase_tags', tags);
-              handleCustomDataChange('phase', undefined);
-            }}
-          />
+          <fieldset disabled={locked} className={locked ? "opacity-60" : undefined}>
+            <PhaseTagPicker
+              value={phaseTagsOf(formData.custom_data)}
+              onChange={(tags) => {
+                handleCustomDataChange('phase_tags', tags);
+                handleCustomDataChange('phase', undefined);
+              }}
+            />
+          </fieldset>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="md:col-span-1">
               <label className="block text-sm font-medium text-slate-700 mb-1">Parent Task <span className="text-slate-400 font-normal">(optional)</span></label>
               <select
+                disabled={locked}
                 name="parent_task_id"
                 value={formData.parent_task_id}
                 onChange={handleChange}

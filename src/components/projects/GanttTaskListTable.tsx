@@ -68,10 +68,12 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
         const isDragOver = dragOverTaskId === t.id;
         const isDragged = draggedTaskId === t.id;
 
-        const getDepth = (taskId: string): number => {
+        // กันวนลูป: ข้อมูลเก่าอาจมีงานแม่-ลูกวนกัน (เดิมหน้า Gantt ค้างเพราะเรียกตัวเองไม่จบ)
+        const getDepth = (taskId: string, seen: Set<string> = new Set()): number => {
           const taskData = taskDataMap.get(taskId);
-          if (!taskData || !taskData.parent_task_id) return 0;
-          return 1 + getDepth(taskData.parent_task_id);
+          if (!taskData || !taskData.parent_task_id || seen.has(taskId)) return 0;
+          seen.add(taskId);
+          return 1 + getDepth(taskData.parent_task_id, seen);
         };
         const depth = getDepth(t.id);
 

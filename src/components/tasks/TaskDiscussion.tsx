@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { api as axios } from '@/lib/axios';
 import { Send, User as UserIcon } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { formatDistanceToNow } from 'date-fns';
 import { showToast } from '@/utils/toast';
 import { findMentionedUserIds } from '@/utils/mentions';
@@ -12,6 +11,11 @@ import { findMentionedUserIds } from '@/utils/mentions';
 interface TaskDiscussionProps {
   taskId: string;
 }
+
+const COMMENT_POLL_MS = 10_000;
+
+const sameComments = (a: { id?: string }[], b: { id?: string }[]) =>
+  a.length === b.length && a.every((c, i) => c.id === b[i]?.id);
 
 export function TaskDiscussion({ taskId }: TaskDiscussionProps) {
   const { data: session } = useSession();
@@ -37,27 +41,20 @@ export function TaskDiscussion({ taskId }: TaskDiscussionProps) {
 
   useEffect(() => {
     fetchComments();
-    
-    // Subscribe to realtime updates
-    const channel = supabase
-      .channel(`task_${taskId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'TaskComment',
-          filter: `task_id=eq.${taskId}`
-        },
-        (payload) => {
-          // Re-fetch to get user details, or could manually append if we had the user info
-          fetchComments();
-        }
-      )
-      .subscribe();
+
+    // ดึงคอมเมนต์ใหม่ทุก 10 วินาทีผ่าน API (ตรวจสิทธิ์ทุกครั้ง) เฉพาะตอนที่แท็บเปิดอยู่
+    // เดิมใช้ Supabase Realtime ด้วย anon key จากเบราว์เซอร์ ซึ่งต้องเปิดตารางให้ anon อ่านได้ทั้งหมด
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchComments();
+    }, COMMENT_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchComments();
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [taskId]);
 
@@ -70,7 +67,9 @@ export function TaskDiscussion({ taskId }: TaskDiscussionProps) {
     try {
       const res = await axios.get(`/api/tasks/${taskId}/comments`);
       if (res.data.status === 'success') {
-        setComments(res.data.data);
+        const next: any[] = res.data.data;
+        // อัปเดตเฉพาะเมื่อมีคอมเมนต์เปลี่ยน (ไม่ให้หน้าเลื่อนลงทุกรอบที่ดึงข้อมูล)
+        setComments((prev) => (sameComments(prev, next) ? prev : next));
       }
     } catch (error) {
       console.error("Failed to fetch comments", error);

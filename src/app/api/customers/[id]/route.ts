@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { parseJson, customerMergePayload, customerPayload } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
-import { safeErrorMessage } from "@/lib/apiError";
+import { safeErrorMessage, uniqueViolationField } from "@/lib/apiError";
 import { customerDisplayName, customerKey } from "@/utils/customerName";
 
 function clean(v: unknown, max = 200): string | null {
@@ -32,7 +32,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 
     const parsed = await parseJson(req, customerPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const names = {
       name_en: body.name_en !== undefined ? clean(body.name_en) : current.name_en,
       name_th: body.name_th !== undefined ? clean(body.name_th) : current.name_th,
@@ -60,6 +60,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     return NextResponse.json({ status: "success", data: { ...updated, display_name: customerDisplayName(updated) } });
   } catch (error: unknown) {
     console.error("PATCH /api/customers/[id] error:", error);
+    if (uniqueViolationField(error)?.includes("normalized_name")) {
+      return NextResponse.json({ status: "error", message: 'Same name as another customer — use "Merge" instead' }, { status: 409 });
+    }
     return NextResponse.json(
       { status: "error", message: safeErrorMessage(error, "Failed to update customer") },
       { status: 500 }
@@ -77,7 +80,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const { id } = await context.params;
     const parsed = await parseJson(req, customerMergePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const into = String(body.into || "");
     if (!into || into === id) {
       return NextResponse.json({ status: "error", message: "Choose the customer to merge into" }, { status: 400 });

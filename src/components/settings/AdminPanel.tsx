@@ -559,6 +559,7 @@ type Health = {
   projects_without_customer: number;
   users_without_department: string[];
   users_with_unknown_role: string[];
+  task_parent_cycles?: { project: string; tasks: string[] }[];
   line_quota: { limit: number | null; used: number; remaining: number | null } | null;
 };
 
@@ -602,6 +603,10 @@ function DataHealth() {
           <HealthItem label="Projects without a responsible person" items={h.projects_without_manager} />
           <HealthItem label="Users without a department" items={h.users_without_department} />
           <HealthItem label="Users whose role is not in the Role table" items={h.users_with_unknown_role} />
+          <HealthItem
+            label="Tasks whose parent chain loops (clear one task's parent)"
+            items={(h.task_parent_cycles || []).map((c) => `${c.project}: ${c.tasks.join(" → ")}`)}
+          />
           <div className="rounded-lg border border-slate-200 p-3 text-sm">
             <div className="flex justify-between">
               <span className="text-slate-700">Projects without a linked customer</span>

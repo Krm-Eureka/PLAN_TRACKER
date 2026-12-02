@@ -21,6 +21,8 @@ import {
   similarProjectCodes,
   splitProjectAndDetails,
   buildProjectSearchResults,
+  reportableIssueProjects,
+  ISSUE_FLOW_POSTBACKS,
 } from "../line";
 
 describe("verifyLineSignature", () => {
@@ -294,5 +296,29 @@ describe("suspended and contact replies", () => {
     const failed = buildContactResultReply("no_admin");
     expect(sent.type === "text" && sent.text).toContain("ส่งข้อความถึงผู้ดูแลระบบแล้ว");
     expect(failed.type === "text" && failed.text).toContain("witsarut@eurekaautomation.co.th");
+  });
+});
+
+describe("reportableIssueProjects", () => {
+  const row = (id: string, code: string | null, status: string) => ({
+    id, project_code: code, project_name: id, client_name: null, manager_id: null, status,
+  });
+
+  it("lists every active project regardless of who is assigned, done projects last", () => {
+    const out = reportableIssueProjects([
+      row("done", "26M001", "Done"),
+      row("open", "26M002", "In Progress"),
+      row("cancel", "26M003", "Cancelled"),
+      row("none", "NONE", "In Progress"),
+      row("blank", "", "In Progress"),
+    ]);
+    expect(out.map((p) => p.id)).toEqual(["open", "done"]);
+    expect(out[1].isDone).toBe(true);
+  });
+
+  it("issue-flow postbacks are the only ones that keep a pending draft", () => {
+    expect(ISSUE_FLOW_POSTBACKS.has("pick_issue_project")).toBe(true);
+    expect(ISSUE_FLOW_POSTBACKS.has("start_issue")).toBe(true);
+    expect(ISSUE_FLOW_POSTBACKS.has("task_status")).toBe(false);
   });
 });

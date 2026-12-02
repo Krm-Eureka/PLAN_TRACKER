@@ -3,6 +3,7 @@ import {
   buildCspHeader,
 } from "@/lib/securityHeaders";
 import { IS_TEST_MODE } from "@/lib/testMode";
+import { isActiveAccount } from "@/lib/roles";
 import { withAuth } from "next-auth/middleware";
 import { getToken } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
@@ -74,6 +75,17 @@ export default async function middleware(req: NextRequest, event: any) {
     url.searchParams.set("reconsent", "1");
     url.searchParams.set("callbackUrl", req.nextUrl.pathname + req.nextUrl.search);
     return NextResponse.redirect(url);
+  }
+  // login แล้วแต่ยังไม่มีบัญชีในระบบ หรือรออนุมัติ → ห้ามเรียก API ใด ๆ
+  // (หน้าเว็บแสดงแค่ popup ติดต่อแอดมิน; การ sign out ใช้ /api/auth ซึ่งไม่ผ่าน proxy นี้)
+  // ค่าใน token อาจช้าได้ถึง 5 นาที — getSessionContext/getRolePermissions ตรวจซ้ำจาก DB อีกชั้น
+  if (token && req.nextUrl.pathname.startsWith("/api/") && !isActiveAccount(token.id, token.role_system)) {
+    const res = NextResponse.json(
+      { status: "error", message: "บัญชียังไม่ได้รับสิทธิ์ใช้งาน กรุณาติดต่อผู้ดูแลระบบ" },
+      { status: 403 }
+    );
+    for (const { key, value } of STATIC_SECURITY_HEADERS) res.headers.set(key, value);
+    return res;
   }
   return (authMiddleware as any)(req, event);
 }

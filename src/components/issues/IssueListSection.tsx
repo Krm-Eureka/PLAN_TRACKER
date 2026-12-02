@@ -20,6 +20,7 @@ import { showToast } from "@/utils/toast";
 import {
   ISSUE_STATUSES,
   MAX_ISSUE_DESCRIPTION_LENGTH,
+  issueStatusOptions,
 } from "@/constants/issues";
 
 export interface IssueItem {
@@ -42,6 +43,10 @@ export interface IssueItem {
   activity_type?: string | null;
   resolution_note?: string | null;
   updated_at?: string;
+  /** ผู้ใช้ปัจจุบันแก้โปรเจกต์ของ issue นี้ได้ (คำนวณฝั่ง server) */
+  can_edit?: boolean;
+  /** ผู้ใช้ปัจจุบันเป็นผู้แจ้ง */
+  is_mine?: boolean;
 }
 
 type TaskOption = { id: string; task_name: string };
@@ -65,7 +70,6 @@ export interface IssueProjectOption {
   project_name: string;
 }
 
-const ISSUE_STATUS_OPTIONS = ISSUE_STATUSES;
 
 const STATUS_BADGE_CLASS: Record<string, string> = {
   Open: "bg-rose-50 text-rose-700 border-rose-200",
@@ -208,6 +212,9 @@ export function IssueListSection({
             task_id: created.task_id ?? null,
             task_name: projectTasks.find((t) => t.id === created.task_id)?.task_name ?? null,
             activity_type: created.activity_type ?? null,
+            is_mine: true,
+            // สิทธิ์แก้โปรเจกต์เดียวกับ issue อื่นของโปรเจกต์นี้ในรายการ (server คำนวณใหม่ตอน refresh)
+            can_edit: prev.some((x) => x.project_id === created.project_id && x.can_edit),
           },
           ...prev,
         ]);
@@ -395,27 +402,47 @@ export function IssueListSection({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : item.can_edit || item.is_mine ? (
           <button type="button" onClick={() => startEdit(item)} className="text-xs text-emerald-700 hover:underline">
             Edit details
           </button>
-        )}
+        ) : null}
       </div>
 
       <div className="shrink-0">
-        <select
-          aria-label={`Status of ${item.issue_code}`}
-          value={item.status}
-          disabled={updatingId === item.id}
-          onChange={(e) => handleStatusChange(item.id, e.target.value)}
-          className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-        >
-          {ISSUE_STATUS_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
+        {(() => {
+          // ตัวเลือกตามสิทธิ์ (กติกาเดียวกับ server): ทีมโปรเจกต์เลือกได้ทุกสถานะ,
+          // ผู้แจ้งยกเลิกเรื่องของตัวเองได้, คนอื่นเห็นสถานะอย่างเดียว
+          const options = issueStatusOptions(item.status, { canEdit: !!item.can_edit, isMine: !!item.is_mine });
+          if (options.length <= 1) {
+            return (
+              <span
+                className={`inline-flex h-9 items-center rounded-md border px-2.5 text-xs font-medium ${STATUS_BADGE_CLASS[item.status] || "border-slate-200 text-slate-600"}`}
+                title="Only the project team can change this status"
+              >
+                {item.status}
+              </span>
+            );
+          }
+          return (
+            <select
+              aria-label={`Status of ${item.issue_code}`}
+              value={item.status}
+              disabled={updatingId === item.id}
+              onChange={(e) => {
+                if (e.target.value === "Closed" && !item.can_edit && !window.confirm(`Cancel ${item.issue_code}? (reported by mistake)`)) return;
+                handleStatusChange(item.id, e.target.value);
+              }}
+              className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            >
+              {options.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt === "Closed" && !item.can_edit ? "Closed (cancel my report)" : opt}
+                </option>
+              ))}
+            </select>
+          );
+        })()}
       </div>
     </div>
   );
@@ -424,7 +451,7 @@ export function IssueListSection({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {["ALL", ...ISSUE_STATUS_OPTIONS].map((st) => (
+          {["ALL", ...ISSUE_STATUSES].map((st) => (
             <button
               key={st}
               type="button"

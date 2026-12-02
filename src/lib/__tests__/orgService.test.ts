@@ -216,6 +216,34 @@ describe("applyOrgChanges", () => {
     expect(calls).toContainEqual({ where: { department_id: "MD" }, data: { parent_department_id: "IT" } });
   });
 
+  it("saves canvas positions and new units' positions", async () => {
+    const r = await applyOrgChanges(admin as never, {
+      reason: "tidy chart",
+      ops: [
+        { op: "create_node", temp_id: "new:a", name: "QA", node_type: "TEAM", parent: "IT" },
+        { op: "set_layout", positions: [{ department_id: "MD", x: 120, y: 340 }, { department_id: "new:a", x: 10, y: 20 }] },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(h.db.department.update).toHaveBeenCalledWith({
+      where: { department_id: "MD" },
+      data: expect.objectContaining({ layout_x: 120, layout_y: 340, name: "MD" }),
+    });
+    const created = (h.db.department.create.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(created).toMatchObject({ department_id: r.created["new:a"], layout_x: 10, layout_y: 20 });
+    expect(r.changes.map((c) => c.kind).sort()).toEqual(["layout_changed", "node_created"]);
+    expect((h.audit.mock.calls[0] as unknown as [unknown, { details: { meta: Record<string, unknown> } }])[1].details.meta).toMatchObject({
+      layout_changed: true,
+      created_units: 1,
+    });
+  });
+
+  it("a layout-only change is not rejected as stale", async () => {
+    const r = await applyOrgChanges(admin as never, { reason: "tidy chart", ops: [{ op: "set_layout", positions: [{ department_id: "IT", x: 1, y: 2 }] }] });
+    expect(r).toMatchObject({ ok: true, changes: [expect.objectContaining({ kind: "layout_changed" })] });
+  });
+
   it("forbidden does not open a transaction", async () => {
     h.canManage.mockResolvedValue(false);
     expect(await applyOrgChanges(admin as never, { reason: "x", ops: [] })).toEqual({ ok: false, reason: "forbidden" });

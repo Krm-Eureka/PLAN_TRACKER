@@ -52,6 +52,8 @@ export function toOrgState(view: OrgViewData): OrgState {
       sort_order: n.sort_order,
       color: n.color,
       is_active: n.is_active,
+      layout_x: n.layout_x,
+      layout_y: n.layout_y,
       updated_at: n.updated_at,
     })),
     people: view.people.map((p) => ({

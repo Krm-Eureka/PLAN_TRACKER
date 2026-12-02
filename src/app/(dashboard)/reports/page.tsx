@@ -1,4 +1,5 @@
 import { getServerSession } from "next-auth/next";
+import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
@@ -91,7 +92,7 @@ export default async function ReportsPage({
           parent_task_id: true, custom_data: true, created_at: true, updated_at: true,
         },
       }),
-      prisma.user.findMany(),
+      prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
       prisma.department.findMany()
     ]);
 

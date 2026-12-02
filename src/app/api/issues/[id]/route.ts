@@ -23,9 +23,9 @@ export async function PATCH(
     const { id } = await context.params;
     const parsed = await parseJson(req, issueUpdatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const status = String(body.status || "").trim();
-    const hasDetails = ["issue_type", "estimated_delay_days", "task_id"].some((k) => body[k] !== undefined);
+    const hasDetails = (["issue_type", "estimated_delay_days", "task_id"] as const).some((k) => body[k] !== undefined);
 
     // Issue Type / Estimated Delay / Activity (+ Notes when no status change)
     if (hasDetails || (!status && typeof body.resolution_note === "string")) {

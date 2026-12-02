@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, issueCreatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const projectId = String(body.project_id || body.project_code || "").trim();
     const description = String(body.description || "").trim();
 

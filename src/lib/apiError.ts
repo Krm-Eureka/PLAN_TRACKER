@@ -16,3 +16,24 @@ export function safeErrorMessage(error: unknown, fallback = "Internal Server Err
   if (isDbError) return fallback;
   return typeof e.message === "string" && e.message ? e.message : fallback;
 }
+
+/**
+ * error จาก unique constraint (Prisma P2002) — คืนข้อความที่มีชื่อฟิลด์/constraint ที่ชน หรือ null ถ้าไม่ใช่
+ * ใช้ตอบ 409 พร้อมข้อความที่ผู้ใช้เข้าใจ เมื่อสองคนสร้างของซ้ำพร้อมกัน (เดิมได้ 500 ทั่วไป)
+ *
+ * Prisma + driver adapter (pg) ไม่ได้ใส่ meta.target เสมอ บางครั้งอยู่ใน meta.driverAdapterError
+ * จึงรวม meta ทั้งก้อน + message ไว้ให้ค้นชื่อฟิลด์ได้
+ */
+export function uniqueViolationField(error: unknown): string | null {
+  const e = error as { code?: string; meta?: unknown; message?: unknown } | null;
+  if (!e || e.code !== "P2002") return null;
+  const meta = e.meta as { target?: unknown } | undefined;
+  const target = Array.isArray(meta?.target) ? meta!.target.join(",") : String(meta?.target ?? "");
+  let metaText = "";
+  try {
+    metaText = JSON.stringify(e.meta ?? {});
+  } catch {
+    metaText = "";
+  }
+  return [target, metaText, typeof e.message === "string" ? e.message : ""].join(" ").trim() || "unique";
+}

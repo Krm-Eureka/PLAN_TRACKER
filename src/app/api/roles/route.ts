@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     if ("error" in auth) return auth.error;
     const parsed = await parseJson(req, roleCreatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const role_name = String(body.role_name || "").replace(/\s+/g, " ").trim().slice(0, 50);
     if (!role_name) return NextResponse.json({ status: "error", message: "Enter a role name" }, { status: 400 });
     const exists = await prisma.role.findFirst({ where: { role_name: { equals: role_name, mode: "insensitive" } } });

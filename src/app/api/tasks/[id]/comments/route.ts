@@ -1,13 +1,16 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, canViewTask } from "@/lib/permissions";
+import { getSessionContext, canViewTask, sessionContextForUser } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { commentPayload, parseJson } from "@/lib/validation";
+
+type RouteCtx = { params: Promise<{ id: string }> };
 
 // GET comments for a task
 export async function GET(
   req: NextRequest,
-  { params }: { params: any }
+  { params }: RouteCtx
 ) {
   try {
     const session = await getSessionContext();
@@ -31,7 +34,7 @@ export async function GET(
     });
 
     return NextResponse.json({ status: "success", data: comments });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json({ status: "error", message: safeErrorMessage(error) }, { status: 500 });
   }
 }
@@ -39,7 +42,7 @@ export async function GET(
 // POST a new comment
 export async function POST(
   req: NextRequest,
-  { params }: { params: any }
+  { params }: RouteCtx
 ) {
   try {
     const session = await getSessionContext();
@@ -49,26 +52,27 @@ export async function POST(
     }
 
     const { id: task_id } = await params;
-    const body = await req.json();
-    const { content, mentions } = body;
+    const parsed = await parseJson(req, commentPayload);
+    if (!parsed.ok) return parsed.response;
+    const { content, mentions } = parsed.data;
 
-    if (!content || typeof content !== "string") {
-      return NextResponse.json({ status: "error", message: "Content is required" }, { status: 400 });
-    }
-    if (content.length > 5000) {
-      return NextResponse.json({ status: "error", message: "Comment too long (max 5000 characters)" }, { status: 400 });
-    }
     if (!session || !(await canViewTask(session, task_id))) {
       return NextResponse.json({ status: "error", message: "Task not found" }, { status: 404 });
     }
 
-    // mention ได้เฉพาะผู้ใช้ที่มีอยู่จริง ไม่เกิน 20 คน
-    const requestedMentions: string[] = Array.isArray(mentions)
-      ? Array.from(new Set(mentions.map((m: unknown) => String(m)).filter(Boolean))).slice(0, 20)
+    // mention ได้เฉพาะผู้ใช้ที่มีอยู่จริง ไม่เกิน 20 คน (zod ตัดซ้ำ/จำกัดจำนวนแล้ว)
+    const requestedMentions: string[] = mentions ?? [];
+    // แจ้งเตือนเฉพาะคนที่มีสิทธิ์เห็น task นี้ (ข้อความตัวอย่างในแจ้งเตือนต้องไม่รั่วไปแผนกอื่น)
+    const mentionedUsers = requestedMentions.length
+      ? await prisma.user.findMany({
+          where: { id: { in: requestedMentions } },
+          select: { id: true, email: true, name_en: true, name_th: true, department_id: true, division: true, role_system: true },
+        })
       : [];
-    const validMentionIds = requestedMentions.length
-      ? (await prisma.user.findMany({ where: { id: { in: requestedMentions } }, select: { id: true } })).map(u => u.id)
-      : [];
+    const validMentionIds: string[] = [];
+    for (const u of mentionedUsers) {
+      if (await canViewTask(sessionContextForUser(u), task_id)) validMentionIds.push(u.id);
+    }
 
     const comment = await prisma.taskComment.create({
       data: {
@@ -103,7 +107,7 @@ export async function POST(
     }
 
     return NextResponse.json({ status: "success", data: comment });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json({ status: "error", message: safeErrorMessage(error) }, { status: 500 });
   }
 }

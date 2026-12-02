@@ -1,6 +1,9 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { audit } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canEditTaskById } from "@/lib/permissions";
+import { planVisibility } from "@/lib/planAccess";
+import { addTaskAssignees, updatePlanCompanions } from "@/lib/assignmentSync";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { v7 as uuidv7 } from "uuid";
@@ -21,7 +24,8 @@ export async function POST(
 
     // 1. Fetch the plan row
     const foundPlan = await prisma.plan.findUnique({ where: { id: plan_id } });
-    if (!foundPlan) {
+    // join ได้เฉพาะแผนที่มองเห็นได้ (กติกาเดียวกับหน้า Weekly / GET /api/plans)
+    if (!foundPlan || !(await planVisibility(session!))(foundPlan)) {
       return NextResponse.json({ status: "error", message: "Plan not found" }, { status: 404 });
     }
 
@@ -36,44 +40,16 @@ export async function POST(
       return NextResponse.json({ status: "error", message: "Forbidden: This plan is linked to a task you do not have access to. Ask the plan owner to add you." }, { status: 403 });
     }
 
-    // 3. Add user to companions and update the Plan row
-    companionsList.push(user_id);
-    const newCompanions = companionsList.join(", ");
+    // 3. เพิ่มตัวเองเป็นผู้ร่วม (ล็อกแถว: คนอื่น join พร้อมกันชื่อไม่หาย + sync PlanMember)
+    await updatePlanCompanions(plan_id, (current) =>
+      current.some((c) => c.toLowerCase() === user_id.toLowerCase()) ? current : [...current, user_id]
+    );
 
-    await prisma.plan.update({
-      where: { id: plan_id },
-      data: { companions: newCompanions }
-    });
-
-    // 4. Sync with the linked Task (add user to assignee_id)
-    const task_id = foundPlan.task_id || "";
-    if (task_id) {
+    // 4. แผนที่ผูกงาน → เพิ่มเป็นผู้รับผิดชอบงาน (ล็อกแถวงาน + sync TaskAssignee)
+    let taskAssigneesAdded: string[] = [];
+    if (foundPlan.task_id) {
       try {
-        const task = await prisma.task.findUnique({ where: { id: task_id } });
-        if (task) {
-          const assigneeIds = (task.assignee_id || "").split(",").map((id: string) => id.trim()).filter(Boolean);
-
-          if (!assigneeIds.some((id: string) => id.toLowerCase() === user_id.toLowerCase())) {
-            assigneeIds.push(user_id);
-
-            const users = await prisma.user.findMany({
-              where: { id: { in: assigneeIds } }
-            });
-
-            const names = assigneeIds.map((id: string) => {
-              const found = users.find((u) => u.id === id);
-              return found?.name_en || found?.name_th || id;
-            });
-
-            await prisma.task.update({
-              where: { id: task_id },
-              data: {
-                assignee_id: assigneeIds.join(", "),
-                assignee_name: names.join(", ")
-              }
-            });
-          }
-        }
+        taskAssigneesAdded = await addTaskAssignees(foundPlan.task_id, [user_id]);
       } catch (taskErr) {
         console.error("Failed to sync task assignee on join:", taskErr);
       }
@@ -94,6 +70,15 @@ export async function POST(
         }
       });
     }
+
+    await audit(session!, {
+      action: "JOIN PLAN",
+      entity_type: "plan",
+      entity_id: plan_id,
+      project_id: foundPlan.project_id,
+      label: `${foundPlan.start_date || ""} · ${foundPlan.location || ""}`,
+      details: { task_id: foundPlan.task_id, task_assignees_added: taskAssigneesAdded },
+    });
 
     return NextResponse.json({ status: "success", message: "Joined plan successfully" });
   } catch (error: unknown) {

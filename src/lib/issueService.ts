@@ -5,10 +5,12 @@ import { projectCodeKey } from "@/utils/projectCode";
 import crypto from "crypto";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
-import { logActivity } from "@/lib/logger";
+import { audit, type LogSource } from "@/lib/logger";
 import { notifyNewIssue } from "@/lib/issueNotifyJob";
 import { canEditProject, type SessionContext } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
+import { isActiveAccount } from "@/lib/roles";
+import { uniqueViolationField } from "@/lib/apiError";
 import {
   ISSUE_STATUSES,
   MAX_ISSUE_DESCRIPTION_LENGTH,
@@ -44,6 +46,41 @@ export function activityTypeOf(customData: unknown): string | null {
   const tags = phaseTagsOf(customData);
   if (tags.length) return tags.join(", ");
   return taskTypeOf(customData);
+}
+
+/**
+ * ผู้แจ้งแก้/ปิดปัญหาของตัวเองได้ — เฉพาะเมื่อบัญชียังใช้งานได้
+ * (คนที่ถูกลดเป็น pending ต้องไม่ใช้สิทธิ์ "ผู้แจ้ง" เลี่ยงการตรวจ role)
+ */
+export function isActiveReporter(ctx: SessionContext, reportedById: string | null | undefined): boolean {
+  return Boolean(reportedById) && reportedById === ctx.id && isActiveAccount(ctx.id, ctx.role_system);
+}
+
+/** ฟิลด์ที่ชนเมื่อเกิด unique violation (P2002); null = ไม่ใช่ error ประเภทนี้ */
+const uniqueViolationTarget = uniqueViolationField;
+
+async function findIssueByLineMessage(lineMessageId: string): Promise<CreateIssueResult | null> {
+  const existing = await prisma.projectIssue.findUnique({
+    where: { line_message_id: lineMessageId },
+    include: { project: true },
+  });
+  if (!existing) return null;
+  return {
+    ok: true,
+    deduplicated: true,
+    issue: {
+      id: existing.id,
+      issue_code: existing.issue_code,
+      project_id: existing.project_id,
+      project_code: existing.project.project_code,
+      project_name: existing.project.project_name,
+      reporter_name: existing.reporter_name,
+      description: existing.description,
+      status: existing.status,
+      source: existing.source,
+      created_at: existing.created_at,
+    },
+  };
 }
 
 function generateIssueCode(): string {
@@ -107,28 +144,8 @@ export async function createProjectIssue(params: {
   }
 
   if (params.lineMessageId) {
-    const existing = await prisma.projectIssue.findUnique({
-      where: { line_message_id: params.lineMessageId },
-      include: { project: true },
-    });
-    if (existing) {
-      return {
-        ok: true,
-        deduplicated: true,
-        issue: {
-          id: existing.id,
-          issue_code: existing.issue_code,
-          project_id: existing.project_id,
-          project_code: existing.project.project_code,
-          project_name: existing.project.project_name,
-          reporter_name: existing.reporter_name,
-          description: existing.description,
-          status: existing.status,
-          source: existing.source,
-          created_at: existing.created_at,
-        },
-      };
-    }
+    const existing = await findIssueByLineMessage(params.lineMessageId);
+    if (existing) return existing;
   }
 
   const key = params.projectIdOrCode.trim();
@@ -166,25 +183,41 @@ export async function createProjectIssue(params: {
     : null;
   const activityType = activity ? activityTypeOf(activity.custom_data) : null;
 
-  const created = await prisma.projectIssue.create({
-    data: {
-      id: uuidv7(),
-      issue_code: generateIssueCode(),
-      project_id: project.id,
-      reported_by_id: params.ctx.id || null,
-      reporter_name: reporterName,
-      description: cleanDescription,
-      status: "Open",
-      source: params.source,
-      severity: params.severity || "normal",
-      line_message_id: params.lineMessageId || null,
-      reporter_line_id: params.reporterLineId || null,
-      issue_type: normalizeIssueType(params.issueType),
-      estimated_delay_days: params.estimatedDelayDays ?? null,
-      task_id: activity?.id ?? null,
-      activity_type: activityType,
-    },
+  const buildData = () => ({
+    id: uuidv7(),
+    issue_code: generateIssueCode(),
+    project_id: project.id,
+    reported_by_id: params.ctx.id || null,
+    reporter_name: reporterName,
+    description: cleanDescription,
+    status: "Open",
+    source: params.source,
+    severity: params.severity || "normal",
+    line_message_id: params.lineMessageId || null,
+    reporter_line_id: params.reporterLineId || null,
+    issue_type: normalizeIssueType(params.issueType),
+    estimated_delay_days: params.estimatedDelayDays ?? null,
+    task_id: activity?.id ?? null,
+    activity_type: activityType,
   });
+
+  // unique ชน: line_message_id = LINE ส่ง event ซ้ำพร้อมกัน → คืนรายการเดิม
+  //            issue_code      = รหัสสุ่มซ้ำกับของวันเดียวกัน → สุ่มใหม่ (สูงสุด 3 ครั้ง)
+  let created: Awaited<ReturnType<typeof prisma.projectIssue.create>> | null = null;
+  for (let attempt = 0; attempt < 3 && !created; attempt++) {
+    try {
+      created = await prisma.projectIssue.create({ data: buildData() });
+    } catch (e) {
+      const target = uniqueViolationTarget(e);
+      if (target === null) throw e;
+      if (params.lineMessageId && target.includes("line_message_id")) {
+        const existing = await findIssueByLineMessage(params.lineMessageId);
+        if (existing) return existing;
+      }
+      if (!target.includes("issue_code") || attempt === 2) throw e;
+    }
+  }
+  if (!created) throw new Error("Failed to create issue");
 
   // แจ้งหัวหน้าในกระดิ่งเว็บ (+ LINE ทันทีถ้าเครื่องหยุด) — ไม่ให้การแจ้งเตือนทำให้การบันทึกล้ม
   await notifyNewIssue({
@@ -198,12 +231,14 @@ export async function createProjectIssue(params: {
     reporter_name: reporterName,
   }).catch(() => undefined);
 
-  await logActivity(params.ctx.token, {
-    action: `CREATE ISSUE (${params.source})`,
+  await audit(params.ctx, {
+    action: "CREATE ISSUE",
+    entity_type: "issue",
+    entity_id: created.id,
     project_id: project.id,
-    project_name: `${project.project_code} · ${created.issue_code}`,
-    user_name: reporterName,
-    user_email: params.ctx.email,
+    label: `${project.project_code} · ${created.issue_code}`,
+    details: { severity: created.severity, issue_type: created.issue_type, description: created.description },
+    source: params.source,
   });
 
   return {
@@ -248,6 +283,10 @@ export async function updateProjectIssueStatus(params: {
   issueIdOrCode: string;
   newStatus: string;
   resolutionNote?: string;
+  /** ผู้แจ้งยกเลิกเพราะแจ้งผิด: ปิดโดยไม่นับว่า "แก้ไขแล้ว" (ไม่บันทึก resolved_at) */
+  cancelled?: boolean;
+  /** ช่องทางที่สั่ง (Activity Log) */
+  source?: LogSource;
 }): Promise<UpdateIssueStatusResult> {
   const normalized = normalizeIssueStatus(params.newStatus);
   if (!normalized) {
@@ -266,39 +305,76 @@ export async function updateProjectIssueStatus(params: {
     return { ok: false, status: 404, message: "Issue not found" };
   }
 
-  // เปลี่ยนสถานะได้เฉพาะคนแจ้ง หรือผู้ที่มีสิทธิ์แก้ไขโปรเจกต์นี้
-  const isReporter = Boolean(
-    params.ctx.id && found.reported_by_id && found.reported_by_id === params.ctx.id
-  );
-  if (!isReporter && !(await canEditProject(params.ctx, found.project))) {
+  // ผู้แก้โปรเจกต์: เปลี่ยนได้ทุกสถานะ
+  // ผู้แจ้งที่ไม่มีสิทธิ์แก้โปรเจกต์: ปิด (ยกเลิก) issue ของตัวเองได้อย่างเดียว
+  //   — กันการกด In Progress เองแล้ว acknowledged_at ดูเหมือนทีมรับเรื่อง / กด Resolved ปิดเองก่อนแก้จริง
+  const canEdit = await canEditProject(params.ctx, found.project);
+  const isReporter = isActiveReporter(params.ctx, found.reported_by_id);
+  if (!canEdit) {
+    if (!isReporter) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Forbidden: Only the reporter or project editors can change issue status.",
+      };
+    }
+    if (normalized !== "Closed" || found.status === "Resolved" || found.status === "Closed") {
+      return {
+        ok: false,
+        status: 403,
+        message: "ผู้แจ้งยกเลิก (ปิด) ปัญหาที่ตัวเองแจ้งได้เท่านั้น การรับเรื่อง/ปิดงานแก้ไขให้ทีมโปรเจกต์เปลี่ยนสถานะ",
+      };
+    }
+  }
+  // ผู้แจ้งปิดเอง (ไม่มีสิทธิ์แก้โปรเจกต์) = ยกเลิก
+  const cancelled = Boolean(params.cancelled) || (!canEdit && normalized === "Closed");
+
+  // สถานะเดิม และไม่มีหมายเหตุใหม่ → ไม่เขียน/ไม่บันทึก log ซ้ำ (เช่น กดปุ่มซ้ำตอนเน็ตช้า)
+  const noteChanged =
+    params.resolutionNote !== undefined &&
+    (params.resolutionNote.trim().slice(0, 2000) || null) !== (found.resolution_note || null);
+  if (normalized === found.status && !noteChanged) {
     return {
-      ok: false,
-      status: 403,
-      message: "Forbidden: Only the reporter or project editors can change issue status.",
+      ok: true,
+      issue: {
+        id: found.id,
+        issue_code: found.issue_code,
+        project_id: found.project_id,
+        project_code: found.project.project_code,
+        project_name: found.project.project_name,
+        status: found.status,
+        resolved_at: found.resolved_at,
+      },
     };
   }
 
-  const isResolved = normalized === "Resolved" || normalized === "Closed";
+  const isResolved = (normalized === "Resolved" || normalized === "Closed") && !cancelled;
   const updated = await prisma.projectIssue.update({
     where: { id: found.id },
     data: {
       status: normalized,
+      // ยกเลิก (แจ้งผิด) ไม่นับเป็น "แก้ไขแล้ว" → ไม่เข้าสรุป "แก้แล้ววันนี้" และ KPI เวลาแก้ไข
       resolved_at: isResolved ? found.resolved_at ?? new Date() : null,
-      // เวลารับเรื่องครั้งแรก (ใช้วัดเวลาตอบสนอง) ไม่ถูกล้างแม้เปิดกลับ
+      // เวลารับเรื่องครั้งแรก (ใช้วัดเวลาตอบสนอง) ไม่ถูกล้างแม้เปิดกลับ; บันทึกเฉพาะเมื่อทีมโปรเจกต์รับเรื่อง
       acknowledged_at:
-        found.acknowledged_at ?? (normalized !== "Open" ? new Date() : null),
+        found.acknowledged_at ?? (normalized !== "Open" && canEdit && !cancelled ? new Date() : null),
       ...(params.resolutionNote !== undefined
         ? { resolution_note: params.resolutionNote.trim().slice(0, 2000) || null }
         : {}),
     },
   });
 
-  await logActivity(params.ctx.token, {
-    action: "UPDATE ISSUE STATUS",
+  await audit(params.ctx, {
+    action: cancelled ? "CANCEL ISSUE" : "UPDATE ISSUE STATUS",
+    entity_type: "issue",
+    entity_id: found.id,
     project_id: found.project_id,
-    project_name: `${found.issue_code} -> ${normalized}`,
-    user_name: params.ctx.name_en || params.ctx.name_th || params.ctx.email,
-    user_email: params.ctx.email,
+    label: `${found.project.project_code} · ${found.issue_code}`,
+    details: {
+      status: { from: found.status, to: normalized },
+      ...(noteChanged ? { resolution_note: { from: found.resolution_note, to: params.resolutionNote } } : {}),
+    },
+    source: params.source || "WEB",
   });
 
   return {
@@ -330,7 +406,7 @@ export async function updateProjectIssueDetails(params: {
     include: { project: true },
   });
   if (!found) return { ok: false, status: 404, message: "Issue not found" };
-  const isReporter = Boolean(params.ctx.id && found.reported_by_id === params.ctx.id);
+  const isReporter = isActiveReporter(params.ctx, found.reported_by_id);
   if (!isReporter && !(await canEditProject(params.ctx, found.project))) {
     return { ok: false, status: 403, message: "Forbidden: Only the reporter or project editors can edit this issue." };
   }

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin } from "@/lib/adminGuard";
 import { invalidateProjectAccessCache } from "@/lib/permissions";
-import { logActivity } from "@/lib/logger";
+import { audit } from "@/lib/logger";
 
 /**
  * กำหนด role / แผนกของผู้ใช้ (แอดมิน) — มีผลภายใน 5 นาที (รอบ refresh ของ session)
@@ -20,8 +20,8 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 
     const parsed = await parseJson(req, userAccessPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
-    const data: { role_system?: string; department_id?: string | null } = {};
+    const body = parsed.data;
+    const data: { role_system?: string; role?: string; department_id?: string | null } = {};
 
     if (body.role_system !== undefined) {
       const name = String(body.role_system || "").trim();
@@ -31,6 +31,8 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
         return NextResponse.json({ status: "error", message: "You cannot change your own role" }, { status: 400 });
       }
       data.role_system = role.role_name;
+      // คอลัมน์ role เดิม (ยุค Google Sheets) ไม่ได้ใช้ตรวจสิทธิ์ — เขียนให้ตรงกับ role_system เสมอ กันข้อมูลสับสน
+      data.role = role.role_name;
     }
 
     if (body.department_id !== undefined) {
@@ -52,12 +54,16 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       select: { id: true, role_system: true, department_id: true },
     });
     invalidateProjectAccessCache();
-    await logActivity(auth.ctx.token, {
+    await audit(auth.ctx, {
       action: "UPDATE USER ACCESS",
-      project_id: "",
-      project_name: `${user.email}: role=${updated.role_system || "-"}, dept=${updated.department_id || "-"}`,
-      user_name: auth.ctx.name_en || auth.ctx.email,
-      user_email: auth.ctx.email,
+      entity_type: "user",
+      entity_id: id,
+      label: user.email,
+      // เก็บค่าก่อน → หลัง (เดิมเก็บแค่ค่าใหม่ ไม่รู้ว่าเปลี่ยนจากอะไร)
+      details: {
+        ...(data.role_system !== undefined ? { role_system: { from: user.role_system ?? null, to: updated.role_system } } : {}),
+        ...(data.department_id !== undefined ? { department_id: { from: user.department_id ?? null, to: updated.department_id } } : {}),
+      },
     });
     return NextResponse.json({ status: "success", data: updated });
   } catch (error: unknown) {

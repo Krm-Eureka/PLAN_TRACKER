@@ -85,6 +85,7 @@ export function LineConnectCard({
         not_configured: "LINE Login channel is not configured on the server",
         user_not_found: "Your user account was not found",
       suspended: "Your LINE access is suspended. Please contact the system administrator.",
+        no_access: "Your account has no access yet. Please contact the system administrator.",
         oauth_failed: "Could not connect with LINE Login. Try again or use a LINK- code",
       };
       showToast.error(msgMap[errFlag] || "Something went wrong connecting LINE");

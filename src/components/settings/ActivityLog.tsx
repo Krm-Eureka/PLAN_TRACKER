@@ -21,7 +21,7 @@ type LogRow = {
 
 type Filters = { from: string; to: string; actor: string; action: string; entity: string; source: string; q: string };
 
-const ENTITIES = ["project", "task", "issue", "user", "role", "customer", "line", "auth", "system"];
+const ENTITIES = ["project", "task", "issue", "plan", "user", "role", "customer", "line", "auth", "system"];
 const inputCls = "h-9 rounded-md border border-slate-200 bg-white px-2 text-sm";
 
 function DetailValue({ v }: { v: unknown }) {

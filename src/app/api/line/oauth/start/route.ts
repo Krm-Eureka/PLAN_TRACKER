@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/permissions";
+import { getSessionContext, isActiveContext } from "@/lib/permissions";
 import {
   LINE_OAUTH_COOKIE_NAME,
   LINE_OAUTH_TTL_SECONDS,
@@ -14,6 +14,10 @@ export async function GET(req: NextRequest) {
   const ctx = await getSessionContext();
   if (!ctx?.id) {
     return NextResponse.redirect(new URL("/auth/signin", req.url));
+  }
+  // บัญชีรออนุมัติ / ถูกลดสิทธิ์ เชื่อม LINE ไม่ได้
+  if (!isActiveContext(ctx)) {
+    return NextResponse.redirect(new URL("/settings?lineError=no_access", req.url));
   }
 
   if (!isLineLoginConfigured()) {

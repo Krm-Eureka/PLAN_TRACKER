@@ -4,7 +4,7 @@ import { parseJson, customerPayload } from "@/lib/validation";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
-import { safeErrorMessage } from "@/lib/apiError";
+import { safeErrorMessage, uniqueViolationField } from "@/lib/apiError";
 import { customerDisplayName, customerKey, customerMatches } from "@/utils/customerName";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, customerPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const names = {
       name_en: clean(body.name_en),
       name_th: clean(body.name_th),
@@ -102,6 +102,9 @@ export async function POST(req: NextRequest) {
     );
   } catch (error: unknown) {
     console.error("POST /api/customers error:", error);
+    if (uniqueViolationField(error)?.includes("normalized_name")) {
+      return NextResponse.json({ status: "error", message: "A customer with this name was just added. Refresh and pick it from the list." }, { status: 409 });
+    }
     return NextResponse.json(
       { status: "error", message: safeErrorMessage(error, "Failed to create customer") },
       { status: 500 }

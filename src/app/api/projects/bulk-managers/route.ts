@@ -4,8 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
 import { parseJson, zIdList } from "@/lib/validation";
-import { canEditProject, getSessionContext, invalidateProjectAccessCache, projectManagerIds } from "@/lib/permissions";
-import { logActivity } from "@/lib/logger";
+import { canEditProject, getRolePermissions, getSessionContext, invalidateProjectAccessCache, projectManagerIds } from "@/lib/permissions";
+import { audit } from "@/lib/logger";
 
 const payload = z.object({
   projectIds: z.preprocess(
@@ -46,14 +46,19 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // กติกาเดียวกับ PUT /api/projects/[id]: เปลี่ยนผู้รับผิดชอบได้เฉพาะสิทธิ์แก้โปรเจกต์ทั้งองค์กร
+    // หรือผู้ที่เป็นผู้รับผิดชอบปัจจุบันของโปรเจกต์นั้น (หัวหน้าแผนกที่ไม่ได้เป็นผู้รับผิดชอบเปลี่ยนไม่ได้)
+    const isGlobal = (await getRolePermissions(ctx)).projectEditScope === "GLOBAL";
+
     let updated = 0;
     const skipped: string[] = [];
     for (const p of projects) {
-      if (!(await canEditProject(ctx, p))) {
+      const current = projectManagerIds(p);
+      const mayChangeManagers = isGlobal || (Boolean(ctx.id) && current.includes(ctx.id));
+      if (!mayChangeManagers || !(await canEditProject(ctx, p))) {
         skipped.push(p.project_code || p.id);
         continue;
       }
-      const current = projectManagerIds(p);
       const next = mode === "replace" ? managerIds : [...new Set([...current, ...managerIds])];
       await prisma.$transaction(async (tx) => {
         await tx.projectManager.deleteMany({ where: { project_id: p.id } });
@@ -64,12 +69,13 @@ export async function POST(req: NextRequest) {
         await tx.project.update({ where: { id: p.id }, data: { manager_id: next[0] || "" } });
       });
       updated += 1;
-      await logActivity(ctx.token, {
+      await audit(ctx, {
         action: "UPDATE PROJECT MANAGERS",
+        entity_type: "project",
+        entity_id: p.id,
         project_id: p.id,
-        project_name: `${p.project_code} - ${p.project_name}`,
-        user_name: ctx.email,
-        user_email: ctx.email,
+        label: `${p.project_code} - ${p.project_name}`,
+        details: { managers: { from: current, to: next }, mode },
       });
     }
     const missing = projectIds.length - projects.length;

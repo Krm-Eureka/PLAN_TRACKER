@@ -50,7 +50,12 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
 
   const currentUserRole = session?.role_system?.toLowerCase() || '';
   const currentUserPosition = session?.position?.toLowerCase() || '';
+  // ปุ่มลบ: ใช้สิทธิ์ที่ server คำนวณ (can_delete) — กติกาเดียวกับ DELETE /api/tasks/[id]
+  // ถ้า server ไม่ได้ส่งมา (หน้าที่ยังไม่คำนวณ) ใช้เงื่อนไขเดิม
   const isAdminOrManager = isAdminRole(currentUserRole) || currentUserPosition.includes('md') || project?.manager_id === session?.id;
+  const selectedTaskData = selectedTask ? tasks.find((x) => x.id === selectedTask.id) : undefined;
+  const canDeleteSelected =
+    typeof selectedTaskData?.can_delete === "boolean" ? selectedTaskData.can_delete : isAdminOrManager;
 
   const toggleExpand = (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -426,7 +431,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
               <h3 className="text-lg font-semibold text-slate-800">Task Details</h3>
               <div className="flex gap-2 items-center">
-                {isAdminOrManager && (
+                {canDeleteSelected && (
                   <button 
                     onClick={() => {
                       setSelectedTask(null);

@@ -3,7 +3,7 @@ import { isUserLineSuspended, unlinkRichMenu } from "@/lib/lineAccess";
 import { v7 as uuidv7 } from "uuid";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext } from "@/lib/permissions";
+import { getSessionContext, isActiveContext } from "@/lib/permissions";
 import { generateLinkCode, getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { safeErrorMessage } from "@/lib/apiError";
@@ -78,6 +78,13 @@ export async function POST() {
       return NextResponse.json(
         { status: "error", message: "Unauthorized" },
         { status: 401 }
+      );
+    }
+    // บัญชีรออนุมัติ / ถูกลดสิทธิ์ ขอรหัสเชื่อม LINE ไม่ได้
+    if (!isActiveContext(ctx)) {
+      return NextResponse.json(
+        { status: "error", message: "Your account has no access yet. Please contact the system administrator." },
+        { status: 403 }
       );
     }
 

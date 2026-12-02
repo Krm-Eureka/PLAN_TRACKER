@@ -1,7 +1,8 @@
 import { getServerSession } from "next-auth/next"
+import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, getRolePermissions, getProjectAccess } from "@/lib/permissions"
+import { getSessionContext, getRolePermissions, getProjectAccess, canManageTask } from "@/lib/permissions"
 import { AlertCircle, ListTodo } from "lucide-react"
 
 import { TasksWorkspace } from "@/components/tasks/TasksWorkspace"
@@ -62,9 +63,18 @@ export default async function TasksPage({
         ],
         take: 5000,
       }),
-      prisma.user.findMany(),
+      prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
       prisma.project.findMany({
-        select: { id: true, project_code: true, project_name: true, color: true, department: true },
+        select: {
+          id: true,
+          project_code: true,
+          project_name: true,
+          color: true,
+          department: true,
+          manager_id: true,
+          managers: { select: { user_id: true } },
+          departments: { select: { department_id: true } },
+        },
       }),
       showAllClosed
         ? Promise.resolve(0)
@@ -136,6 +146,17 @@ export default async function TasksPage({
       });
     }
     void department;
+
+    // สิทธิ์ต่อ task (กติกาเดียวกับ server): ฟอร์มแก้งานล็อกช่องที่ผู้รับงานแก้ไม่ได้
+    if (ctx) {
+      const projectById = new Map(projectsRaw.map((p) => [p.id, p]));
+      mappedTasks = await Promise.all(
+        mappedTasks.map(async (t: any) => ({
+          ...t,
+          can_manage: await canManageTask(ctx, t, projectById.get(t.project_id) ?? null),
+        }))
+      );
+    }
 
     allTasks = mappedTasks;
 

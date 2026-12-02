@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { DeleteProjectModal } from './DeleteProjectModal';
 import { ProjectData } from '@/interfaces';
+import { useSession } from 'next-auth/react';
+import { isAdminRole } from '@/lib/roles';
 
 interface DeleteProjectButtonProps {
   project: ProjectData;
@@ -13,6 +15,10 @@ interface DeleteProjectButtonProps {
 
 export function DeleteProjectButton({ project, iconOnly }: DeleteProjectButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { data: session } = useSession();
+
+  // ลบโปรเจกต์ถาวรได้เฉพาะแอดมิน (server ตรวจซ้ำใน DELETE /api/projects/[id])
+  if (!isAdminRole(session?.role_system)) return null;
 
   return (
     <>

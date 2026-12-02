@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { findParentCycles } from "@/utils/taskTree";
 import { prisma } from "@/lib/prisma";
 import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin } from "@/lib/adminGuard";
@@ -14,7 +15,7 @@ export async function GET() {
     const auth = await requireUserAdmin();
     if ("error" in auth) return auth.error;
 
-    const [projects, departments, users, roles] = await Promise.all([
+    const [projects, departments, users, roles, taskLinks] = await Promise.all([
       prisma.project.findMany({
         where: { project_code: { not: "NONE" } },
         select: {
@@ -31,7 +32,19 @@ export async function GET() {
       prisma.department.findMany({ select: { id: true, department_id: true, name: true, department_name: true } }),
       prisma.user.findMany({ select: { id: true, email: true, name_th: true, department_id: true, role_system: true } }),
       prisma.role.findMany({ select: { role_name: true } }),
+      prisma.task.findMany({
+        where: { parent_task_id: { not: null } },
+        select: { id: true, parent_task_id: true, task_name: true, project_id: true },
+      }),
     ]);
+
+    // งานแม่-ลูกที่วนกัน (ข้อมูลเก่า) — แก้โดยตั้งงานแม่ของงานใดงานหนึ่งในวงให้ว่าง
+    const taskById = new Map(taskLinks.map((t) => [t.id, t]));
+    const codeOf = new Map(projects.map((p) => [p.id, p.project_code]));
+    const taskParentCycles = findParentCycles(taskLinks).map((cycle) => ({
+      project: codeOf.get(taskById.get(cycle[0])?.project_id || "") || taskById.get(cycle[0])?.project_id || "",
+      tasks: cycle.map((id) => taskById.get(id)?.task_name || id),
+    }));
 
     const unmatchedDepartments = projects
       .filter((p) => p.departments.length === 0)
@@ -55,6 +68,7 @@ export async function GET() {
         users_with_unknown_role: users
           .filter((u) => !u.role_system || !roleNames.has(u.role_system.toLowerCase()))
           .map((u) => `${u.name_th || u.email} (${u.role_system || "-"})`),
+        task_parent_cycles: taskParentCycles,
         line_quota: quota,
       },
     });

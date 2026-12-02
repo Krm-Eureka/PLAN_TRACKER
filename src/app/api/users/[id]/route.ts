@@ -1,7 +1,9 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { audit, changedFields } from "@/lib/logger";
 import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
+import { parseJson, userProfilePayload } from "@/lib/validation";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -23,7 +25,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ status: "error", message: "Forbidden: You can only edit your own profile" }, { status: 403 });
     }
 
-    const body = await req.json();
+    const parsed = await parseJson(req, userProfilePayload);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
     const existingUser = await prisma.user.findUnique({
       where: { id: userId }
@@ -50,6 +54,23 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     revalidatePath("/(dashboard)");
     revalidatePath("/projects");
     revalidatePath("/tasks");
+
+    const profileChanges = changedFields(existingUser as unknown as Record<string, unknown>, body as Record<string, unknown>, [
+      "name_th",
+      "name_en",
+      "nickname",
+      "telephone",
+      "color",
+    ]);
+    if (Object.keys(profileChanges).length) {
+      await audit(session, {
+        action: "UPDATE PROFILE",
+        entity_type: "user",
+        entity_id: userId,
+        label: existingUser.email,
+        details: profileChanges,
+      });
+    }
 
     return NextResponse.json({ status: "success", message: "Profile updated successfully" });
   } catch (error: unknown) {

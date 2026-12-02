@@ -1,5 +1,5 @@
 import { TaskData, ProjectData } from '@/interfaces';
-import { getEffectiveEndDate } from '@/utils/date';
+import { addDaysYMD, diffDaysYMD, getEffectiveEndDate, overdueDeadline, todayBangkok, toYMD } from '@/utils/date';
 import { isServiceTask } from '@/constants/taskTypes';
 
 import { 
@@ -40,21 +40,14 @@ export const getStatusPriority = (status: string) => {
  * @param status      Task status string
  * @param dueDateStr  due_date or update_date string (YYYY-MM-DD or any parseable format)
  */
-export function isTaskOverdue(status: string, dueDateStr?: string | null): boolean {
+export function isTaskOverdue(status: string, dueDateStr?: string | null, now: Date = new Date()): boolean {
   if (!dueDateStr) return false;
   if (isStatusExempt(status)) return false;
 
-  const due = new Date(dueDateStr);
-  if (isNaN(due.getTime())) return false;
-
-  // The deadline is 09:00 AM on the day AFTER the due date
-  // (e.g., if due date is 23rd, it becomes overdue on the 24th at 09:00 AM)
-  const deadline = new Date(due);
-  deadline.setDate(deadline.getDate() + 1);
-  deadline.setHours(9, 0, 0, 0);
-
-  const now = new Date();
-  
+  // เส้นตาย = 09:00 น. เวลาไทยของวันถัดจาก due (เช่น due วันที่ 23 → เลยกำหนดวันที่ 24 เวลา 09:00 น.)
+  // คำนวณเป็นเวลาไทยเสมอ: server (UTC) กับเบราว์เซอร์ได้ผลตรงกัน และอ่าน DD/MM/YYYY เดิมถูก
+  const deadline = overdueDeadline(dueDateStr);
+  if (!deadline) return false;
   return now > deadline;
 }
 
@@ -65,19 +58,18 @@ export function isTaskOverdue(status: string, dueDateStr?: string | null): boole
  *   - it is NOT exempt (done, hold, cancel, etc)
  *   - the current time is within `thresholdMinutes` of the deadline (09:00 AM next day)
  */
-export function isTaskNearOverdue(status: string, dueDateStr?: string | null, thresholdMinutes: number = 30): boolean {
+export function isTaskNearOverdue(
+  status: string,
+  dueDateStr?: string | null,
+  thresholdMinutes: number = 30,
+  now: Date = new Date()
+): boolean {
   if (!dueDateStr) return false;
   if (isStatusExempt(status)) return false;
 
-  const due = new Date(dueDateStr);
-  if (isNaN(due.getTime())) return false;
+  const deadline = overdueDeadline(dueDateStr);
+  if (!deadline) return false;
 
-  const deadline = new Date(due);
-  deadline.setDate(deadline.getDate() + 1);
-  deadline.setHours(9, 0, 0, 0);
-
-  const now = new Date();
-  
   // If already overdue, it's not "near overdue"
   if (now >= deadline) return false;
 
@@ -204,18 +196,22 @@ export function getAutoAdjustedPercent(oldStatus: string, newStatus: string, cur
  * If a task has children, its progress is the average of its non-cancelled children's progress.
  * If a task has no non-cancelled children, its progress is its direct percent_complete.
  */
-export function calculateTaskProgress(task: TaskData, allTasks: TaskData[]): number {
-  const children = allTasks.filter(t => 
-    t.parent_task_id === task.id && 
-    !isCancelStatus(t.status)
+export function calculateTaskProgress(task: TaskData, allTasks: TaskData[], visiting: Set<string> = new Set()): number {
+  // กันวนลูปของข้อมูลเก่า (A → B → A) — หน้า Gantt เรียกฟังก์ชันนี้กับทุกงาน
+  if (visiting.has(String(task.id))) return getTaskDirectProgress(task);
+  visiting.add(String(task.id));
+  const children = allTasks.filter(t =>
+    t.parent_task_id === task.id &&
+    !isCancelStatus(t.status) &&
+    !visiting.has(String(t.id))
   );
-  
+
   if (children.length === 0) {
     return getTaskDirectProgress(task);
   }
 
   const childrenProgressSum = children.reduce((sum, child) => {
-    return sum + calculateTaskProgress(child, allTasks);
+    return sum + calculateTaskProgress(child, allTasks, new Set(visiting));
   }, 0);
 
   return Math.round(childrenProgressSum / children.length);
@@ -403,6 +399,61 @@ export function isOnHoldStatus(status: string): boolean {
  * @param today          วันที่วันนี้ (YYYY-MM-DD) — ถ้าไม่ส่งจะใช้ new Date()
  * @returns { start_date, due_date } ถ้าควรอัปเดต หรือ null ถ้าไม่ใช่การออกจาก On Hold
  */
+/**
+ * คำนวณ สถานะ / % / วันที่เสร็จจริง / ล่าช้า ของ task ชุดเดียว ใช้ร่วมกันทุกช่องทาง
+ * (PUT /api/tasks/[id], API เปลี่ยนสถานะ, ปุ่มบน LINE, คำสั่ง LINE "อัปเดต <รหัส> <%>")
+ *
+ *  - Done → 100%, Cancel → 0%
+ *  - ใส่ % = 100 → Done; ใส่ % > 0 ขณะยัง To Do → In Progress
+ *  - เปลี่ยนสถานะโดยไม่ใส่ % → % ตาม getAutoAdjustedPercent
+ *  - วันที่เสร็จจริง: เพิ่งเป็น Done → วันนี้ (เวลาไทย); Done อยู่แล้ว → คงเดิม; ไม่ใช่ Done → ล้าง
+ *  - ล่าช้า: วันที่เสร็จจริง (หรือวันนี้ถ้ายังไม่เสร็จ) เลย due date; Cancel ไม่นับว่าล่าช้า
+ */
+export function taskProgressPatch(input: {
+  existing: { status: string | null; percent_complete: string | null; due_date: string | null; update_date: string | null };
+  /** สถานะใหม่ที่ normalize แล้ว (undefined = ไม่เปลี่ยน) */
+  status?: string;
+  /** % ที่ผู้ใช้ใส่ (undefined = ไม่ได้ใส่) */
+  percent?: number | string;
+  /** due date ใหม่ ถ้าแก้พร้อมกัน */
+  dueDate?: string | null;
+  today: string;
+}): { status: string; percent_complete: string; update_date: string | null; is_delay: boolean } {
+  const oldStatus = input.existing.status || "To Do";
+  let status = input.status || oldStatus;
+  const current = Number(input.existing.percent_complete) || 0;
+
+  const typed = input.percent === undefined || input.percent === "" ? undefined : Number(input.percent);
+  let percent: number;
+  if (typed !== undefined && !Number.isNaN(typed)) {
+    percent = Math.min(100, Math.max(0, Math.round(typed)));
+  } else if (status !== oldStatus) {
+    percent = getAutoAdjustedPercent(oldStatus, status, current);
+  } else {
+    percent = current;
+  }
+
+  const percentTyped = typed !== undefined && !Number.isNaN(typed);
+  if (isDoneStatus(status)) percent = 100;
+  else if (isCancelStatus(status)) percent = 0;
+  // "100% = Done" ใช้เฉพาะเมื่อผู้ใช้พิมพ์ % เอง — ไม่งั้นเปลี่ยน Done → On Hold จะเด้งกลับเป็น Done
+  else if (percent >= 100 && percentTyped) status = "Done";
+  // ออกจาก Done ไปสถานะที่ยังไม่จบ โดยไม่ได้พิมพ์ % → ไม่ค้างที่ 100% (ระดับเดียวกับ Review)
+  else if (percent >= 100) percent = 75;
+  else if (percent > 0 && isTodoStatus(status)) status = "In Progress";
+
+  const done = isDoneStatus(status);
+  const update_date = done
+    ? (isDoneStatus(oldStatus) && input.existing.update_date) || input.today
+    : null;
+
+  const due = toYMD(input.dueDate !== undefined ? input.dueDate : input.existing.due_date);
+  const finishedOrToday = toYMD(update_date || input.today);
+  const is_delay = !isCancelStatus(status) && Boolean(due) && Boolean(finishedOrToday) && finishedOrToday > due;
+
+  return { status, percent_complete: String(percent), update_date, is_delay };
+}
+
 export function getOnHoldResumeDates(
   oldStatus: string,
   newStatus: string,
@@ -417,17 +468,15 @@ export function getOnHoldResumeDates(
     return null;
   }
 
-  const todayStr = today ?? new Date().toISOString().split('T')[0];
+  // วันนี้ตามเวลาไทย (เดิมใช้ UTC → ช่วง 00:00–06:59 น. ได้วันเมื่อวาน)
+  const todayStr = today ?? todayBangkok();
 
-  // ถ้ามีทั้ง start_date และ due_date → คำนวณ due_date ใหม่จาก duration เดิม
-  if (currentStartDate && currentDueDate) {
-    const origStart = new Date(currentStartDate);
-    const origDue = new Date(currentDueDate);
-    const durationMs = origDue.getTime() - origStart.getTime();
-    const newDue = new Date(new Date(todayStr).getTime() + durationMs);
+  // ถ้ามีทั้ง start_date และ due_date → คำนวณ due_date ใหม่จาก duration เดิม (นับเป็นวัน)
+  const duration = diffDaysYMD(currentStartDate, currentDueDate);
+  if (currentStartDate && currentDueDate && duration !== null) {
     return {
       start_date: todayStr,
-      due_date: newDue.toISOString().split('T')[0],
+      due_date: addDaysYMD(todayStr, duration),
     };
   }
 

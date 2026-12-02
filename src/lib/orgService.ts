@@ -168,7 +168,8 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
 
   const result = await prisma.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('org_structure'))`;
+      // $executeRaw: pg_advisory_xact_lock คืนค่า void ซึ่ง $queryRaw อ่านไม่ได้ (Prisma 7 + adapter-pg)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('org_structure'))`;
       const { state: current } = await loadOrgState(tx);
 
       const stale = staleOrgOps(current, input.ops);

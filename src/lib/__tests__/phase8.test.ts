@@ -22,7 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/taskUpdater", () => ({ updateProjectAndParentTasks: h.recompute }));
 vi.mock("@/lib/logger", async (orig) => ({ ...(await orig<typeof import("@/lib/logger")>()), audit: h.audit }));
 vi.mock("@/lib/permissions", () => ({
-  getSessionContext: vi.fn(async () => ({ id: "u-me", token: "", email: "me@co.th", department: "IT", division: "", role_system: "member", isAdmin: false })),
+  getSessionContext: vi.fn(async () => ({ id: "u-me", token: "", email: "me@co.th", department: "IT", role_system: "member", isAdmin: false })),
   canEditTask: vi.fn(async () => true),
   canManageTask: h.canManage,
 }));

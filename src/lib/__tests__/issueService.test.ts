@@ -77,7 +77,7 @@ const asUserCtx: SessionContext = {
   name_en: "AS Staff",
   name_th: "พนักงาน AS",
   department: "AS",
-  division: "AS",
+  
   role_system: "member",
   isAdmin: false,
 };

@@ -12,6 +12,7 @@ import { TaskStatusPieChart } from "@/components/reports/TaskStatusPieChart";
 import { ProjectBarChart } from "@/components/reports/ProjectBarChart";
 import { isTaskOverdue, getTaskReportCategory } from '@/utils/status';
 import { isDoneStatus, isProgressStatus, isReviewStatus, isHoldStatus, isCancelStatus } from '@/constants/status';
+import { listAllDepartments } from "@/lib/departmentService"
 
 export const dynamic = 'force-dynamic';
 
@@ -93,16 +94,11 @@ export default async function ReportsPage({
         },
       }),
       prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
-      prisma.department.findMany()
+      listAllDepartments()
     ]);
 
     rawUsers = fetchedUsers;
-    departments = fetchedDepts.map((dept: any) => ({
-      id: dept.id,
-      department_id: dept.department_id,
-      department_name: dept.department_name,
-      name: dept.department_name
-    }));
+    departments = fetchedDepts;
 
     if (!myDept) {
       const me = rawUsers.find(u => (u.email || '').toLowerCase() === ctx.email.toLowerCase());
@@ -142,7 +138,7 @@ export default async function ReportsPage({
   }
 
   const deptName = (code: string) =>
-    departments.find(d => String(d.department_id).toLowerCase() === code || String(d.id).toLowerCase() === code)?.department_name || code;
+    departments.find(d => String(d.department_id).toLowerCase() === code || String(d.id).toLowerCase() === code)?.name || code;
   const scopeLabel = selected === 'all' ? 'all departments' : (deptName(selected) || 'your department');
   const myDeptName = selected === 'all' ? 'All' : deptName(selected);
 
@@ -159,7 +155,7 @@ export default async function ReportsPage({
             if (cat === 'OVERDUE' || cat === 'IN_PROGRESS' || cat === 'TO_DO' || cat === 'HOLD') open++;
           }
           const active = ps.filter((p: any) => !isDoneStatus(p.status) && !isCancelStatus(p.status)).length;
-          return { code, name: d.department_name || code, projects: ps.length, active, open, overdue };
+          return { code, name: d.name || code, projects: ps.length, active, open, overdue };
         })
         .filter(r => r.projects > 0)
         .sort((a, b) => b.projects - a.projects)

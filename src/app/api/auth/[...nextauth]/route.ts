@@ -146,13 +146,11 @@ export const authOptions: NextAuthOptions = {
             token.role_system = PENDING_ROLE;
             token.id = undefined;
             token.department = "";
-            token.division = "";
           }
 
           if (me) {
             token.id = me.id;
             token.department = me.department_id || "";
-            token.division = me.division || "";
             token.role_system = me.role_system || "member";
             token.name_en = me.name_en || "";
             token.name_th = me.name_th || "";
@@ -189,7 +187,6 @@ export const authOptions: NextAuthOptions = {
         session.error = token.error;
         session.id = token.id || "";
         session.department = token.department || "";
-        session.division = token.division || "";
         session.role_system = token.role_system || PENDING_ROLE;
         session.name_en = token.name_en || "";
         session.name_th = token.name_th || "";

@@ -21,6 +21,7 @@ import { TimelineActions } from "@/components/projects/TimelineActions"
 
 import { calculateProjectProgress } from "@/utils/status"
 import { formatDateDDMMYYYY } from "@/utils/date"
+import { listAssignableDepartments } from "@/lib/departmentService"
 
 export const dynamic = 'force-dynamic';
 
@@ -76,7 +77,7 @@ export default async function ProjectDetailsPage({
         }),
         prisma.projectDepartment.findMany({
           where: { project_id: fetchedProject.id },
-          select: { department: { select: { department_name: true, name: true } } },
+          select: { department: { select: { name: true } } },
         }),
         prisma.projectIssue.findMany({
           where: { project_id: fetchedProject.id, reported_by_id: ctx.id || "__none__" },
@@ -86,7 +87,7 @@ export default async function ProjectDetailsPage({
       ]);
       summary = {
         managers: mgrs.map((m) => shortPersonName(m.user)),
-        departments: depts.map((d) => d.department.department_name || d.department.name),
+        departments: depts.map((d) => d.department.name),
       };
       project = {
         id: fetchedProject.id,
@@ -138,7 +139,7 @@ export default async function ProjectDetailsPage({
           })
           .catch(() => []),
         prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
-        prisma.department.findMany()
+        listAssignableDepartments()
       ]);
 
       projectIssues = fetchedIssues.map((issue) => ({
@@ -198,11 +199,7 @@ export default async function ProjectDetailsPage({
       );
 
       users = fetchedUsers;
-      departments = fetchedDepartments.map((dept: any) => ({
-        id: dept.id,
-        name: dept.department_name || dept.name || "",
-        department_id: dept.department_id
-      }));
+      departments = fetchedDepartments;
     }
   } catch (error: unknown) {
     const err = error as Error;

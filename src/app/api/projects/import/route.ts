@@ -1,3 +1,4 @@
+import { departmentLabel, findAssignableDepartment, listAssignableDepartments } from "@/lib/departmentService";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson, importPayload } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
@@ -42,9 +43,9 @@ export async function POST(req: NextRequest) {
 
     const dept = String(body.department || "").trim();
     const department = dept
-      ? await prisma.department.findFirst({ where: { OR: [{ department_id: dept }, { id: dept }] } })
+      ? await findAssignableDepartment(dept)
       : null;
-    if (dept && !department) return NextResponse.json({ status: "error", message: "Department not found" }, { status: 400 });
+    if (dept && !department) return NextResponse.json({ status: "error", message: "Department not found or not selectable" }, { status: 400 });
 
     const existing = await prisma.project.findMany({ select: { project_code: true } });
     const groups = classifyRows(rows, existing.map((p) => p.project_code));
@@ -136,13 +137,13 @@ export async function GET() {
   }
   const [projects, departments] = await Promise.all([
     prisma.project.findMany({ select: { project_code: true } }),
-    prisma.department.findMany({ select: { department_id: true, department_name: true, name: true } }),
+    listAssignableDepartments(),
   ]);
   return NextResponse.json({
     status: "success",
     data: {
       codes: projects.map((p) => p.project_code),
-      departments: departments.map((d) => ({ department_id: d.department_id, label: d.department_name || d.name || d.department_id })),
+      departments: departments.map((d) => ({ department_id: d.department_id, label: departmentLabel(d) })),
     },
   });
 }

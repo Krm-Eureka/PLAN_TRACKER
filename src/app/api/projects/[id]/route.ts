@@ -119,7 +119,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       },
     });
     const allDepartments = await prisma.department.findMany({
-      select: { id: true, department_id: true, name: true, department_name: true },
+      select: { id: true, department_id: true, name: true },
     });
     const currentManagers = current ? projectManagerIds(current) : [];
     const currentDepts = current ? projectDepartmentCodes(current, allDepartments) : [];

@@ -68,7 +68,7 @@ export function hasProjectAccess(access: ProjectAccess, projectId: string): bool
  */
 export function resolveDepartmentCodes(
   raw: unknown,
-  departments: { id: string; department_id: string; name?: string | null; department_name?: string | null }[]
+  departments: { id: string; department_id: string; name?: string | null }[]
 ): { codes: string[]; unmatched: string[] } {
   const tokens = (Array.isArray(raw) ? raw : String(raw ?? "").split(","))
     .map((t) => String(t).trim())
@@ -81,8 +81,7 @@ export function resolveDepartmentCodes(
       (x) =>
         x.id.toLowerCase() === k ||
         x.department_id.toLowerCase() === k ||
-        (x.name || "").toLowerCase() === k ||
-        (x.department_name || "").toLowerCase() === k
+        (x.name || "").toLowerCase() === k
     );
     if (d) {
       if (!codes.includes(d.department_id)) codes.push(d.department_id);

@@ -29,7 +29,7 @@ async function loadPeople() {
       },
     }),
     prisma.role.findMany(),
-    prisma.department.findMany({ select: { id: true, department_id: true, name: true, department_name: true } }),
+    prisma.department.findMany({ select: { id: true, department_id: true, name: true } }),
     prisma.project.findMany({
       select: {
         id: true,

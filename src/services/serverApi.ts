@@ -37,9 +37,9 @@ const fetchDepartmentsFromDB = unstable_cache(
 export const fetchDepartments = async (_accessToken?: string) => {
   try {
     const depts = await fetchDepartmentsFromDB();
-    return depts.map((dept: { id: string; department_name: string | null; name?: string | null; department_id: string | null }) => ({
+    return depts.map((dept) => ({
       id: dept.id,
-      name: dept.department_name || dept.name,
+      name: dept.name,
       department_id: dept.department_id
     })).filter((dept: { id: string; name: string | null | undefined }) => dept.id && dept.name);
   } catch (error: any) {

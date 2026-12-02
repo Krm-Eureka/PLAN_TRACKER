@@ -51,7 +51,7 @@ import { GET as historyRoute } from "@/app/api/audit/[entityType]/[entityId]/rou
 import { decodeCursor, encodeCursor } from "@/utils/cursor";
 import { REDACTED } from "@/utils/sensitive";
 
-const me = { id: "u1", token: "", email: "a@co.th", department: "IT", division: "", role_system: "member", isAdmin: false };
+const me = { id: "u1", token: "", email: "a@co.th", department: "IT", role_system: "member", isAdmin: false };
 const logRow = (i: number, over: Record<string, unknown> = {}) => ({
   id: `0193-${String(i).padStart(4, "0")}`,
   created_at: new Date(Date.UTC(2026, 11, 2, 0, 0, 100 - i)),

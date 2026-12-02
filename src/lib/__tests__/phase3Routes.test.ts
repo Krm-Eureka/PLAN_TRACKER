@@ -69,7 +69,7 @@ import { POST as joinPlan } from "@/app/api/plans/[id]/join/route";
 import { POST as postComment } from "@/app/api/tasks/[id]/comments/route";
 import * as notificationsRoute from "@/app/api/notifications/route";
 
-const me = { id: "u-me", token: "", email: "me@co.th", name_en: "Me", department: "IT", division: "", role_system: "member", isAdmin: false };
+const me = { id: "u-me", token: "", email: "me@co.th", name_en: "Me", department: "IT", role_system: "member", isAdmin: false };
 const req = (method: string, body: unknown) =>
   new NextRequest("http://localhost/api/x", { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });

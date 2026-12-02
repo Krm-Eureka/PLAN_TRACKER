@@ -15,8 +15,8 @@ const users = [
   { id: "u-mem-hr", email: "hr@co.th", department_id: "HR", emp_id: "4" },
 ];
 const departments = [
-  { id: "d-it", department_id: "IT", department_name: "IT" },
-  { id: "d-hr", department_id: "HR", department_name: "HR" },
+  { id: "d-it", department_id: "IT", name: "IT" },
+  { id: "d-hr", department_id: "HR", name: "HR" },
 ];
 
 // โปรเจกต์สำหรับทดสอบสิทธิ์เห็น: p1 แผนก IT, p2 แผนก HR, p3 ร่วม IT+HR (ตารางใหม่), p4 ไม่มีแผนก/ไม่มีผู้รับผิดชอบ
@@ -31,9 +31,9 @@ const tasksForAccess = [{ project_id: "p2", assignee_id: "u-mem-it", assignees: 
 // ตาราง TaskAssignee: t9 มีผู้รับงานเฉพาะในตารางใหม่ (ฟิลด์เดิมว่าง)
 const taskAssigneeRows: Record<string, { user_id: string }[]> = { t9: [{ user_id: "u-mem-hr" }] };
 // แถว User จริงใน DB (ใช้กับ getSessionContext)
-const dbUsers: Record<string, { id: string; role_system: string | null; department_id: string; division: string; name_en: string; name_th: string }> = {
-  "mem@co.th": { id: "u-mem-it", role_system: "member", department_id: "IT", division: "", name_en: "Mem", name_th: "" },
-  "demoted@co.th": { id: "u-demoted", role_system: "pending", department_id: "IT", division: "", name_en: "Demoted", name_th: "" },
+const dbUsers: Record<string, { id: string; role_system: string | null; department_id: string; name_en: string; name_th: string }> = {
+  "mem@co.th": { id: "u-mem-it", role_system: "member", department_id: "IT", name_en: "Mem", name_th: "" },
+  "demoted@co.th": { id: "u-demoted", role_system: "pending", department_id: "IT", name_en: "Demoted", name_th: "" },
 };
 
 vi.mock("@/lib/prisma", () => ({
@@ -61,6 +61,7 @@ import { getServerSession } from "next-auth/next";
 import {
   canEditProject,
   canEditTask,
+  canManageOrg,
   canManageTask,
   getProjectAccess,
   getSessionContext,
@@ -73,7 +74,7 @@ import {
 
 const ctx = (id: string, role: string): SessionContext => {
   const u = users.find((x) => x.id === id)!;
-  return { id, token: "", email: u.email, department: u.department_id, division: "", role_system: role, isAdmin: role === "admin" };
+  return { id, token: "", email: u.email, department: u.department_id, role_system: role, isAdmin: role === "admin" };
 };
 
 const admin = ctx("u-admin", "admin");
@@ -106,6 +107,21 @@ describe("getRolePermissions", () => {
   it("a session with no user record gets no permissions, whatever its role says", async () => {
     expect(await getRolePermissions({ ...memIT, id: "", role_system: "member" })).toEqual(NONE);
     expect(await getRolePermissions({ ...admin, id: "" })).toEqual(NONE);
+  });
+});
+
+describe("canManageOrg (แก้ผังองค์กร)", () => {
+  it("admin or user_manage_scope GLOBAL only", async () => {
+    expect(await canManageOrg(admin)).toBe(true);
+    expect(await canManageOrg({ ...mgrIT, role_system: "admin", isAdmin: false })).toBe(true);
+    expect(await canManageOrg(mgrIT)).toBe(false);
+    expect(await canManageOrg(memIT)).toBe(false);
+  });
+
+  it("pending, missing user or no session cannot", async () => {
+    expect(await canManageOrg({ ...memIT, role_system: "pending", isAdmin: false })).toBe(false);
+    expect(await canManageOrg({ ...admin, id: "" })).toBe(false);
+    expect(await canManageOrg(null)).toBe(false);
   });
 });
 

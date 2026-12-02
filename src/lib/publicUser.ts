@@ -13,7 +13,6 @@ export const PUBLIC_USER_SELECT = {
   nickname: true,
   position: true,
   department_id: true,
-  division: true,
   email: true,
   role: true,
   role_system: true,

@@ -11,7 +11,6 @@ declare module "next-auth" {
     error?: string;
     id?: string;
     department?: string;
-    division?: string;
     role_system?: string;
     name_en?: string;
     name_th?: string;
@@ -30,7 +29,6 @@ declare module "next-auth/jwt" {
     error?: string;
     id?: string;
     department?: string;
-    division?: string;
     role_system?: string;
     name_en?: string;
     name_th?: string;

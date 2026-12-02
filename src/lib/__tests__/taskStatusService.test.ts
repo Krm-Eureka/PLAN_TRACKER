@@ -68,7 +68,7 @@ const ownerCtx: SessionContext = {
   name_en: "User One",
   name_th: "ผู้ใช้ 1",
   department: "IT",
-  division: "IT",
+  
   role_system: "member",
   isAdmin: false,
 };
@@ -133,7 +133,7 @@ describe("no-op status changes (double tap)", () => {
 
   it("setting the current status again writes and logs nothing", async () => {
     const res = await updateTaskStatusCore({
-      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", division: "", role_system: "member", isAdmin: false },
+      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", role_system: "member", isAdmin: false },
       taskId: "task-1",
       newStatus: "to do",
     });
@@ -149,7 +149,7 @@ describe("activity log (phase 8)", () => {
 
   it("records entity, before → after and the LINE channel", async () => {
     await updateTaskStatusCore({
-      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", division: "", role_system: "member", isAdmin: false },
+      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", role_system: "member", isAdmin: false },
       taskId: "task-1",
       newStatus: "In Progress",
       source: "LINE",

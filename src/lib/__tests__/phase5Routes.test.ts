@@ -30,7 +30,7 @@ vi.mock("@/lib/issueService", () => ({ updateProjectIssueStatus: vi.fn() }));
 vi.mock("@/lib/permissions", async (orig) => {
   const real = await orig<typeof import("@/lib/permissions")>();
   return {
-    getSessionContext: vi.fn(async () => ({ id: "u-pm", token: "", email: "pm@co.th", department: "IT", division: "", role_system: "manager", isAdmin: false })),
+    getSessionContext: vi.fn(async () => ({ id: "u-pm", token: "", email: "pm@co.th", department: "IT", role_system: "manager", isAdmin: false })),
     canEditTask: vi.fn(async () => true),
     canManageTask: vi.fn(async () => true),
     canEditProject: vi.fn(async () => true),
@@ -46,7 +46,7 @@ import { myTasksText, progressText } from "@/lib/lineCommands";
 
 const req = (body: unknown) => new NextRequest("http://localhost/api/x", { method: "PUT", body: JSON.stringify(body) });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
-const ctx = { id: "u-tech", token: "", email: "t@co.th", department: "IT", division: "", role_system: "member", isAdmin: false };
+const ctx = { id: "u-tech", token: "", email: "t@co.th", department: "IT", role_system: "member", isAdmin: false };
 const task = (over: Record<string, unknown> = {}) => ({
   id: "t1",
   project_id: "p1",

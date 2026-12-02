@@ -7,8 +7,8 @@ INSERT INTO "Role"(id, role_name, view_scope, project_edit_scope, task_edit_scop
   ('e2e-role-member',  'member',  'OWNED',  'OWNED',  'OWNED',  'NONE',   now())
 ON CONFLICT DO NOTHING;
 
-INSERT INTO "Department"(id, department_id, name, department_name, updated_at) VALUES
-  ('e2e-dept-1', 'dept-1', 'IT', 'IT', now())
+INSERT INTO "Department"(id, department_id, name, updated_at) VALUES
+  ('e2e-dept-1', 'dept-1', 'IT', now())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO "User"(id, emp_id, name_th, name_en, email, role_system, department_id, updated_at) VALUES

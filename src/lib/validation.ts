@@ -4,6 +4,7 @@ import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
+import { ORG_MAX_OPS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -347,4 +348,41 @@ export const auditExportQuery = auditFilterQuery.extend({
 export const auditHistoryQuery = z.object({
   cursor: z.string().max(500).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+// ---------------------------------------------------------------------------
+// ผังองค์กร
+// ---------------------------------------------------------------------------
+const zOrgName = z.string().trim().min(1, "Name is required").max(ORG_NAME_MAX, `Longer than ${ORG_NAME_MAX} characters`);
+const zOrgColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a #RRGGBB color").nullable();
+const zExpectedAt = z.string().max(40).nullish();
+
+export const orgOp = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("create_node"),
+    temp_id: z.string().startsWith("new:").max(60),
+    name: zOrgName,
+    node_type: z.enum(ORG_NODE_TYPES),
+    parent: zId.nullable(),
+    color: zOrgColor.optional(),
+    head_user_id: zId.nullable().optional(),
+  }),
+  z.object({
+    op: z.literal("update_node"),
+    department_id: zId,
+    expected_updated_at: zExpectedAt,
+    name: zOrgName.optional(),
+    node_type: z.enum(ORG_NODE_TYPES).optional(),
+    color: zOrgColor.optional(),
+    head_user_id: zId.nullable().optional(),
+    sort_order: z.number().int().min(0).max(100_000).optional(),
+  }),
+  z.object({ op: z.literal("move_node"), department_id: zId, parent: zId.nullable(), expected_updated_at: zExpectedAt }),
+  z.object({ op: z.literal("set_active"), department_id: zId, is_active: z.boolean(), expected_updated_at: zExpectedAt }),
+  z.object({ op: z.literal("move_person"), user_id: zId, department_id: zId, expected_updated_at: zExpectedAt }),
+]);
+
+export const orgChangeSetPayload = z.object({
+  reason: z.string().trim().min(3, "Please give a reason").max(ORG_REASON_MAX),
+  ops: z.array(orgOp).min(1, "No changes").max(ORG_MAX_OPS, `Up to ${ORG_MAX_OPS} changes at a time`),
 });

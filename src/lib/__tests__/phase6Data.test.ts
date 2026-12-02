@@ -25,7 +25,7 @@ vi.mock("@/app/api/auth/[...nextauth]/route", () => ({ authOptions: {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ audit: vi.fn(async () => {}), logActivity: vi.fn(async () => {}) }));
 vi.mock("@/lib/permissions", () => ({
-  getSessionContext: vi.fn(async () => ({ id: "u-me", token: "", email: "me@co.th", department: "IT", division: "", role_system: "admin", isAdmin: true })),
+  getSessionContext: vi.fn(async () => ({ id: "u-me", token: "", email: "me@co.th", department: "IT", role_system: "admin", isAdmin: true })),
   getRolePermissions: vi.fn(async () => ({ viewScope: "GLOBAL", projectEditScope: "GLOBAL", taskEditScope: "GLOBAL", userManageScope: "GLOBAL" })),
   canEditTaskById: vi.fn(async () => true),
   getProjectAccess: vi.fn(async () => ({ all: true })),

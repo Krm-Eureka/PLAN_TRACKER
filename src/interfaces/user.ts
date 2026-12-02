@@ -9,7 +9,6 @@ export interface UserData {
   position: string;
   department?: string;
   department_id?: string;
-  division: string;
   start_date: string;
   telephone: string;
   email: string;

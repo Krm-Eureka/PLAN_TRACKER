@@ -44,7 +44,7 @@ async function main() {
   // แผนกเจ้าของ: PROJECT CONTROL (ทุกแผนกเห็นรายชื่อได้อยู่แล้ว แก้ไขได้เฉพาะผู้รับผิดชอบ / manager ของ PC / Admin)
   const ownerName = process.env.OWNER_DEPT || "PROJECT CONTROL";
   const departments = (
-    await db.query(`select department_id from "Department" where upper(coalesce(department_name, name)) = upper($1)`, [ownerName])
+    await db.query(`select department_id from "Department" where upper(name) = upper($1)`, [ownerName])
   ).rows.map((r) => r.department_id as string);
   if (departments.length !== 1) throw new Error(`owner department not found: ${ownerName}`);
   const existingCustomers = (await db.query(`select id, normalized_name from "Customer"`)).rows as { id: string; normalized_name: string }[];

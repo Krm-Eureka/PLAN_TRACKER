@@ -49,7 +49,7 @@ export default async function WeeklyPage({
     prisma.user.findMany({ select: { id: true, name_en: true, name_th: true, email: true, department_id: true } }),
   ]);
   const departments = await prisma.department.findMany({
-    select: { id: true, department_id: true, name: true, department_name: true },
+    select: { id: true, department_id: true, name: true },
   });
 
   // สิทธิ์เดียวกับหน้าอื่น: เห็น task ถ้าเห็นโปรเจกต์ของมัน หรือ assignee อยู่ในขอบเขตที่เห็นได้

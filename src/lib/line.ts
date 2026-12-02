@@ -195,7 +195,6 @@ export function buildLineSessionContext(user: {
   name_en: string;
   name_th: string;
   department_id: string | null;
-  division: string | null;
   role_system: string | null;
 }): SessionContext {
   return {
@@ -205,7 +204,6 @@ export function buildLineSessionContext(user: {
     name_en: user.name_en,
     name_th: user.name_th,
     department: user.department_id || "",
-    division: user.division || "",
     role_system: user.role_system || "member",
     isAdmin: isAdminRole(user.role_system),
   };

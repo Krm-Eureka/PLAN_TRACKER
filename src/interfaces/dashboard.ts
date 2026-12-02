@@ -3,7 +3,8 @@ import { ProjectData } from './project';
 import { UserData } from './user';
 
 export interface StatCardsProps {
-  tasks: TaskData[];
+  /** ตัวเลข task นับจาก task ทั้งหมดในขอบเขต (getTaskStats) */
+  taskStats: { inProgressTasks: number; completedTasks: number; overdueTasks: number };
   projects: ProjectData[];
 }
 

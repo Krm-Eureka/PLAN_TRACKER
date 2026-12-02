@@ -2,29 +2,18 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { ProjectData, TaskData } from "@/interfaces"
 import { AlertCircle, AlertTriangle, Clock } from "lucide-react"
 import Link from "next/link"
-import { parseSafeDate } from "@/utils/date"
-import { isStatusExempt } from "@/utils/status"
+import { selectOverdueTasks } from "@/utils/dashboardStats"
 
 interface NeedsAttentionProps {
   projects: ProjectData[]
+  /** task ทั้งหมดในขอบเขต — แสดงแค่ 5 รายการแรก แต่ตัวเลขนับจากทั้งหมด */
   tasks: TaskData[]
 }
 
 export function NeedsAttention({ projects, tasks }: NeedsAttentionProps) {
   const overdueProjects = projects.filter(p => p.status === 'OVER DUE')
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  const overdueTasks = tasks.filter(t => {
-    if (isStatusExempt(t.status || '')) {
-      return false
-    }
-    const due = parseSafeDate(t.due_date)
-    if (!due) return false
-    due.setHours(0, 0, 0, 0)
-    return due < today
-  })
+  const overdueTasks = selectOverdueTasks(tasks)
 
   const hasIssues = overdueProjects.length > 0 || overdueTasks.length > 0
 

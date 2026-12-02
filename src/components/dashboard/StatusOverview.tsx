@@ -1,46 +1,19 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { TaskData } from "@/interfaces"
 import { PieChart } from "lucide-react"
-import { isDateOverdue } from "@/utils/date"
-import { isDoneStatus, isHoldStatus, isReviewStatus, isProgressStatus, isCancelStatus } from "@/constants/status"
+import { TaskStatusBreakdown } from "@/utils/dashboardStats"
 
 interface StatusOverviewProps {
-  tasks: TaskData[];
+  /** ตัวเลขแยกสถานะ นับจาก task ทั้งหมดในขอบเขต (ไม่รวม Cancel) */
+  breakdown: TaskStatusBreakdown;
   title?: string;
 }
 
-export function StatusOverview({ tasks, title = "Team Tasks Status" }: StatusOverviewProps) {
-  const activeTasks = tasks.filter(t => !isCancelStatus(t.status));
-
-  const total = activeTasks.length;
+export function StatusOverview({ breakdown, title = "Team Tasks Status" }: StatusOverviewProps) {
+  const { total, done, inProgress, hold, overdue, review, todo } = breakdown;
 
   if (total === 0) {
     return null;
   }
-
-  let done = 0;
-  let inProgress = 0;
-  let hold = 0;
-  let overdue = 0;
-  let review = 0;
-  let todo = 0;
-
-  activeTasks.forEach(t => {
-    const s = (t.status || '').toLowerCase();
-    if (isDoneStatus(t.status)) {
-      done++;
-    } else if (isHoldStatus(t.status)) {
-      hold++;
-    } else if (s.includes('over') || s.includes('late') || isDateOverdue(t.due_date)) {
-      overdue++;
-    } else if (isReviewStatus(t.status)) {
-      review++;
-    } else if (isProgressStatus(t.status)) {
-      inProgress++;
-    } else {
-      todo++;
-    }
-  });
 
   const pDone = (done / total) * 100;
   const pInProgress = (inProgress / total) * 100;

@@ -14,7 +14,7 @@ import {
   X,
   PieChart,
   Kanban,
-  FolderKanban, CalendarRange, GanttChartSquare, AlertTriangle } from 'lucide-react';
+  FolderKanban, CalendarRange, GanttChartSquare, AlertTriangle, Network } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,7 @@ const navigation = [
   { name: 'Issue Log', href: '/issues', icon: AlertTriangle },
   { name: 'Team Calendar', href: '/weekly', icon: CalendarRange },
   { name: 'Timeline', href: '/timeline', icon: GanttChartSquare },
+  { name: 'Org Chart', href: '/org', icon: Network },
   { name: 'Reports', href: '/reports', icon: PieChart, managerOnly: true },
 ];
 

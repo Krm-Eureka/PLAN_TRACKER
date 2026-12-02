@@ -20,6 +20,7 @@ import { Pagination } from "@/components/ui/Pagination"
 import { ProjectListTable } from "@/components/projects/ProjectListTable"
 import { LayoutGrid, List, Search } from "lucide-react"
 import { isDoneStatus, isCancelStatus, isHoldStatus } from "@/constants/status"
+import { listAssignableDepartments } from "@/lib/departmentService"
 
 export const dynamic = 'force-dynamic';
 
@@ -77,15 +78,11 @@ export default async function ProjectsPage({
         },
       }),
       prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
-      prisma.department.findMany(),
+      listAssignableDepartments(),
     ]);
 
     users = fetchedUsers;
-    departments = fetchedDepts.map((dept: any) => ({
-      id: dept.id,
-      name: dept.department_name,
-      department_id: dept.department_id
-    }));
+    departments = fetchedDepts;
 
     const canSee = (id: string) => access.all || access.ids.has(id);
     let rows = index.map((p) => ({

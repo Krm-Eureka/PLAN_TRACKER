@@ -63,6 +63,9 @@ jobs:
       - name: Check Log append-only trigger
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_log_append_only.sql
 
+      - name: Check Department tree guards
+        run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_department_tree.sql
+
       - name: Seed E2E data
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/seed-e2e.sql
 

@@ -151,7 +151,7 @@ describe("LINE message builders", () => {
       name_en: "Admin",
       name_th: "แอดมิน",
       department_id: "IT",
-      division: "IT",
+      
       role_system: "Super Admin",
     });
     expect(ctx.isAdmin).toBe(true);

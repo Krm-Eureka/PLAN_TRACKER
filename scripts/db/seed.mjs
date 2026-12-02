@@ -28,9 +28,9 @@ const roles = [
   ["seed-role-member", "member", "OWNED", "OWNED", "OWNED", "NONE"],
 ];
 const departments = [
-  ["seed-dept-it", "SEED-IT", "IT", "IT"],
-  ["seed-dept-hr", "SEED-HR", "HR", "HR"],
-  ["seed-dept-fin", "SEED-FIN", "Finance", "Finance"],
+  ["seed-dept-it", "SEED-IT", "IT"],
+  ["seed-dept-hr", "SEED-HR", "HR"],
+  ["seed-dept-fin", "SEED-FIN", "Finance"],
 ];
 // id, emp_id, name_en, email, role, department_id
 const users = [
@@ -66,12 +66,12 @@ try {
       [id, name, view, proj, task, userm]
     );
   }
-  for (const [id, deptId, name, deptName] of departments) {
+  for (const [id, deptId, name] of departments) {
     await client.query(
-      `INSERT INTO "Department"(id, department_id, name, department_name, updated_at)
-       VALUES ($1,$2,$3,$4,now())
-       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, department_name = EXCLUDED.department_name, updated_at = now()`,
-      [id, deptId, name, deptName]
+      `INSERT INTO "Department"(id, department_id, name, updated_at)
+       VALUES ($1,$2,$3,now())
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+      [id, deptId, name]
     );
   }
   for (const [id, empId, nameEn, email, role, dept] of users) {

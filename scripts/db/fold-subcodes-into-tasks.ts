@@ -39,7 +39,7 @@ async function main() {
       from "Project" p
       join "ProjectDepartment" pd on pd.project_id = p.id
       join "Department" d on d.department_id = pd.department_id
-      where upper(coalesce(d.department_name, d.name)) = 'PROJECT CONTROL'
+      where upper(d.name) = 'PROJECT CONTROL'
         and not exists (select 1 from "Task" t where t.project_id = p.id)
         and not exists (select 1 from "ProjectIssue" i where i.project_id = p.id)
         and not exists (select 1 from "Plan" pl where pl.project_id = p.id)
@@ -47,7 +47,7 @@ async function main() {
   ).rows;
   const all: { id: string; project_code: string }[] = (await db.query(`select id, project_code from "Project"`)).rows;
   const pcDept = (
-    await db.query(`select department_id from "Department" where upper(coalesce(department_name, name)) = 'PROJECT CONTROL'`)
+    await db.query(`select department_id from "Department" where upper(name) = 'PROJECT CONTROL'`)
   ).rows[0].department_id as string;
 
   // จัดกลุ่มตามรหัสหลัก เฉพาะรายการที่มีเลขย่อย

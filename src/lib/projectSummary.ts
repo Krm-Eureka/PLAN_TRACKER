@@ -1,6 +1,6 @@
 import { projectDepartmentCodes, projectManagerIds } from "@/lib/permissions";
 
-type DeptLight = { id: string; department_id: string; department_name?: string | null; name?: string | null };
+type DeptLight = { id: string; department_id: string; name?: string | null };
 
 /**
  * ข้อมูลโปรเจกต์ที่ส่งให้ผู้ที่ "เห็นแค่สรุป" (โปรเจกต์แผนกอื่นในหน้ารายชื่อโปรเจกต์)

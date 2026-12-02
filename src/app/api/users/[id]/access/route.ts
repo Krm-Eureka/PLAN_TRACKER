@@ -5,6 +5,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { requireUserAdmin } from "@/lib/adminGuard";
 import { invalidateProjectAccessCache } from "@/lib/permissions";
 import { audit } from "@/lib/logger";
+import { findAssignableDepartment } from "@/lib/departmentService";
 
 /**
  * กำหนด role / แผนกของผู้ใช้ (แอดมิน) — มีผลภายใน 5 นาที (รอบ refresh ของ session)
@@ -40,10 +41,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       if (!code) {
         data.department_id = null;
       } else {
-        const dept = await prisma.department.findFirst({
-          where: { OR: [{ department_id: code }, { id: code }] },
-        });
-        if (!dept) return NextResponse.json({ status: "error", message: "Department not found" }, { status: 400 });
+        // เลือกได้เฉพาะแผนก/ทีมที่เปิดอยู่ (ไม่ใช่บริษัท/ฝ่าย) — กติกาเดียวกับผังองค์กร
+        const dept = await findAssignableDepartment(code);
+        if (!dept) return NextResponse.json({ status: "error", message: "Department not found or not selectable" }, { status: 400 });
         data.department_id = dept.department_id;
       }
     }

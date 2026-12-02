@@ -21,7 +21,6 @@ WHERE trim(a.raw) <> ''
     SELECT 1 FROM "Department" d
     WHERE lower(d.department_id) = lower(trim(a.raw))
        OR lower(d.id) = lower(trim(a.raw))
-       OR lower(COALESCE(d.department_name, '')) = lower(trim(a.raw))
        OR lower(d.name) = lower(trim(a.raw))
   )
 ORDER BY p.project_code;

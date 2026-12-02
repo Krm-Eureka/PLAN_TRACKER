@@ -71,7 +71,7 @@ vi.mock("@/lib/issueNotifyJob", () => ({
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/webhooks/line/route";
 
-const activeUser = { id: "u1", email: "u1@co.th", name_en: "U1", name_th: "", department_id: "IT", division: "", role_system: "member" };
+const activeUser = { id: "u1", email: "u1@co.th", name_en: "U1", name_th: "", department_id: "IT", role_system: "member" };
 const account = (over: Record<string, unknown> = {}) => ({
   id: "la1",
   line_user_id: "L1",

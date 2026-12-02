@@ -66,7 +66,7 @@ export async function POST(
     const mentionedUsers = requestedMentions.length
       ? await prisma.user.findMany({
           where: { id: { in: requestedMentions } },
-          select: { id: true, email: true, name_en: true, name_th: true, department_id: true, division: true, role_system: true },
+          select: { id: true, email: true, name_en: true, name_th: true, department_id: true, role_system: true },
         })
       : [];
     const validMentionIds: string[] = [];

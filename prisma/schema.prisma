@@ -16,7 +16,6 @@ model User {
   position      String?
   department_id String?
   department    Department? @relation(fields: [department_id], references: [department_id])
-  division      String?
   start_date    String?
   telephone     String?
   email         String      @unique
@@ -30,30 +29,46 @@ model User {
   updated_at    DateTime    @updatedAt
 
   // Reverse relations
-  managed_projects Project[]        @relation("ProjectManager")
-  plans            Plan[]           @relation("PlanOwner")
-  notifications    Notification[]
-  task_comments    TaskComment[]
-  task_assignments TaskAssignee[]
-  plan_memberships PlanMember[]
-  line_account     LineAccount?
-  line_link_tokens LineLinkToken[]
-  reported_issues  ProjectIssue[]   @relation("IssueReporter")
-  project_managers ProjectManager[]
-  digest_logs      DigestLog[]
+  managed_projects   Project[]        @relation("ProjectManager")
+  plans              Plan[]           @relation("PlanOwner")
+  notifications      Notification[]
+  task_comments      TaskComment[]
+  task_assignments   TaskAssignee[]
+  plan_memberships   PlanMember[]
+  line_account       LineAccount?
+  line_link_tokens   LineLinkToken[]
+  reported_issues    ProjectIssue[]   @relation("IssueReporter")
+  project_managers   ProjectManager[]
+  digest_logs        DigestLog[]
+  headed_departments Department[]     @relation("DepartmentHead")
 }
 
+/// โหนดในผังองค์กร (บริษัท / ฝ่าย / แผนก / ทีม) — ตารางเดิมของแผนก ขยายเป็นต้นไม้
+/// พนักงานและโปรเจกต์ผูกได้เฉพาะโหนด DEPARTMENT / TEAM ที่ active (ดู src/constants/org.ts)
 model Department {
-  id              String   @id // UUIDv7 generated in app
-  department_id   String   @unique
-  name            String
-  department_name String?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  id                   String      @id // UUIDv7 generated in app
+  department_id        String      @unique
+  name                 String
+  parent_department_id String? // โหนดแม่ (Department.department_id) — ห้ามวน (ตรวจใน service + trigger)
+  parent               Department? @relation("DepartmentTree", fields: [parent_department_id], references: [department_id], onDelete: Restrict)
+  node_type            String      @default("DEPARTMENT") // COMPANY | DIVISION | DEPARTMENT | TEAM
+  head_user_id         String? // หัวหน้าของโหนด (แสดงผลอย่างเดียว ไม่ให้สิทธิ์เพิ่ม)
+  head                 User?       @relation("DepartmentHead", fields: [head_user_id], references: [id], onDelete: SetNull)
+  sort_order           Int         @default(0)
+  color                String?
+  is_active            Boolean     @default(true) // ปิดแทนการลบ
+  layout_x             Float?
+  layout_y             Float?
+  created_at           DateTime    @default(now())
+  updated_at           DateTime    @updatedAt
 
   // Reverse relations
   users    User[]
   projects ProjectDepartment[]
+  children Department[]        @relation("DepartmentTree")
+
+  @@index([parent_department_id])
+  @@index([head_user_id])
 }
 
 model Project {
@@ -321,21 +336,21 @@ model LineLinkToken {
 }
 
 model ProjectIssue {
-  id              String    @id // UUIDv7 generated in app
-  issue_code      String    @unique
-  project_id      String
-  project         Project   @relation(fields: [project_id], references: [id], onDelete: Cascade)
-  reported_by_id  String?
-  reported_by     User?     @relation("IssueReporter", fields: [reported_by_id], references: [id], onDelete: SetNull)
-  reporter_name   String
-  description     String    @db.Text
-  status          String    @default("Open")
-  source          String    @default("WEB")
-  line_message_id String?   @unique
-  severity        String    @default("normal") // "stop" = เครื่องหยุด, "impact" = กระทบการผลิต, "normal"
-  acknowledged_at DateTime? // ครั้งแรกที่มีคนรับเรื่อง (In Progress)
-  resolution_note String?   @db.Text
-  service_task_id String? // task งาน Service ที่สร้างจากปัญหานี้
+  id                   String    @id // UUIDv7 generated in app
+  issue_code           String    @unique
+  project_id           String
+  project              Project   @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  reported_by_id       String?
+  reported_by          User?     @relation("IssueReporter", fields: [reported_by_id], references: [id], onDelete: SetNull)
+  reporter_name        String
+  description          String    @db.Text
+  status               String    @default("Open")
+  source               String    @default("WEB")
+  line_message_id      String?   @unique
+  severity             String    @default("normal") // "stop" = เครื่องหยุด, "impact" = กระทบการผลิต, "normal"
+  acknowledged_at      DateTime? // ครั้งแรกที่มีคนรับเรื่อง (In Progress)
+  resolution_note      String?   @db.Text
+  service_task_id      String? // task งาน Service ที่สร้างจากปัญหานี้
   task_id              String? // Activity ID: งานที่เกี่ยวกับปัญหา
   task                 Task?     @relation("IssueTask", fields: [task_id], references: [id], onDelete: SetNull)
   activity_type        String? // Activity Type: ประเภท/tag ของงานตอนแจ้ง
@@ -343,9 +358,9 @@ model ProjectIssue {
   issue_type           String? // mechanical | electrical | program | part | customer | other
   estimated_delay_days Int? // ประเมินว่าทำให้ล่าช้ากี่วัน
   photo_url            String? // ยังไม่ใช้ (รูปแนบ)
-  resolved_at     DateTime?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @updatedAt
+  resolved_at          DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
 
   @@index([project_id])
   @@index([status])

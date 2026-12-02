@@ -1,0 +1,80 @@
+import { test, expect } from '@playwright/test';
+
+// ผังองค์กร (เฟส 2a) — โหมดทดสอบ login เป็น Super Admin (แก้ผังได้)
+// การทดสอบที่ "บันทึก" ผังรันเฉพาะใน CI (Postgres ชั่วคราว) — เครื่อง dev ชี้ไป DB จริง จึงข้าม
+
+test.describe('Org Chart API', () => {
+  test('GET returns the tree and edit rights', async ({ request }) => {
+    const res = await request.get('/api/org');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['cache-control']).toContain('no-store');
+    const body = await res.json();
+    expect(Array.isArray(body.nodes)).toBe(true);
+    expect(Array.isArray(body.people)).toBe(true);
+    expect(body.can_edit).toBe(true);
+  });
+
+  test('POST rejects bad payloads and rule breaks without writing', async ({ request }) => {
+    expect((await request.post('/api/org/changes', { data: { reason: '', ops: [] } })).status()).toBe(400);
+    expect((await request.post('/api/org/changes', { data: { reason: 'e2e check', ops: [{ op: 'drop_table' }] } })).status()).toBe(400);
+
+    // หน่วยเป็นแม่ของตัวเองไม่ได้ → 422
+    const { nodes } = await (await request.get('/api/org')).json();
+    test.skip(!nodes.length, 'no units in this database');
+    const id = nodes[0].department_id;
+    const res = await request.post('/api/org/changes', { data: { reason: 'e2e check', ops: [{ op: 'move_node', department_id: id, parent: id }] } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).issues.length).toBeGreaterThan(0);
+  });
+});
+
+test.describe('Org Chart UI', () => {
+  test.beforeEach(async ({ page }) => {
+    // MainLayout จะ signOut ถ้าไม่มี session ฝั่ง client — จำลอง session ของผู้ทดสอบ
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({
+        json: { user: { name: 'Test Admin', email: 'admin@test.com', id: 'test-admin-id' }, expires: '9999-12-31T23:59:59.999Z' },
+      }),
+    );
+  });
+
+  test('shows the tree read-only until Edit is pressed', async ({ page }) => {
+    await page.goto('/org');
+    await expect(page.getByRole('heading', { name: 'Org Chart' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Organization chart' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add unit' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Add unit' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Review & save \(0\)/ })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  });
+
+  test('add a unit, review with a reason and save', async ({ page }) => {
+    test.skip(!process.env.CI, 'writes to the database — CI only');
+    const name = `E2E Team ${Date.now()}`;
+    await page.goto('/org');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Add unit' }).click();
+
+    const editor = page.getByRole('dialog', { name: 'Add a unit' });
+    await editor.getByLabel('Name').fill(name);
+    await editor.getByLabel('Type').selectOption('TEAM');
+    await editor.getByRole('button', { name: 'Add', exact: true }).click();
+
+    await expect(page.getByTestId(`org-node-${name}`)).toBeVisible();
+    await page.getByRole('button', { name: /Review & save \(1\)/ }).click();
+
+    const review = page.getByRole('dialog', { name: /Review 1 change/ });
+    await expect(review.getByText(name)).toBeVisible();
+    await expect(review.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    await review.getByLabel(/Reason/).fill('e2e: add a team');
+    await review.getByRole('button', { name: 'Save changes' }).click();
+
+    await expect(review).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    await expect(page.getByTestId(`org-node-${name}`)).toBeVisible();
+  });
+});

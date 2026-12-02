@@ -17,7 +17,6 @@ export interface SessionContext {
   name_en?: string;
   name_th?: string;
   department: string;
-  division: string;
   role_system: string;
   isAdmin: boolean;
 }
@@ -37,7 +36,6 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       name_en: "Test Admin",
       name_th: "เทส แอดมิน",
       department: "dept-1",
-      division: "HQ",
       role_system: "Super Admin",
       isAdmin: true,
     };
@@ -70,7 +68,6 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       name_en: session.user.name || "",
       name_th: "",
       department: "",
-      division: "",
       role_system: PENDING_ROLE,
       isAdmin: false,
     };
@@ -84,7 +81,6 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     name_en: fresh?.name_en || session.name_en || session.user.name || "",
     name_th: fresh?.name_th || session.name_th || "",
     department: (fresh ? fresh.department_id : session.department) || "",
-    division: (fresh ? fresh.division : session.division) || "",
     role_system: role,
     isAdmin: isAdminRole(role),
   };
@@ -94,7 +90,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
 async function loadUserForSession(email: string) {
   return prisma.user.findUnique({
     where: { email: email.toLowerCase() },
-    select: { id: true, role_system: true, department_id: true, division: true, name_en: true, name_th: true },
+    select: { id: true, role_system: true, department_id: true, name_en: true, name_th: true },
   });
 }
 
@@ -105,7 +101,6 @@ export function sessionContextForUser(user: {
   name_en?: string | null;
   name_th?: string | null;
   department_id?: string | null;
-  division?: string | null;
   role_system?: string | null;
 }): SessionContext {
   const role = user.role_system || "member";
@@ -116,7 +111,6 @@ export function sessionContextForUser(user: {
     name_en: user.name_en || "",
     name_th: user.name_th || "",
     department: user.department_id || "",
-    division: user.division || "",
     role_system: role,
     isAdmin: isAdminRole(role),
   };
@@ -170,7 +164,7 @@ async function getCachedDeptsLight() {
     return deptsLightCache.data;
   }
   try {
-    const depts = await prisma.department.findMany({ select: { id: true, department_id: true, department_name: true } });
+    const depts = await prisma.department.findMany({ select: { id: true, department_id: true, name: true } });
     deptsLightCache = { data: depts, timestamp: now };
     return depts;
   } catch (e) {
@@ -314,7 +308,7 @@ type ProjectAccessRow = {
   departments: { department_id: string }[];
 };
 
-type DeptLight = { id: string; department_id: string; department_name?: string | null; name?: string | null };
+type DeptLight = { id: string; department_id: string; name?: string | null };
 type UserLight = { id: string | null; email: string | null; department_id: string | null };
 
 const accessCache = new Map<string, { at: number; access: ProjectAccess }>();
@@ -425,6 +419,7 @@ export function invalidateProjectAccessCache() {
   // role/แผนกอาจเปลี่ยนด้วย — ล้าง cache เบาของ instance นี้ด้วย
   rolesCache = null;
   usersLightCache = null;
+  deptsLightCache = null;
 }
 
 export async function canViewProject(ctx: SessionContext, projectId: string): Promise<boolean> {
@@ -641,4 +636,14 @@ export async function canViewAuditTrail(ctx: SessionContext | null | undefined):
   if (!isActiveContext(ctx)) return false;
   if (ctx.isAdmin) return true;
   return (await getRolePermissions(ctx)).viewScope === "GLOBAL";
+}
+
+/**
+ * แก้ผังองค์กรได้หรือไม่: แอดมิน หรือ role ที่จัดการผู้ใช้ได้ทั้งองค์กร (user_manage_scope = GLOBAL)
+ * (ดูผังได้ทุกคนที่บัญชีใช้งานได้)
+ */
+export async function canManageOrg(ctx: SessionContext | null | undefined): Promise<boolean> {
+  if (!isActiveContext(ctx)) return false;
+  if (ctx.isAdmin) return true;
+  return (await getRolePermissions(ctx)).userManageScope === "GLOBAL";
 }

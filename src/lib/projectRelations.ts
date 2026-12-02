@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
 import { customerDisplayName } from "@/utils/customerName";
+import { listAssignableDepartments } from "@/lib/departmentService";
 
 /**
  * อ่านค่าความสัมพันธ์ของโปรเจกต์จากฟอร์ม (แผนก / ผู้รับผิดชอบหลายคน / ลูกค้า / โปรเจกต์อ้างอิง)
@@ -38,9 +39,8 @@ export async function resolveProjectRelations(body: Record<string, unknown>, sel
   } = {};
 
   if (body.department !== undefined || body.departments !== undefined) {
-    const departments = await prisma.department.findMany({
-      select: { id: true, department_id: true, name: true, department_name: true },
-    });
+    // ผูกโปรเจกต์ได้เฉพาะแผนก/ทีมที่เปิดอยู่ — ค่าที่เป็นบริษัท/ฝ่าย/หน่วยที่ปิดแล้วจะถูกรายงานเป็น unmatched
+    const departments = await listAssignableDepartments();
     const { codes, unmatched } = resolveDepartmentCodes(body.departments ?? body.department, departments);
     result.departmentCodes = codes;
     result.unmatchedDepartments = unmatched;

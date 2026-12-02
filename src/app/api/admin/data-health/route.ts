@@ -29,7 +29,7 @@ export async function GET() {
           manager_id: true,
         },
       }),
-      prisma.department.findMany({ select: { id: true, department_id: true, name: true, department_name: true } }),
+      prisma.department.findMany({ select: { id: true, department_id: true, name: true } }),
       prisma.user.findMany({ select: { id: true, email: true, name_th: true, department_id: true, role_system: true } }),
       prisma.role.findMany({ select: { role_name: true } }),
       prisma.task.findMany({

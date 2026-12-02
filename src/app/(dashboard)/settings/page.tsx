@@ -9,6 +9,7 @@ import { LineConnectCard, type LineLinkStatus } from "@/components/settings/Line
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { NotificationPrefs } from "@/components/settings/NotificationPrefs";
 import { ActivityLog } from "@/components/settings/ActivityLog";
+import { departmentLabel, listAllDepartments, listAssignableDepartments } from "@/lib/departmentService";
 
 const SCOPE_LABEL: Record<RbacScope, string> = {
   GLOBAL: "Whole organization",
@@ -68,12 +69,10 @@ export default async function SettingsPage() {
   const isUserAdmin = perms.userManageScope === "GLOBAL";
   const canViewAudit = await canViewAuditTrail(ctx);
 
-  const [me, departments, adminUsers, lineStatusPair] = await Promise.all([
+  const [me, departments, assignableDepartments, adminUsers, lineStatusPair] = await Promise.all([
     prisma.user.findUnique({ where: { email: ctx.email.toLowerCase() } }),
-    prisma.department.findMany({
-      select: { department_id: true, department_name: true, name: true },
-      orderBy: { department_id: "asc" },
-    }),
+    listAllDepartments(),
+    isUserAdmin ? listAssignableDepartments() : Promise.resolve([]),
     isUserAdmin
       ? prisma.user.findMany({
           select: {
@@ -115,7 +114,7 @@ export default async function SettingsPage() {
   };
 
   const deptName =
-    departments.find((d) => d.department_id === (me?.department_id || ctx.department))?.department_name ||
+    departments.find((d) => d.department_id === (me?.department_id || ctx.department))?.name ||
     me?.department_id ||
     "-";
 
@@ -203,9 +202,9 @@ export default async function SettingsPage() {
               ...u,
               line: line_account ? { display_name: line_account.display_name, suspended: Boolean(line_account.suspended_at) } : null,
             }))}
-            departments={departments.map((d) => ({
+            departments={assignableDepartments.map((d) => ({
               department_id: d.department_id,
-              label: d.department_name || d.name || d.department_id,
+              label: departmentLabel(d),
             }))}
           />
         </section>

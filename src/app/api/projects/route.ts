@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
     }
     if (perms.projectEditScope !== "GLOBAL") {
       const departments = await prisma.department.findMany({
-        select: { id: true, department_id: true, name: true, department_name: true },
+        select: { id: true, department_id: true, name: true },
       });
       const mine = resolveDepartmentCodes(ctx.department || "", departments).codes[0];
       if (!mine) {

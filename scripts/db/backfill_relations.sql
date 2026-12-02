@@ -17,7 +17,7 @@ WHERE trim(a.raw) <> ''
 ON CONFLICT DO NOTHING;
 
 -- 2) Project.department → ProjectDepartment
---    (ค่าในสตริงเป็นได้ทั้ง Department.department_id, Department.id, department_name หรือ name)
+--    (ค่าในสตริงเป็นได้ทั้ง Department.department_id, Department.id หรือ name)
 INSERT INTO "ProjectDepartment" (project_id, department_id)
 SELECT DISTINCT p.id, d.department_id
 FROM "Project" p
@@ -25,7 +25,6 @@ CROSS JOIN LATERAL unnest(string_to_array(COALESCE(p.department, ''), ',')) AS a
 JOIN "Department" d
   ON lower(d.department_id) = lower(trim(a.raw))
   OR lower(d.id) = lower(trim(a.raw))
-  OR lower(COALESCE(d.department_name, '')) = lower(trim(a.raw))
   OR lower(d.name) = lower(trim(a.raw))
 WHERE trim(a.raw) <> ''
 ON CONFLICT DO NOTHING;

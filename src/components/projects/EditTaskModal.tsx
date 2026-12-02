@@ -1,4 +1,5 @@
 "use client"
+import { AuditHistory } from "@/components/shared/AuditHistory";
 import { PhaseTagPicker } from "@/components/tasks/PhaseTags";
 import { phaseTagsOf } from "@/constants/phaseTags";
 
@@ -63,7 +64,7 @@ export function EditTaskModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [userSearch, setUserSearch] = useState('')
   const [mounted, setMounted] = useState(false)
-  const [activeTab, setActiveTab] = useState<'details' | 'discussion'>('details')
+  const [activeTab, setActiveTab] = useState<'details' | 'discussion' | 'history'>('details')
 
   useEffect(() => {
     setMounted(true)
@@ -207,6 +208,17 @@ export function EditTaskModal({
             onClick={() => setActiveTab('discussion')}
           >
             Discussion
+          </button>
+          <button
+            type="button"
+            className={`py-3 px-4 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === 'history'
+                ? 'border-emerald-600 text-emerald-700'
+                : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+            }`}
+            onClick={() => setActiveTab('history')}
+          >
+            History
           </button>
         </div>
 
@@ -427,10 +439,12 @@ export function EditTaskModal({
             </Button>
           </div>
         </form>
-        ) : (
+        ) : activeTab === 'discussion' ? (
           <div className="flex-1 overflow-hidden">
             <TaskDiscussion taskId={formData.id} />
           </div>
+        ) : (
+          <AuditHistory entityType="task" entityId={formData.id} className="p-6 overflow-y-auto flex-1" />
         )}
 
       </div>

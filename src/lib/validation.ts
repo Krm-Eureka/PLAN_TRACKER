@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
+import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -63,6 +64,27 @@ export async function parseJson<T extends z.ZodTypeAny>(
           message: `Invalid data: ${errors.map((e) => `${e.field || "body"} (${e.message})`).join(", ")}`,
           errors,
         },
+        { status: 400 }
+      ),
+    };
+  }
+  return { ok: true, data: r.data };
+}
+
+/** อ่าน query string + ตรวจ schema; ผิด → ตอบ 400 */
+export function parseQuery<T extends z.ZodTypeAny>(
+  sp: URLSearchParams,
+  schema: T
+): { ok: true; data: z.infer<T> } | { ok: false; response: NextResponse } {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of sp.entries()) if (v !== "") raw[k] = v;
+  const r = schema.safeParse(raw);
+  if (!r.success) {
+    const errors = r.error.issues.map((i) => ({ field: i.path.join("."), message: i.message }));
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { status: "error", message: `Invalid query: ${errors.map((e) => `${e.field || "query"} (${e.message})`).join(", ")}`, errors },
         { status: 400 }
       ),
     };
@@ -290,4 +312,39 @@ export const importPayload = z.object({
     )
     .min(1, "No rows")
     .max(500, "Up to 500 rows at a time"),
+});
+
+// ---------------------------------------------------------------------------
+// Audit Trail
+// ---------------------------------------------------------------------------
+const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/** ตัวกรองของ /api/admin/activity, /tail, /export */
+export const auditFilterQuery = z.object({
+  from: zDay.optional(),
+  to: zDay.optional(),
+  actor: zId.optional(),
+  action: z.string().trim().max(100).optional(),
+  entity: z.enum(LOG_ENTITIES).optional(),
+  source: z.enum(LOG_SOURCES).optional(),
+  project: zId.optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+export const auditListQuery = auditFilterQuery.extend({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const auditTailQuery = auditFilterQuery.extend({
+  since: z.string().min(1).max(500),
+});
+
+export const auditExportQuery = auditFilterQuery.extend({
+  format: z.enum(["csv", "xlsx"]).default("csv"),
+});
+
+export const auditHistoryQuery = z.object({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
 });

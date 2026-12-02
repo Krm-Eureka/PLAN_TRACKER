@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
-import { Bell, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
+import { Bell, History, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
+import { canViewAuditTrail, getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
 import { getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineConnectCard, type LineLinkStatus } from "@/components/settings/LineConnectCard";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { NotificationPrefs } from "@/components/settings/NotificationPrefs";
+import { ActivityLog } from "@/components/settings/ActivityLog";
 
 const SCOPE_LABEL: Record<RbacScope, string> = {
   GLOBAL: "Whole organization",
@@ -65,6 +66,7 @@ export default async function SettingsPage() {
 
   const perms = await getRolePermissions(ctx);
   const isUserAdmin = perms.userManageScope === "GLOBAL";
+  const canViewAudit = await canViewAuditTrail(ctx);
 
   const [me, departments, adminUsers, lineStatusPair] = await Promise.all([
     prisma.user.findUnique({ where: { email: ctx.email.toLowerCase() } }),
@@ -196,6 +198,7 @@ export default async function SettingsPage() {
           </h2>
           <AdminPanel
             myUserId={ctx.id}
+            canViewAudit={canViewAudit}
             users={adminUsers.map(({ line_account, ...u }) => ({
               ...u,
               line: line_account ? { display_name: line_account.display_name, suspended: Boolean(line_account.suspended_at) } : null,
@@ -205,6 +208,17 @@ export default async function SettingsPage() {
               label: d.department_name || d.name || d.department_id,
             }))}
           />
+        </section>
+      )}
+
+      {!isUserAdmin && canViewAudit && (
+        <section className="space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <History className="w-5 h-5 text-emerald-600" /> Activity log
+          </h2>
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <ActivityLog />
+          </div>
         </section>
       )}
     </div>

@@ -60,6 +60,9 @@ jobs:
       - name: Apply migrations to CI database
         run: npx prisma migrate deploy
 
+      - name: Check Log append-only trigger
+        run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_log_append_only.sql
+
       - name: Seed E2E data
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/seed-e2e.sql
 

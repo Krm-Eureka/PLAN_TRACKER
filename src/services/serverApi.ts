@@ -120,20 +120,3 @@ export async function fetchPlans(_accessToken?: string): Promise<any[]> {
 }
 
 // Logs
-const fetchLogsFromDB = unstable_cache(
-  async () => {
-    const { prisma } = await import('@/lib/prisma');
-    return prisma.log.findMany({ orderBy: { created_at: 'desc' }, take: 200 });
-  },
-  ['logs-recent'],
-  { revalidate: 30, tags: ['logs'] }
-);
-
-export async function fetchActivityLogs(_accessToken?: string): Promise<any[]> {
-  try {
-    return (await fetchLogsFromDB()) as any[];
-  } catch (error) {
-    console.error("DB Error (Logs):", error);
-    return [];
-  }
-}

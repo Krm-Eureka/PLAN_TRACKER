@@ -13,7 +13,8 @@ const StatusOverview = dynamic(() => import("@/components/dashboard/StatusOvervi
 const RecentTasks = dynamic(() => import("@/components/dashboard/RecentTasks").then(mod => mod.RecentTasks), { loading: () => <div className="h-64 animate-pulse bg-slate-100 rounded-xl"></div> })
 
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
-import { fetchProjects, fetchRecentTasks, fetchTeamWorkload, fetchPlans, fetchActivityLogs } from "@/services/serverApi"
+import { fetchProjects, fetchRecentTasks, fetchTeamWorkload, fetchPlans } from "@/services/serverApi"
+import { recentActivityFor } from "@/lib/auditLogService"
 import { TaskData, ProjectData, UserData } from "@/interfaces"
 import { startOfWeek, endOfWeek, parseISO, isWithinInterval } from "date-fns"
 import { isStatusExempt } from "@/utils/status"
@@ -45,7 +46,8 @@ export default async function Dashboard() {
         fetchProjects(token),
         fetchTeamWorkload(token),
         fetchPlans(token),
-        fetchActivityLogs(token),
+        // กฎเดียวกับ Audit Trail: ผู้ดู Audit ได้เห็นทั้งหมด, คนอื่นเห็นโปรเจกต์ที่ตัวเองเห็น + สิ่งที่ตัวเองทำ
+        recentActivityFor(session, 50).catch((e) => { console.error("Dashboard activity error:", e); return []; }),
         import("@/services/serverApi").then(m => m.fetchDepartments(token))
       ]);
 
@@ -195,13 +197,6 @@ export default async function Dashboard() {
         user_name: (log.user_email && emailToName[log.user_email.toLowerCase()]) ? emailToName[log.user_email.toLowerCase()] : (log.user_name || log.user_email)
       }));
 
-      if (myDept && !isSuperUser) {
-        const deptEmails = new Set(users.map(u => (u.email || '').toLowerCase()).filter(Boolean));
-        logs = logs.filter(l => {
-          if (!l.user_email) return false;
-          return deptEmails.has(l.user_email.toLowerCase());
-        });
-      }
     }
   } catch (error) {
     console.error("Dashboard fetch error:", error);

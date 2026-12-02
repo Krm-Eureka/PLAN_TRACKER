@@ -632,3 +632,13 @@ export async function canViewTask(ctx: SessionContext, taskId: string): Promise<
   }
   return false;
 }
+
+/**
+ * ดู Audit Trail ทั้งระบบได้หรือไม่: บัญชีใช้งานได้ และเป็นแอดมิน หรือ role มี view_scope = GLOBAL
+ * (ผู้ใช้ทั่วไปดูได้เฉพาะ "ประวัติการแก้ไข" ของโปรเจกต์/งาน/Issue ที่ตัวเองเห็น)
+ */
+export async function canViewAuditTrail(ctx: SessionContext | null | undefined): Promise<boolean> {
+  if (!isActiveContext(ctx)) return false;
+  if (ctx.isAdmin) return true;
+  return (await getRolePermissions(ctx)).viewScope === "GLOBAL";
+}

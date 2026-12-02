@@ -24,7 +24,7 @@ function many(n: number, partial: Partial<TaskData>): TaskData[] {
 // เวลาอ้างอิงคงที่ เพื่อให้กฎ overdue (เลย 09:00 วันถัดจาก due) ทดสอบได้แน่นอน
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
+  vi.setSystemTime(new Date("2026-12-02T12:00:00+07:00"));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -82,14 +82,18 @@ describe("countTaskStatusBreakdown", () => {
     });
   });
 
-  // หมายเหตุ: ไม่ทดสอบขอบ 09:00 ตรง ๆ เพราะ parseSafeDate อ่าน "YYYY-MM-DD" เป็น UTC
-  // ผลจึงต่างกันตาม timezone ของเครื่อง (CI = UTC, เครื่อง dev = UTC+7) — ใช้วันที่ห่างพอแทน
-  it("counts a not-done task as overdue only once its due date has clearly passed", () => {
-    const tasks = [
-      task({ status: "In Progress", due_date: "2026-11-28" }),
-      task({ status: "In Progress", due_date: "2026-12-05" }),
-    ];
-    expect(countTaskStatusBreakdown(tasks)).toMatchObject({ overdue: 1, inProgress: 1 });
+  // เวลาอ้างอิงระบุเป็นเวลาไทยตรง ๆ (+07:00) → ผลเหมือนกันไม่ว่าเครื่องรันอยู่ timezone ไหน (CI = UTC)
+  it("a task due yesterday becomes overdue at 09:00 Bangkok time today", () => {
+    const tasks = [task({ status: "In Progress", due_date: "2026-12-01" })];
+    expect(countTaskStatusBreakdown(tasks, new Date("2026-12-02T08:59:00+07:00")).overdue).toBe(0);
+    expect(countTaskStatusBreakdown(tasks, new Date("2026-12-02T09:01:00+07:00")).overdue).toBe(1);
+  });
+
+  it("uses the pinned system time when no 'now' is passed", () => {
+    vi.setSystemTime(new Date("2026-12-02T08:00:00+07:00"));
+    expect(countTaskStatusBreakdown([task({ status: "In Progress", due_date: "2026-12-01" })]).overdue).toBe(0);
+    vi.setSystemTime(new Date("2026-12-02T09:30:00+07:00"));
+    expect(countTaskStatusBreakdown([task({ status: "In Progress", due_date: "2026-12-01" })]).overdue).toBe(1);
   });
 });
 
@@ -173,7 +177,7 @@ describe("scopeTasksToDepartment", () => {
 
 describe("selectOverdueTasks", () => {
   it("returns non-exempt tasks whose due date is before today", () => {
-    const now = new Date(2026, 11, 2, 12, 0, 0);
+    const now = new Date("2026-12-02T12:00:00+07:00");
     const overdue = selectOverdueTasks([
       task({ id: "late", status: "In Progress", due_date: "2026-12-01" }),
       task({ id: "today", status: "In Progress", due_date: "2026-12-02" }),
@@ -182,5 +186,12 @@ describe("selectOverdueTasks", () => {
       task({ id: "nodate", status: "To Do" }),
     ], now);
     expect(overdue.map(t => t.id)).toEqual(["late"]);
+  });
+
+  it("uses the Bangkok calendar day, even just after midnight Bangkok (still the previous day in UTC)", () => {
+    // 00:30 น. วันที่ 3 เวลาไทย = 17:30 UTC วันที่ 2 → task ที่ due วันที่ 2 ต้องนับว่าเลยกำหนดแล้ว
+    const now = new Date("2026-12-03T00:30:00+07:00");
+    const overdue = selectOverdueTasks([task({ id: "due-2nd", status: "To Do", due_date: "2026-12-02" })], now);
+    expect(overdue.map(t => t.id)).toEqual(["due-2nd"]);
   });
 });

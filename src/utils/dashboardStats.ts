@@ -1,5 +1,5 @@
 import { TaskData } from "@/interfaces";
-import { isDateOverdue, parseSafeDate } from "@/utils/date";
+import { isDateOverdue, todayBangkok, toYMD } from "@/utils/date";
 import { calculateProjectProgress, getTaskStats, isStatusExempt } from "@/utils/status";
 import {
   isCancelStatus,
@@ -61,9 +61,9 @@ export interface TaskStatusBreakdown {
 /**
  * นับ task แยกตามสถานะสำหรับกราฟ Tasks Status
  * ลำดับการจัดกลุ่มเหมือนเดิม: Done → Hold → Overdue → Review → In Progress → To Do
- * (Cancel ไม่นับรวม)
+ * (Cancel ไม่นับรวม) — overdue ใช้เส้นตาย 09:00 น. เวลาไทยของวันถัดจาก due (ไม่ขึ้นกับ timezone เครื่อง)
  */
-export function countTaskStatusBreakdown(tasks: TaskData[]): TaskStatusBreakdown {
+export function countTaskStatusBreakdown(tasks: TaskData[], now: Date = new Date()): TaskStatusBreakdown {
   const result: TaskStatusBreakdown = { total: 0, done: 0, inProgress: 0, review: 0, todo: 0, hold: 0, overdue: 0 };
   for (const t of tasks) {
     if (isCancelStatus(t.status)) continue;
@@ -71,7 +71,7 @@ export function countTaskStatusBreakdown(tasks: TaskData[]): TaskStatusBreakdown
     const s = (t.status || "").toLowerCase();
     if (isDoneStatus(t.status)) result.done++;
     else if (isHoldStatus(t.status)) result.hold++;
-    else if (s.includes("over") || s.includes("late") || isDateOverdue(t.due_date)) result.overdue++;
+    else if (s.includes("over") || s.includes("late") || isDateOverdue(t.due_date, now)) result.overdue++;
     else if (isReviewStatus(t.status)) result.review++;
     else if (isProgressStatus(t.status)) result.inProgress++;
     else result.todo++;
@@ -144,16 +144,16 @@ export function countUserWorkload(tasks: TaskData[], users: WorkloadUser[]): Rec
   return result;
 }
 
-/** task ที่เลยกำหนดแล้ว (วันที่ due ก่อนวันนี้ และไม่อยู่ในสถานะยกเว้น) — ใช้กับกล่อง Needs Attention */
+/**
+ * task ที่เลยกำหนดแล้ว (วันที่ due ก่อน "วันนี้ตามเวลาไทย" และไม่อยู่ในสถานะยกเว้น) — ใช้กับกล่อง Needs Attention
+ * เทียบเป็นสตริง YYYY-MM-DD ตามเวลาไทย จึงได้ผลเดียวกันทั้ง server (UTC) และเครื่อง dev (UTC+7)
+ */
 export function selectOverdueTasks<T extends TaskData>(tasks: T[], now: Date = new Date()): T[] {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
+  const today = todayBangkok(now);
   return tasks.filter(t => {
     if (isStatusExempt(t.status || "")) return false;
-    const due = parseSafeDate(t.due_date);
-    if (!due) return false;
-    due.setHours(0, 0, 0, 0);
-    return due < today;
+    const due = toYMD(t.due_date);
+    return due !== "" && due < today;
   });
 }
 
@@ -165,10 +165,10 @@ export interface DashboardTaskStats {
 }
 
 /** รวมตัวเลขทุกกล่องของ Dashboard จาก task ชุดเดียวกัน */
-export function buildDashboardTaskStats(tasks: TaskData[], users: WorkloadUser[]): DashboardTaskStats {
+export function buildDashboardTaskStats(tasks: TaskData[], users: WorkloadUser[], now: Date = new Date()): DashboardTaskStats {
   return {
     cards: getTaskStats(tasks),
-    breakdown: countTaskStatusBreakdown(tasks),
+    breakdown: countTaskStatusBreakdown(tasks, now),
     byProject: summarizeTasksByProject(tasks),
     workload: countUserWorkload(tasks, users),
   };

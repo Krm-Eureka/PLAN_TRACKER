@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
     department: { findMany: vi.fn(), create: vi.fn(async (a: unknown) => a), update: vi.fn(async (a: unknown) => a) },
     user: { findMany: vi.fn(), update: vi.fn(async (a: unknown) => a) },
     projectDepartment: { findMany: vi.fn() },
-    $queryRaw: vi.fn(async () => []),
+    $executeRaw: vi.fn(async () => 1),
     $transaction: vi.fn(),
   };
   return {
@@ -164,8 +164,8 @@ describe("POST /api/org/changes", () => {
     const res = await post({ reason: "2027 restructure", ops: [move] });
     expect(res.status).toBe(200);
     expect(h.db.$transaction).toHaveBeenCalledTimes(1);
-    expect(h.db.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(String((h.db.$queryRaw.mock.calls[0] as unknown as [TemplateStringsArray])[0].join("?"))).toContain("pg_advisory_xact_lock");
+    expect(h.db.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(String((h.db.$executeRaw.mock.calls[0] as unknown as [TemplateStringsArray])[0].join("?"))).toContain("pg_advisory_xact_lock");
     expect(h.db.user.update).toHaveBeenCalledWith({ where: { id: "u2" }, data: { department_id: "IT" } });
     expect(h.invalidate).toHaveBeenCalled();
     expect(h.audit).toHaveBeenCalledTimes(1);

@@ -1,14 +1,15 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { UserData, TaskData, ProjectData } from "@/interfaces"
+import { UserData } from "@/interfaces"
+import { UserWorkload, workloadKey } from "@/utils/dashboardStats"
 
 interface TeamWorkloadProps {
   users: UserData[];
-  tasks: TaskData[];
-  projects: ProjectData[];
+  /** งานค้างต่อคน (key = workloadKey(user)) นับจาก task ทั้งหมดในขอบเขต */
+  workload: Record<string, UserWorkload>;
   isSuperAdmin?: boolean;
 }
 
-export function TeamWorkload({ users, tasks, projects, isSuperAdmin }: TeamWorkloadProps) {
+export function TeamWorkload({ users, workload, isSuperAdmin }: TeamWorkloadProps) {
   const groupedUsers = users.reduce((acc, user) => {
     const dept = user.department || "No Department";
     if (!acc[dept]) acc[dept] = [];
@@ -33,17 +34,9 @@ export function TeamWorkload({ users, tasks, projects, isSuperAdmin }: TeamWorkl
               )}
               <div className="space-y-4">
                 {deptUsers.map((person) => {
-                  // Calculate active tasks
-                  const userTasks = tasks.filter(t => {
-                    const assignees = (t.assignee_id || (t as any).assignee || '').split(',').map((id: string) => id.trim());
-                    return assignees.includes(person.id as string) || assignees.includes(person.email as string) || assignees.includes(person.emp_id as string);
-                  });
-                  const activeTasks = userTasks.filter(t => !['done', 'complete', 'completed', 'cancel', 'cancelled', 'on hold', 'hold'].includes((t.status || '').toLowerCase()));
-                  const activeTaskCount = activeTasks.length;
-
-                  // Calculate active projects (projects where the user has an active task)
-                  const activeProjectIds = new Set(activeTasks.map(t => t.project_id).filter(Boolean));
-                  const activeProjectCount = activeProjectIds.size;
+                  const load = workload[workloadKey(person)];
+                  const activeTaskCount = load?.activeTasks ?? 0;
+                  const activeProjectCount = load?.activeProjects ?? 0;
 
                   // Capacity logic (max 10 tasks)
                   const capacity = Math.min((activeTaskCount / 10) * 100, 100);

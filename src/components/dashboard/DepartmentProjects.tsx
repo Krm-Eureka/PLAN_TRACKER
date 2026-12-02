@@ -1,15 +1,17 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Briefcase, ArrowRight } from "lucide-react"
-import { ProjectData, TaskData } from "@/interfaces"
+import { ProjectData } from "@/interfaces"
 import Link from "next/link"
-import { isProjectOverdue, calculateProjectProgress } from '@/utils/status'
+import { isProjectOverdue } from '@/utils/status'
+import { ProjectTaskSummary } from '@/utils/dashboardStats'
 
 interface DepartmentProjectsProps {
   projects: ProjectData[];
-  tasks: TaskData[];
+  /** สรุป task ต่อโปรเจกต์ (นับจาก task ทั้งหมดในขอบเขต) */
+  taskSummary: Record<string, ProjectTaskSummary>;
 }
 
-export function DepartmentProjects({ projects, tasks }: DepartmentProjectsProps) {
+export function DepartmentProjects({ projects, taskSummary }: DepartmentProjectsProps) {
   // Filter active projects and score them for sorting
   // Score: Overdue = +1000, Newest start date = higher score
   const activeProjects = projects
@@ -53,17 +55,10 @@ export function DepartmentProjects({ projects, tasks }: DepartmentProjectsProps)
         ) : (
           <div className="space-y-6">
             {activeProjects.map((project) => {
-              // Calculate progress based on tasks
-              const projectTasks = tasks.filter(t =>
-                t.project_id === project.id &&
-                !(t.status || '').toLowerCase().includes('cancel')
-              );
-              const totalTasks = projectTasks.length;
-              const completedTasks = projectTasks.filter(t =>
-                ['done', 'complete', 'completed'].some(status => (t.status || '').toLowerCase().includes(status))
-              ).length;
-
-              const progressPercentage = calculateProjectProgress(projectTasks);
+              const summary = taskSummary[String(project.id)];
+              const totalTasks = summary?.total ?? 0;
+              const completedTasks = summary?.completed ?? 0;
+              const progressPercentage = summary?.progress ?? 0;
 
               return (
                 <div key={project.id} className="space-y-2">

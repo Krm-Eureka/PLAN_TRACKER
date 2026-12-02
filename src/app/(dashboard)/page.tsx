@@ -1,7 +1,6 @@
 import { getSessionContext, getProjectAccess, getRolePermissions } from "@/lib/permissions";
 import dynamic from "next/dynamic"
 import { StatCards } from "@/components/dashboard/StatCards"
-import { getServerSession } from "next-auth/next"
 
 // Dynamically import heavy components
 const DepartmentRecentActivity = dynamic(() => import("@/components/dashboard/DepartmentRecentActivity").then(mod => mod.DepartmentRecentActivity), { loading: () => <div className="h-64 animate-pulse bg-slate-100 rounded-xl"></div> })
@@ -12,11 +11,11 @@ const NeedsAttention = dynamic(() => import("@/components/dashboard/NeedsAttenti
 const StatusOverview = dynamic(() => import("@/components/dashboard/StatusOverview").then(mod => mod.StatusOverview), { loading: () => <div className="h-64 animate-pulse bg-slate-100 rounded-xl"></div> })
 const RecentTasks = dynamic(() => import("@/components/dashboard/RecentTasks").then(mod => mod.RecentTasks), { loading: () => <div className="h-64 animate-pulse bg-slate-100 rounded-xl"></div> })
 
-import { authOptions } from "@/app/api/auth/[...nextauth]/route"
-import { fetchProjects, fetchRecentTasks, fetchTeamWorkload, fetchPlans, fetchActivityLogs } from "@/services/serverApi"
-import { TaskData, ProjectData, UserData } from "@/interfaces"
+import { fetchProjects, fetchTeamWorkload, fetchPlans, fetchActivityLogs, fetchDepartments } from "@/services/serverApi"
+import { fetchDashboardTaskRows, buildDashboardTaskData } from "@/lib/dashboardService"
+import { ProjectData, TaskData, UserData } from "@/interfaces"
 import { startOfWeek, endOfWeek, parseISO, isWithinInterval } from "date-fns"
-import { isStatusExempt } from "@/utils/status"
+import { buildDashboardTaskStats, workloadKey, DashboardTaskStats } from "@/utils/dashboardStats"
 
 export default async function Dashboard() {
   const session = await getSessionContext();
@@ -24,40 +23,36 @@ export default async function Dashboard() {
   const userEmail = session?.email;
 
   let myDept = session?.department || "";
-  const myRole = session?.role_system || "";
   // เห็นทั้งองค์กรตามตาราง Role (เดิมเช็กจากชื่อ role "super admin" ทำให้ Admin ที่มีสิทธิ์ GLOBAL ถูกกรอง)
   const isSuperUser = session ? (await getRolePermissions(session)).viewScope === "GLOBAL" : false;
-  void myRole;
 
   let myDeptName = myDept;
 
   let tasks: TaskData[] = [];
+  let stats: DashboardTaskStats = buildDashboardTaskStats([], []);
   let projects: ProjectData[] = [];
   let users: UserData[] = [];
   let plans: any[] = [];
   let logs: any[] = [];
-  let departments: any[] = [];
 
   try {
     if (token) {
-      const [tasksRes, projectsRes, usersRes, plansRes, logsRes, deptsRes] = await Promise.all([
-        fetchRecentTasks(token),
+      // task: ดึงทุกแถว (คอลัมน์เท่าที่ใช้) เพื่อให้ตัวเลขทุกกล่องนับครบ — ไม่ใช้ fetchRecentTasks (take: 100) แล้ว
+      const [taskRows, projectsRes, usersRes, plansRes, logsRes, departments] = await Promise.all([
+        fetchDashboardTaskRows(),
         fetchProjects(token),
         fetchTeamWorkload(token),
         fetchPlans(token),
         fetchActivityLogs(token),
-        import("@/services/serverApi").then(m => m.fetchDepartments(token))
+        fetchDepartments(token),
       ]);
 
-      tasks = tasksRes || [];
-      projects = projectsRes || [];
-      users = usersRes || [];
+      const allUsers: UserData[] = usersRes || [];
       plans = plansRes || [];
       logs = logsRes || [];
-      departments = deptsRes || [];
 
       // Filter out NONE from stats
-      projects = projects.filter((p: ProjectData) => p.project_code !== 'NONE');
+      projects = (projectsRes || []).filter((p: ProjectData) => p.project_code !== 'NONE');
 
       // นับเฉพาะโปรเจกต์ที่ผู้ใช้เห็นรายละเอียดได้ (กฎเดียวกับหน้า Projects)
       if (session) {
@@ -67,14 +62,11 @@ export default async function Dashboard() {
         }
       }
 
-      // 1. Resolve Assignees and Project Codes for Tasks
-      const idToEmail: Record<string, string> = {};
       const idToName: Record<string, string> = {};
       const idToColor: Record<string, string> = {};
       const emailToName: Record<string, string> = {};
-      users.forEach(u => {
+      allUsers.forEach(u => {
         if (u.id) {
-          idToEmail[u.id] = (u.email || '').toLowerCase();
           idToName[u.id] = u.name_en || u.name_th || u.email || '';
           idToColor[u.id] = u.color || '#94a3b8';
           if (u.email) {
@@ -88,84 +80,41 @@ export default async function Dashboard() {
         if (p.id) {
           const code = p.project_code && p.project_code !== 'NONE' ? p.project_code : '';
           const name = p.project_name || '';
-          if (code && name) {
-            idToProjectCode[p.id] = `${code} - ${name}`;
-          } else {
-            idToProjectCode[p.id] = name || code || p.id;
-          }
+          idToProjectCode[p.id] = code && name ? `${code} - ${name}` : (name || code || p.id);
         }
       });
 
-      tasks = tasks.map((task: any) => {
-        const assigneeIds = (task.assignee_id || task.assignee || '').split(',').map((id: string) => id.trim()).filter(Boolean);
-        const emails = assigneeIds.map((id: string) => idToEmail[id] || '').filter(Boolean);
-        const names = assigneeIds.map((id: string) => idToName[id] || '').filter(Boolean);
-        return {
-          ...task,
-          assignee: names.length > 0 ? names.join(', ') : task.assignee, // overwrite with names for UI
-          owner_email: emails.join(', '), // Add owner_email so RecentTasks can match it
-          project_code: task.project_id ? (idToProjectCode[task.project_id] || task.project_id) : ''
-        };
-      });
-
-      // 2. Compute active_tasks and resolve department names
+      // Resolve department names
       const deptMap: Record<string, string> = {};
-      departments.forEach(d => {
+      (departments || []).forEach((d: { id: string; name?: string | null }) => {
         if (d.id && d.name) deptMap[d.id] = d.name;
       });
 
       if (userEmail) {
-        const meUser = users.find(u => (u.email || '').toLowerCase() === userEmail.toLowerCase());
+        const meUser = allUsers.find(u => (u.email || '').toLowerCase() === userEmail.toLowerCase());
         if (meUser && meUser.department_id) {
           myDept = meUser.department_id;
         }
       }
-
       myDeptName = deptMap[myDept] || myDept;
 
-      users = users.map((usr: any) => {
-        const uid = usr.id || '';
+      users = allUsers.map((usr: UserData) => {
         const rawDeptId = usr.department_id || usr.department || '';
-        const resolvedDeptName = deptMap[rawDeptId] || rawDeptId;
-
-        let activeCount = 0;
-        if (uid) {
-          tasks.forEach((task: any) => {
-            const isDone = isStatusExempt(task.status || '');
-            const assignees = (task.assignee_id || task.assignee || '').split(',').map((id: string) => id.trim());
-            if (!isDone && assignees.includes(uid)) {
-              activeCount++;
-            }
-          });
-        }
-        return { 
-          ...usr, 
-          active_tasks: activeCount,
-          department_id: rawDeptId,
-          department: resolvedDeptName // Set the friendly name for UI
-        };
+        return { ...usr, department_id: rawDeptId, department: deptMap[rawDeptId] || rawDeptId };
       });
 
-      // Filter Team Workload to only show users in the same department, unless superAdmin
-      if (myDept && !isSuperUser) {
-        users = users.filter((u: UserData) => (u.department_id || u.department || "") === myDept);
-
-        // Filter tasks to only those assigned to department members, OR belonging to a department project
-        const deptEmails = new Set(users.map(u => (u.email || '').toLowerCase()).filter(Boolean));
-        const deptProjectIds = new Set(projects.filter(p => (p.department || '') === myDept).map(p => p.id));
-
-        tasks = tasks.filter(t => {
-          const assignees = (t.assignee_id || t.assignee || '').split(',').map((id: string) => id.trim());
-          const assigneeEmails = assignees.map((id: string) => (idToEmail[id] || '').toLowerCase()).filter(Boolean);
-
-          if (assigneeEmails.length > 0) {
-            return assigneeEmails.some(e => deptEmails.has(e));
-          }
-
-          // If no assignee, check if it belongs to a project in this department
-          return deptProjectIds.has(t.project_id);
-        });
+      // Team Workload แสดงเฉพาะคนในแผนก ยกเว้นผู้ที่เห็นทั้งองค์กร
+      const scopeDepartment = myDept && !isSuperUser ? myDept : "";
+      if (scopeDepartment) {
+        users = users.filter((u: UserData) => (u.department_id || "") === scopeDepartment);
       }
+
+      // task ทั้งหมดในขอบเขต + ตัวเลขทุกกล่อง (logic อยู่ใน lib/dashboardService + utils/dashboardStats)
+      const taskData = buildDashboardTaskData({ rows: taskRows, allUsers, visibleUsers: users, projects, scopeDepartment });
+      tasks = taskData.tasks;
+      stats = taskData.stats;
+
+      users = users.map(u => ({ ...u, active_tasks: stats.workload[workloadKey(u)]?.activeTasks ?? 0 }));
 
       // Filter Plans for current week and same department
       const validUserIds = new Set(users.map(u => u.id));
@@ -195,7 +144,7 @@ export default async function Dashboard() {
         user_name: (log.user_email && emailToName[log.user_email.toLowerCase()]) ? emailToName[log.user_email.toLowerCase()] : (log.user_name || log.user_email)
       }));
 
-      if (myDept && !isSuperUser) {
+      if (scopeDepartment) {
         const deptEmails = new Set(users.map(u => (u.email || '').toLowerCase()).filter(Boolean));
         logs = logs.filter(l => {
           if (!l.user_email) return false;
@@ -211,22 +160,22 @@ export default async function Dashboard() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
-        <p className="text-slate-500">What needs your attention today: your tasks, your department's projects and this week's plans</p>
+        <p className="text-slate-500">What needs your attention today: your tasks, your department&apos;s projects and this week&apos;s plans</p>
       </div>
 
-      <StatCards tasks={tasks} projects={projects} />
+      <StatCards taskStats={stats.cards} projects={projects} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 mt-3">
         <div className="lg:col-span-2 flex flex-col gap-6">
           <NeedsAttention projects={projects} tasks={tasks} />
-          <DepartmentProjects projects={projects} tasks={tasks} />
-          <TeamWorkload users={users} tasks={tasks} projects={projects} isSuperAdmin={isSuperUser} />
+          <DepartmentProjects projects={projects} taskSummary={stats.byProject} />
+          <TeamWorkload users={users} workload={stats.workload} isSuperAdmin={isSuperUser} />
           <div className="mt-2">
             <WeeklyTeamPlans plans={plans} users={users} currentUserId={session?.id || ""} />
           </div>
         </div>
         <div className="lg:col-span-1 flex flex-col gap-6">
-          <StatusOverview tasks={tasks} title={isSuperUser ? "All Teams Tasks Status" : `Team ${myDeptName} Tasks Status`} />
+          <StatusOverview breakdown={stats.breakdown} title={isSuperUser ? "All Teams Tasks Status" : `Team ${myDeptName} Tasks Status`} />
           <RecentTasks tasks={tasks} userEmail={userEmail || ""} />
           <DepartmentRecentActivity logs={logs} />
         </div>

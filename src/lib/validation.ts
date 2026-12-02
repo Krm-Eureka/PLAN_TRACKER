@@ -4,7 +4,7 @@ import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
-import { ORG_MAX_OPS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
+import { ORG_LAYOUT_LIMIT, ORG_MAX_OPS, ORG_MAX_POSITIONS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -356,6 +356,7 @@ export const auditHistoryQuery = z.object({
 const zOrgName = z.string().trim().min(1, "Name is required").max(ORG_NAME_MAX, `Longer than ${ORG_NAME_MAX} characters`);
 const zOrgColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a #RRGGBB color").nullable();
 const zExpectedAt = z.string().max(40).nullish();
+const zOrgCoord = z.number().finite().min(-ORG_LAYOUT_LIMIT).max(ORG_LAYOUT_LIMIT).nullable();
 
 export const orgOp = z.discriminatedUnion("op", [
   z.object({
@@ -380,6 +381,13 @@ export const orgOp = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move_node"), department_id: zId, parent: zId.nullable(), expected_updated_at: zExpectedAt }),
   z.object({ op: z.literal("set_active"), department_id: zId, is_active: z.boolean(), expected_updated_at: zExpectedAt }),
   z.object({ op: z.literal("move_person"), user_id: zId, department_id: zId, expected_updated_at: zExpectedAt }),
+  z.object({
+    op: z.literal("set_layout"),
+    positions: z
+      .array(z.object({ department_id: zId, x: zOrgCoord, y: zOrgCoord }))
+      .min(1)
+      .max(ORG_MAX_POSITIONS),
+  }),
 ]);
 
 export const orgChangeSetPayload = z.object({

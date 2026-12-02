@@ -8,7 +8,7 @@ import { CalendarClock, X, ChevronRight, AlertTriangle, CalendarOff, ArrowRight,
 import { Button } from '@/components/ui/button'
 import { showToast } from '@/utils'
 import { ProjectData } from '@/interfaces'
-import { formatDateDDMMYYYY } from '@/utils/date'
+import { addDaysYMD, formatDateDDMMYYYY } from '@/utils/date'
 
 import { DateInput } from "@/components/ui/DateInput";
 
@@ -21,12 +21,10 @@ interface RescheduleProjectModalProps {
   project: ProjectData
 }
 
+// ตัวอย่างวันที่ใหม่ ใช้สูตรเดียวกับ server (อ่าน DD/MM/YYYY เดิมถูก ไม่เพี้ยนตาม timezone)
 function shiftDate(dateStr: string, deltaDays: number): string {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
-  if (isNaN(d.getTime())) return dateStr
-  d.setDate(d.getDate() + deltaDays)
-  return d.toISOString().split('T')[0]
+  return addDaysYMD(dateStr, deltaDays) || dateStr
 }
 
 export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: RescheduleProjectModalProps) {

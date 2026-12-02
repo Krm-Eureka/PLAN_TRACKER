@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Pagination } from "@/components/ui/Pagination";
-import { getSessionContext, getProjectAccess } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, canEditProject } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import {
   IssueListSection,
@@ -61,6 +61,12 @@ export default async function IssuesPage({
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
 
+  // สิทธิ์ต่อโปรเจกต์ (ใช้แสดงตัวเลือกสถานะให้ตรงกับที่ server อนุญาต)
+  const editable = new Map<string, boolean>();
+  for (const pid of new Set(issuesRaw.map((i) => i.project_id))) {
+    editable.set(pid, await canEditProject(ctx, { id: pid }));
+  }
+
   const issues: IssueItem[] = issuesRaw.map((i) => ({
     id: i.id,
     issue_code: i.issue_code,
@@ -81,6 +87,8 @@ export default async function IssuesPage({
     activity_type: i.activity_type,
     resolution_note: i.resolution_note,
     updated_at: i.updated_at.toISOString(),
+    can_edit: editable.get(i.project_id) ?? false,
+    is_mine: Boolean(ctx.id) && i.reported_by_id === ctx.id,
   }));
 
   // แจ้งปัญหาได้ทุกโปรเจกต์ (ข้ามแผนก) ยกเว้นที่ยกเลิกแล้ว

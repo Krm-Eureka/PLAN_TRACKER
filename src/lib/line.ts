@@ -5,6 +5,8 @@ import crypto from "crypto";
 import axios from "axios";
 import { isAdminRole } from "@/lib/roles";
 import type { SessionContext } from "@/lib/permissions";
+import { isCancelStatus, isDoneStatus } from "@/constants/status";
+import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 
 export type LineQuickReplyItem = {
   type: "action";
@@ -109,6 +111,64 @@ export function parseProjectIssueInput(
   if (!candidateCode || !description) return null;
   return { candidateCode, description };
 }
+
+export type ReportableProjectRow = {
+  id: string;
+  project_code: string | null;
+  project_name: string | null;
+  client_name: string | null;
+  manager_id: string | null;
+  status: string | null;
+};
+
+/**
+ * โปรเจกต์ที่แจ้งปัญหาทาง LINE ได้: ทุกโปรเจกต์ที่มีรหัส ยกเว้นที่ยกเลิกแล้ว และโปรเจกต์ระบบ (NONE)
+ * ไม่จำกัดตามสิทธิ์เห็นรายละเอียด — ช่างที่ไปช่วยหน้างานต้องแจ้งปัญหาโปรเจกต์ไหนก็ได้
+ * (กติกาเดียวกับ createProjectIssue และหน้ารายชื่อโปรเจกต์บนเว็บ)
+ * เรียงโปรเจกต์ที่ยังไม่เสร็จก่อน (โปรเจกต์ที่เสร็จแล้วยังแจ้งได้ สำหรับงานรับประกัน/ซ่อม)
+ */
+export function reportableIssueProjects(rows: ReportableProjectRow[]) {
+  return rows
+    .filter((p) => {
+      const code = String(p.project_code || "").trim();
+      return code !== "" && code.toUpperCase() !== "NONE" && !isCancelStatus(String(p.status || ""));
+    })
+    .map((p) => ({
+      id: String(p.id),
+      project_code: String(p.project_code || ""),
+      project_name: String(p.project_name || ""),
+      client_name: p.client_name ? String(p.client_name) : null,
+      manager_id: p.manager_id ? String(p.manager_id) : "",
+      isDone: isDoneStatus(String(p.status || "")),
+    }))
+    .sort((a, b) => Number(a.isDone) - Number(b.isDone));
+}
+
+/**
+ * ข้อความ error สั้น ๆ ภาษาไทยสำหรับตอบใน LINE
+ * (service คืนข้อความอังกฤษสำหรับเว็บ/ API — ไม่ส่งข้อความเทคนิคแบบ "Forbidden: …" ให้ช่างหน้างาน)
+ */
+export function lineErrorText(result: { status?: number; message?: string }): string {
+  const msg = String(result.message || "");
+  if (/[฀-๿]/.test(msg)) return msg; // service ตอบเป็นไทยอยู่แล้ว
+  if (/subtask/i.test(msg)) return "งานหลักคำนวณจากงานย่อย กรุณาเปลี่ยนที่งานย่อยครับ";
+  if (/does not accept issues/i.test(msg)) return "โปรเจกต์นี้ปิดรับแจ้งปัญหาแล้ว (ยกเลิกไปแล้ว)";
+  if (/must not exceed/i.test(msg)) return `รายละเอียดยาวเกินไป (ไม่เกิน ${MAX_ISSUE_DESCRIPTION_LENGTH.toLocaleString("en-US")} ตัวอักษร)`;
+  if (/description is required/i.test(msg)) return "กรุณาพิมพ์รายละเอียดปัญหาด้วยครับ";
+  switch (result.status) {
+    case 403:
+      return "คุณไม่มีสิทธิ์ทำรายการนี้ หากคิดว่าควรทำได้ กรุณาแจ้ง PM หรือหัวหน้าครับ";
+    case 404:
+      return "ไม่พบรายการนี้แล้ว (อาจถูกลบหรือเปลี่ยนไป) กด 'งานของฉัน' เพื่อดูรายการล่าสุดครับ";
+    case 400:
+      return "ข้อมูลไม่ถูกต้อง กรุณาลองใหม่ครับ";
+    default:
+      return "ทำรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้งครับ";
+  }
+}
+
+/** postback ที่เป็นขั้นตอนของการแจ้งปัญหา — action อื่นต้องล้างสถานะ "กำลังแจ้งปัญหา" ที่ค้างอยู่ */
+export const ISSUE_FLOW_POSTBACKS: ReadonlySet<string> = new Set(["start_issue", "pick_issue_project"]);
 
 export function parsePostbackData(data: string): Record<string, string> {
   const params = new URLSearchParams(data);

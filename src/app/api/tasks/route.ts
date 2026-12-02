@@ -10,6 +10,10 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAutoAdjustedPercent } from "@/utils/status";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
+import { resolveAssignees, validateParentTask } from "@/lib/taskAssignees";
+import { syncTaskAssigneeRows } from "@/lib/assignmentSync";
+import { toYMD } from "@/utils/date";
+import { nextTaskOrder } from "@/utils/taskOrder";
 
 
 import { sanitizeCustomData } from "@/constants/taskTypes";
@@ -65,9 +69,10 @@ export async function GET(req: NextRequest) {
     const enriched = tasks.map((t) => {
       let isDelay = t.is_delay;
       if (!isDelay && t.due_date && t.update_date) {
-        const due = new Date(t.due_date); due.setHours(0, 0, 0, 0);
-        const end = new Date(t.update_date); end.setHours(0, 0, 0, 0);
-        isDelay = end > due;
+        // เทียบเป็นวันที่ (YYYY-MM-DD) — อ่าน DD/MM/YYYY เดิมถูก
+        const due = toYMD(t.due_date);
+        const end = toYMD(t.update_date);
+        isDelay = Boolean(due && end && end > due);
       }
       return {
         ...t,
@@ -103,7 +108,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, taskCreatePayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const { project_id, task_name, description, assignee_id, start_date, due_date, status, priority, parent_task_id, percent_complete, custom_data } = body;
 
     if (!task_name) {
@@ -123,30 +128,22 @@ export async function POST(req: NextRequest) {
       if (!(await canEditProject(ctx, project))) {
         return NextResponse.json({ status: "error", message: "Forbidden: You do not have permission to add tasks to this project." }, { status: 403 });
       }
+
+      const parentError = await validateParentTask({
+        taskId: null,
+        projectKeys: [project.id, project.project_code].filter(Boolean) as string[],
+        parentId: parent_task_id,
+      });
+      if (parentError) {
+        return NextResponse.json({ status: "error", message: parentError }, { status: 400 });
+      }
     }
 
-    // Process assignee_id
-    const assigneeIdsArray = Array.isArray(assignee_id) ? assignee_id : (assignee_id ? [assignee_id] : []);
-    const assigneeIdString = assigneeIdsArray.join(", ");
-
-    // Resolve assignee_names from Users DB
-    let assigneeNameString = "";
-    let assigneeEmailString = "";
-    if (assigneeIdsArray.length > 0) {
-      const users = await prisma.user.findMany({
-        where: { id: { in: assigneeIdsArray } }
-      });
-      const names = assigneeIdsArray.map(id => {
-        const found = users.find((u) => u.id === id);
-        return found?.name_en || found?.name_th || id;
-      });
-      const emails = assigneeIdsArray.map(id => {
-        const found = users.find((u) => u.id === id);
-        return found?.email || "";
-      });
-      assigneeNameString = names.join(", ");
-      assigneeEmailString = emails.join(", ");
-    }
+    // ผู้รับผิดชอบ: zIdCsv ส่งมาเป็น "a,b" → แยกเป็นรายการ และเหลือเฉพาะผู้ใช้ที่มีอยู่จริง
+    const resolved = await resolveAssignees(assignee_id);
+    const assigneeIdsArray = resolved.ids;
+    const assigneeIdString = resolved.idString;
+    const assigneeNameString = resolved.nameString;
 
     const newTaskId = uuidv7();
     let newTaskOrder = "";
@@ -156,15 +153,7 @@ export async function POST(req: NextRequest) {
         where: { project_id: project_id }
       });
 
-      if (parent_task_id) {
-        const parent = projectTasks.find((t) => t.id === parent_task_id);
-        const siblings = projectTasks.filter((t) => t.parent_task_id === parent_task_id);
-        const parentOrder = parent?.task_order || "";
-        newTaskOrder = parentOrder ? `${parentOrder}.${siblings.length + 1}` : `${siblings.length + 1}`;
-      } else {
-        const rootTasks = projectTasks.filter((t) => !t.parent_task_id);
-        newTaskOrder = `${rootTasks.length + 1}`;
-      }
+      newTaskOrder = nextTaskOrder(projectTasks, parent_task_id || null);
     } catch (e) {
       console.warn("Failed to calculate task order", e);
     }
@@ -184,7 +173,9 @@ export async function POST(req: NextRequest) {
         safeProjectId = ""; // This will likely fail constraint anyway if empty, but let's avoid "null" string
       }
 
-      const newTask = await prisma.task.create({
+      // สร้างงาน + TaskAssignee ใน transaction เดียว
+      const newTask = await prisma.$transaction(async (tx) => {
+      const created = await tx.task.create({
         data: {
           id: newTaskId,
           project_id: safeProjectId,
@@ -203,6 +194,9 @@ export async function POST(req: NextRequest) {
           parent_task_id: safeParentId,
           custom_data: sanitizeCustomData(custom_data) as Prisma.InputJsonValue,
         }
+      });
+      await syncTaskAssigneeRows(tx, newTaskId, assigneeIdString);
+      return created;
       });
 
     // --- NOTIFICATION LOGIC ---

@@ -4,6 +4,7 @@ import type { JWT } from "next-auth/jwt";
 import GoogleProvider from "next-auth/providers/google";
 import axios from "axios";
 import { prisma } from "@/lib/prisma";
+import { PENDING_ROLE, isAllowedGoogleSignIn, type GoogleProfileClaims } from "@/lib/roles";
 import {
   saveGoogleRefreshToken,
   loadGoogleRefreshToken,
@@ -96,14 +97,12 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async signIn({ user }) {
-      // fail closed: ไม่มี COMPANY_DOMAIN หรือไม่มีอีเมล → ไม่ให้เข้า
-      const allowedDomain = (process.env.COMPANY_DOMAIN || "").toLowerCase();
-      const email = (user.email || "").toLowerCase();
-      if (!allowedDomain || !email.endsWith(`@${allowedDomain}`)) {
-        return false;
-      }
-      return true;
+    async signIn({ user, profile }) {
+      return isAllowedGoogleSignIn(
+        user.email,
+        profile as GoogleProfileClaims | undefined,
+        process.env.COMPANY_DOMAIN
+      );
     },
     async jwt({ token, account }) {
       // นับอายุจากเวลา login (token เก่าที่ยังไม่มีเวลา login เริ่มนับจากตอนนี้)
@@ -142,8 +141,12 @@ export const authOptions: NextAuthOptions = {
           token.profileFetchedAt = Date.now();
 
           if (!me) {
-            // ผู้ใช้ถูกลบออกจากระบบ → ลดเป็น member ทันที
-            token.role_system = "member";
+            // ไม่มีบัญชีในระบบ (ยังไม่ลงทะเบียน หรือถูกลบออก) → ไม่มีสิทธิ์ใด ๆ จนกว่าแอดมินจะเพิ่ม
+            // ต้องล้าง id เดิมด้วย ไม่งั้นผู้ใช้ที่ถูกลบยังถือ id เก่าและไม่ถูกมองว่า "ยังไม่ลงทะเบียน"
+            token.role_system = PENDING_ROLE;
+            token.id = undefined;
+            token.department = "";
+            token.division = "";
           }
 
           if (me) {
@@ -187,7 +190,7 @@ export const authOptions: NextAuthOptions = {
         session.id = token.id || "";
         session.department = token.department || "";
         session.division = token.division || "";
-        session.role_system = token.role_system || "member";
+        session.role_system = token.role_system || PENDING_ROLE;
         session.name_en = token.name_en || "";
         session.name_th = token.name_th || "";
         session.nickname = token.nickname || "";

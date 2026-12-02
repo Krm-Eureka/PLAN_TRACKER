@@ -192,15 +192,18 @@ model Log {
   user_name    String?
   user_email   String?
   actor_id     String? // User.id ของคนทำ (null = ระบบ)
-  entity_type  String? // project | task | issue | user | role | customer | line | auth
+  entity_type  String? // ดู src/constants/audit.ts (LOG_ENTITIES)
   entity_id    String?
-  details      Json? // ค่าก่อน/หลัง หรือข้อมูลประกอบ
+  details      Json? // v2: { v, before, after, changed_fields, reason, meta } (src/utils/auditDiff.ts) — แถวเก่าเป็น { field: {from,to} }
   source       String? // WEB | LINE | SYSTEM
   created_at   DateTime @default(now())
 
-  @@index([created_at])
-  @@index([actor_id])
-  @@index([entity_type, entity_id])
+  // Audit Trail: ค้นหาย้อนหลัง 1 ปีด้วย keyset cursor (created_at DESC, id DESC)
+  @@index([created_at(sort: Desc), id(sort: Desc)])
+  @@index([entity_type, entity_id, created_at(sort: Desc)])
+  @@index([project_id, created_at(sort: Desc)])
+  @@index([actor_id, created_at(sort: Desc)])
+  @@index([source, created_at(sort: Desc)])
 }
 
 model Notification {

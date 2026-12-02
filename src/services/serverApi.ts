@@ -1,4 +1,5 @@
 import { IS_TEST_MODE } from "@/lib/testMode";
+import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { UserData, TaskData, ProjectData } from '@/interfaces';
 import { unstable_cache } from 'next/cache';
 
@@ -6,9 +7,10 @@ import { unstable_cache } from 'next/cache';
 const fetchUsersFromDB = unstable_cache(
   async () => {
     const { prisma } = await import('@/lib/prisma');
-    return prisma.user.findMany();
+    // ส่งให้หน้าเว็บ → เฉพาะฟิลด์สาธารณะ
+    return prisma.user.findMany({ select: PUBLIC_USER_SELECT });
   },
-  ['users-all'],
+  ['users-public'],
   { revalidate: 60, tags: ['users'] }
 );
 
@@ -118,20 +120,3 @@ export async function fetchPlans(_accessToken?: string): Promise<any[]> {
 }
 
 // Logs
-const fetchLogsFromDB = unstable_cache(
-  async () => {
-    const { prisma } = await import('@/lib/prisma');
-    return prisma.log.findMany({ orderBy: { created_at: 'desc' }, take: 200 });
-  },
-  ['logs-recent'],
-  { revalidate: 30, tags: ['logs'] }
-);
-
-export async function fetchActivityLogs(_accessToken?: string): Promise<any[]> {
-  try {
-    return (await fetchLogsFromDB()) as any[];
-  } catch (error) {
-    console.error("DB Error (Logs):", error);
-    return [];
-  }
-}

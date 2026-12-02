@@ -1,22 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { logActivity } from "@/lib/logger";
+import { audit, type LogSource } from "@/lib/logger";
 import { canEditTask, type SessionContext } from "@/lib/permissions";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
-import { normalizeTaskStatus } from "@/constants/status";
-import { getAutoAdjustedPercent, getOnHoldResumeDates } from "@/utils/status";
-
-function toDateString(d: Date): string {
-  return d.toISOString().split("T")[0];
-}
-
-function isDelayed(dueDateStr: string, endDateStr: string): boolean {
-  if (!dueDateStr || !endDateStr) return false;
-  const due = new Date(dueDateStr);
-  const end = new Date(endDateStr);
-  due.setHours(0, 0, 0, 0);
-  end.setHours(0, 0, 0, 0);
-  return end > due;
-}
+import { isDoneStatus, normalizeTaskStatus } from "@/constants/status";
+import { getOnHoldResumeDates, taskProgressPatch } from "@/utils/status";
+import { todayBangkok } from "@/utils/date";
 
 export type UpdateTaskStatusResult =
   | {
@@ -51,6 +39,8 @@ export async function updateTaskStatusCore(params: {
   ctx: SessionContext;
   taskId: string;
   newStatus: string;
+  /** ช่องทางที่สั่ง (Activity Log) — webhook LINE ส่ง "LINE" */
+  source?: LogSource;
 }): Promise<UpdateTaskStatusResult> {
   const normalizedStatus = normalizeTaskStatus(String(params.newStatus || ""));
   if (!normalizedStatus) {
@@ -95,23 +85,9 @@ export async function updateTaskStatusCore(params: {
     };
   }
 
-  const isDone = ["done", "complete", "completed"].includes(
-    normalizedStatus.toLowerCase()
-  );
-  const today = toDateString(new Date());
+  // วันนี้ตามเวลาไทย (เดิมใช้ UTC → ช่วง 00:00–06:59 น. บันทึกวันที่เสร็จเป็นเมื่อวาน)
+  const today = todayBangkok();
   const oldStatus = foundTask.status || "";
-  const dueDate = foundTask.due_date || "";
-  const delayFlag = isDelayed(dueDate, today);
-
-  let newPercent = foundTask.percent_complete || "0";
-  if (isDone) {
-    newPercent = "100";
-  } else {
-    const currentPct = Number(foundTask.percent_complete) || 0;
-    newPercent = String(
-      getAutoAdjustedPercent(oldStatus, normalizedStatus, currentPct)
-    );
-  }
 
   const resumeDates = getOnHoldResumeDates(
     oldStatus,
@@ -121,20 +97,39 @@ export async function updateTaskStatusCore(params: {
     today
   );
 
-  await prisma.task.update({
-    where: { id: foundTask.id },
-    data: {
-      status: normalizedStatus,
-      update_date: isDone ? today : null,
-      is_delay: delayFlag,
-      percent_complete: newPercent,
-      ...(resumeDates && { start_date: resumeDates.start_date }),
-      ...(resumeDates?.due_date && { due_date: resumeDates.due_date }),
-    },
+  // สถานะ/%/วันที่เสร็จ/ล่าช้า — สูตรเดียวกับหน้าเว็บและคำสั่ง LINE
+  const patch = taskProgressPatch({
+    existing: foundTask,
+    status: normalizedStatus,
+    dueDate: resumeDates?.due_date,
+    today,
   });
+  const isDone = isDoneStatus(patch.status);
+  const newPercent = patch.percent_complete;
+  const delayFlag = patch.is_delay;
 
-  if (taskProjectId) {
-    await updateProjectAndParentTasks(taskProjectId);
+  // สถานะเดิม (เช่น กดปุ่มซ้ำตอนเน็ตช้า) → ไม่เขียน/ไม่คำนวณใหม่/ไม่บันทึก log ซ้ำ
+  const unchanged =
+    patch.status === oldStatus &&
+    patch.percent_complete === (foundTask.percent_complete || "0") &&
+    !resumeDates;
+
+  if (!unchanged) {
+    await prisma.task.update({
+      where: { id: foundTask.id },
+      data: {
+        status: patch.status,
+        update_date: patch.update_date,
+        is_delay: patch.is_delay,
+        percent_complete: patch.percent_complete,
+        ...(resumeDates && { start_date: resumeDates.start_date }),
+        ...(resumeDates?.due_date && { due_date: resumeDates.due_date }),
+      },
+    });
+
+    if (taskProjectId) {
+      await updateProjectAndParentTasks(taskProjectId);
+    }
   }
 
   const refreshedProject = project
@@ -144,15 +139,21 @@ export async function updateTaskStatusCore(params: {
       })
     : null;
 
-  await logActivity(params.ctx.token, {
-    action: "UPDATE TASK STATUS",
-    project_id: foundTask.project_id || foundTask.id,
-    project_name: foundTask.task_name
-      ? `${foundTask.task_name} -> ${normalizedStatus}`
-      : `Status -> ${normalizedStatus}`,
-    user_name: params.ctx.name_en || params.ctx.name_th || params.ctx.email,
-    user_email: params.ctx.email,
-  });
+  if (!unchanged) {
+    await audit(params.ctx, {
+      action: "UPDATE TASK STATUS",
+      entity_type: "task",
+      entity_id: foundTask.id,
+      project_id: project?.id || foundTask.project_id,
+      label: `${project?.project_code ? `${project.project_code} · ` : ""}${foundTask.task_name || ""}`,
+      details: {
+        status: { from: oldStatus || null, to: patch.status },
+        percent_complete: { from: foundTask.percent_complete ?? null, to: patch.percent_complete },
+        ...(resumeDates ? { resumed: resumeDates } : {}),
+      },
+      source: params.source || "WEB",
+    });
+  }
 
   return {
     ok: true,
@@ -162,12 +163,12 @@ export async function updateTaskStatusCore(params: {
     projectCode: project?.project_code || "",
     projectName: project?.project_name || "",
     oldStatus,
-    newStatus: normalizedStatus,
+    newStatus: patch.status,
     newPercent,
     projectProgress: refreshedProject?.progress ?? project?.progress ?? null,
     projectStatus: refreshedProject?.status ?? project?.status ?? null,
     isDone,
-    updateDate: today,
+    updateDate: patch.update_date || today,
     isDelay: delayFlag,
     resumeDates: resumeDates ?? null,
   };

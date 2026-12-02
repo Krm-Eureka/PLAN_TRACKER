@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { projectDepartmentCodes, projectManagerIds } from "@/lib/permissions";
 import { resolveDepartmentCodes } from "@/lib/projectAccessCore";
 import { buildDigest, digestHasContent, renderDigestEmail, renderDigestLineText, thaiDay, type DigestIssue } from "@/lib/issueDigest";
-import { digestScope, digestTestEmails, digestTestOnly, headsOfProject, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
+import { digestScope, digestTestEmails, digestTestOnly, headsOfProject, notifiableUsers, projectsForRecipient, type RecipientProject, type RecipientUser } from "@/lib/issueRecipients";
 import { sendSystemMail } from "@/lib/systemMail";
 import { pushLineMessage } from "@/lib/line";
 import { canSpendQuota, getLineQuota } from "@/lib/lineQuota";
@@ -14,7 +14,7 @@ function appUrl(): string {
 }
 
 async function loadPeople() {
-  const [users, roles, departments, projects, taskAssignees] = await Promise.all([
+  const [users, roles, departments, projects] = await Promise.all([
     prisma.user.findMany({
       select: {
         id: true,
@@ -25,7 +25,7 @@ async function loadPeople() {
         role_system: true,
         digest_email: true,
         digest_line: true,
-        line_account: { select: { line_user_id: true } },
+        line_account: { select: { line_user_id: true, suspended_at: true } },
       },
     }),
     prisma.role.findMany(),
@@ -39,11 +39,11 @@ async function loadPeople() {
         departments: { select: { department_id: true } },
       },
     }),
-    prisma.task.findMany({ where: { assignee_id: { not: null } }, select: { project_id: true, assignee_id: true } }),
   ]);
   const roleOf = (name: string | null) =>
     roles.find((r) => r.role_name.toLowerCase() === String(name || "").toLowerCase());
-  const recipients: (RecipientUser & (typeof users)[number])[] = users.map((u) => {
+  // ส่งสรุป/แจ้งเตือนเฉพาะบัญชีที่ใช้งานได้ และไม่ส่ง LINE ให้คนที่ถูกระงับ LINE
+  const recipients: (RecipientUser & (typeof users)[number])[] = notifiableUsers(users).map((u) => {
     const r = roleOf(u.role_system);
     return {
       ...u,
@@ -53,23 +53,19 @@ async function loadPeople() {
       roleName: u.role_system,
     };
   });
-  // departments working on each project (through task assignees)
-  const deptOfUser = new Map(recipients.map((u) => [u.id, u.deptCode]));
-  const memberDepts = new Map<string, Set<string>>();
-  for (const t of taskAssignees) {
-    for (const id of String(t.assignee_id || "").split(",").map((x) => x.trim()).filter(Boolean)) {
-      const d = deptOfUser.get(id);
-      if (!d) continue;
-      if (!memberDepts.has(t.project_id)) memberDepts.set(t.project_id, new Set());
-      memberDepts.get(t.project_id)!.add(d);
-    }
-  }
-  const recipientProjects: RecipientProject[] = projects.map((p) => ({
-    id: p.id,
-    managerIds: projectManagerIds(p),
-    deptCodes: projectDepartmentCodes(p, departments),
-    memberDeptCodes: [...(memberDepts.get(p.id) || [])],
-  }));
+  // แผนกของโปรเจกต์: ตาราง ProjectDepartment / ค่าเดิม; ถ้ายังไม่มีแผนกใช้แผนกของผู้รับผิดชอบหลัก
+  // (กติกาเดียวกับการเห็นโปรเจกต์บนเว็บ — computeProjectAccess)
+  const deptOfUser = new Map(
+    users.map((u) => [u.id, (resolveDepartmentCodes(u.department_id || "", departments).codes[0] || u.department_id || "").toLowerCase()])
+  );
+  const recipientProjects: RecipientProject[] = projects.map((p) => {
+    const managerIds = projectManagerIds(p);
+    const own = projectDepartmentCodes(p, departments);
+    const deptCodes = own.length
+      ? own
+      : [...new Set(managerIds.map((m) => deptOfUser.get(m) || "").filter(Boolean))];
+    return { id: p.id, managerIds, deptCodes };
+  });
   return { recipients, recipientProjects };
 }
 

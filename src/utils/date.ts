@@ -43,6 +43,73 @@ export const parseSafeDate = (dateStr: string | Date | undefined | null): Date |
   return null;
 };
 
+// ---------------------------------------------------------------------------
+// วันที่ตามเวลาไทย (Asia/Bangkok, UTC+7 ไม่มี DST) — ใช้ได้ทั้ง server (Vercel = UTC) และเบราว์เซอร์
+// ผลลัพธ์ไม่ขึ้นกับ timezone ของเครื่องที่รัน
+// ---------------------------------------------------------------------------
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** วันที่ (YYYY-MM-DD) ตามเวลาไทยของช่วงเวลานั้น */
+export const ymdInBangkok = (d: Date): string => new Date(d.getTime() + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+
+/** วันนี้ตามเวลาไทย "YYYY-MM-DD" */
+export const todayBangkok = (now: Date = new Date()): string => ymdInBangkok(now);
+
+/**
+ * แปลงค่าวันที่ที่เก็บใน DB เป็น "YYYY-MM-DD" (ไม่ได้ = "")
+ *  - "YYYY-MM-DD" → คืนตามเดิม
+ *  - "DD/MM/YYYY" (ข้อมูลเก่าจาก Google Sheets) → อ่านเป็นวัน/เดือน/ปี (ไม่ใช่ MM/DD แบบ new Date())
+ *  - ISO ที่มีเวลา / Date → วันที่ตามเวลาไทยของช่วงเวลานั้น
+ */
+export const toYMD = (value: string | Date | null | undefined): string => {
+  if (value === null || value === undefined || value === "") return "";
+  if (value instanceof Date) return isNaN(value.getTime()) ? "" : ymdInBangkok(value);
+  const s = String(value).trim();
+  const ymd = s.match(YMD_RE);
+  if (ymd) return validYMD(+ymd[1], +ymd[2], +ymd[3]);
+  const dmy = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (dmy) {
+    let day = +dmy[1];
+    let month = +dmy[2];
+    if (month > 12 && day <= 12) [day, month] = [month, day]; // MM/DD/YYYY ที่หลงมา
+    return validYMD(+dmy[3], month, day);
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? "" : ymdInBangkok(d);
+};
+
+function validYMD(y: number, m: number, d: number): string {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return "";
+  return dt.toISOString().slice(0, 10);
+}
+
+/** บวก/ลบจำนวนวันจาก "YYYY-MM-DD" (ค่าที่อ่านไม่ได้ = "") */
+export const addDaysYMD = (value: string | Date | null | undefined, days: number): string => {
+  const ymd = toYMD(value);
+  if (!ymd) return "";
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/** จำนวนวันระหว่างสองวันที่ (b - a); อ่านไม่ได้ = null */
+export const diffDaysYMD = (a: string | Date | null | undefined, b: string | Date | null | undefined): number | null => {
+  const x = toYMD(a);
+  const y = toYMD(b);
+  if (!x || !y) return null;
+  return Math.round((Date.parse(`${y}T00:00:00Z`) - Date.parse(`${x}T00:00:00Z`)) / 86_400_000);
+};
+
+/**
+ * เส้นตายของงาน: 09:00 น. เวลาไทย ของวันถัดจาก due date
+ * (09:00 BKK = 02:00 UTC) — null ถ้าอ่านวันที่ไม่ได้
+ */
+export const overdueDeadline = (dueDate: string | Date | null | undefined): Date | null => {
+  const next = addDaysYMD(dueDate, 1);
+  return next ? new Date(`${next}T02:00:00.000Z`) : null;
+};
+
 /**
  * Formats a Date object or date string into DD/MM/YYYY
  */
@@ -100,17 +167,9 @@ export const formatDateYYYYMMDD = (dateVal: string | Date | undefined | null): s
 /**
  * Check if a date is overdue compared to today
  */
-export const isDateOverdue = (dateVal: string | Date | undefined | null): boolean => {
-  const parsedDate = parseSafeDate(dateVal);
-  if (!parsedDate) return false;
-
-  const deadline = new Date(parsedDate);
-  deadline.setDate(deadline.getDate() + 1);
-  deadline.setHours(9, 0, 0, 0);
-
-  const now = new Date();
-
-  return now > deadline;
+export const isDateOverdue = (dateVal: string | Date | undefined | null, now: Date = new Date()): boolean => {
+  const deadline = overdueDeadline(dateVal);
+  return Boolean(deadline) && now > deadline!;
 };
 
 /**
@@ -312,3 +371,14 @@ export const getDaysAgo = (days: number): Date => {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 };
 
+
+/** วัน "YYYY-MM-DD" ตามเวลาไทย → เวลา UTC ของต้นวัน (หรือท้ายวันเมื่อ end = true); รูปแบบผิด → null */
+export const bangkokDayBoundary = (day: string, end = false): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const d = new Date(`${day}T${end ? "23:59:59.999" : "00:00:00.000"}+07:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** เวลาไทยแบบ "YYYY-MM-DD HH:mm:ss" (ใช้ในไฟล์ export) */
+export const bangkokDateTime = (d: Date | string): string =>
+  new Date(new Date(d).getTime() + BANGKOK_OFFSET_MS).toISOString().replace("T", " ").slice(0, 19);

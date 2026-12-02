@@ -19,5 +19,9 @@ export interface TaskData {
   task_order?: string;        // e.g. "1", "1.1", "1.1.1" — ลำดับและระดับงาน
   parent_task_id?: string;    // UUID of parent task for sub-task grouping
   percent_complete?: string;  // 0-100 — ความคืบหน้า (กรอกเองหรือคำนวณจาก status)
+  /** ผู้ใช้ปัจจุบันแก้ได้ทุกฟิลด์ (PM/หัวหน้า/GLOBAL) — false = แก้ได้แค่สถานะ/%/รายละเอียด (คำนวณฝั่ง server) */
+  can_manage?: boolean;
+  /** ผู้ใช้ปัจจุบันลบงานนี้ได้ (กติกาเดียวกับ DELETE /api/tasks/[id]) */
+  can_delete?: boolean;
   [key: string]: unknown;
 }

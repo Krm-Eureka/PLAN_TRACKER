@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { calculateProjectProgress, deriveProjectStatus } from "@/utils/status";
 import { isServiceTask } from "@/constants/taskTypes";
+import { todayBangkok } from "@/utils/date";
 import type { TaskData } from "@/interfaces";
 
 export async function updateProjectAndParentTasks(projectId: string) {
@@ -14,8 +15,14 @@ export async function updateProjectAndParentTasks(projectId: string) {
     if (projectTasks.length === 0) return;
 
     // 1. Auto-update Parent Tasks
-    const getProgress = (taskId: string): number => {
-      const children = projectTasks.filter(t => t.parent_task_id === taskId && !(t.status || '').toLowerCase().includes('cancel'));
+    // กันวนลูป: ข้อมูลเก่าอาจมีงานแม่-ลูกวนกัน (A → B → A) — เดิมเรียกตัวเองไม่จบจน stack overflow
+    // แล้ว error ถูกกลืน ทำให้ % / สถานะของโปรเจกต์ไม่อัปเดตอีกเลย
+    const getProgress = (taskId: string, visiting: Set<string> = new Set()): number => {
+      if (visiting.has(taskId)) return 0;
+      visiting.add(taskId);
+      const children = projectTasks.filter(
+        t => t.parent_task_id === taskId && !(t.status || '').toLowerCase().includes('cancel') && !visiting.has(t.id)
+      );
       if (children.length === 0) {
         const t = projectTasks.find(x => x.id === taskId);
         if (!t) return 0;
@@ -24,7 +31,7 @@ export async function updateProjectAndParentTasks(projectId: string) {
         if (st.includes('done') || st.includes('complete')) return 100;
         return t.percent_complete && !isNaN(Number(t.percent_complete)) ? Math.min(100, Math.max(0, Number(t.percent_complete))) : 0;
       }
-      const sum = children.reduce((acc, child) => acc + getProgress(child.id), 0);
+      const sum = children.reduce((acc, child) => acc + getProgress(child.id, new Set(visiting)), 0);
       return Math.round(sum / children.length);
     };
 
@@ -50,7 +57,7 @@ export async function updateProjectAndParentTasks(projectId: string) {
           .sort();
         newUpdateDate = childDates.length > 0
           ? childDates[childDates.length - 1]
-          : (pTask.update_date || new Date().toISOString().split("T")[0]);
+          : (pTask.update_date || todayBangkok());
       }
 
       if (pTask.status !== newStatus || (newStatus === 'Done' && pTask.update_date !== newUpdateDate)) {

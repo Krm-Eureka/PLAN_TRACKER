@@ -55,6 +55,7 @@ vi.mock("@/lib/taskUpdater", () => ({
 
 vi.mock("@/lib/logger", () => ({
   logActivity: mockLogActivity,
+  audit: mockLogActivity,
 }));
 
 import { updateTaskStatusCore } from "../taskStatusService";
@@ -124,5 +125,44 @@ describe("updateTaskStatusCore on parent tasks", () => {
     const res = await updateTaskStatusCore({ ctx: ownerCtx, taskId: "task-1", newStatus: "To Do" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(400);
+  });
+});
+
+describe("no-op status changes (double tap)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("setting the current status again writes and logs nothing", async () => {
+    const res = await updateTaskStatusCore({
+      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", division: "", role_system: "member", isAdmin: false },
+      taskId: "task-1",
+      newStatus: "to do",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockTaskUpdate).not.toHaveBeenCalled();
+    expect(mockLogActivity).not.toHaveBeenCalled();
+    expect(mockUpdateProjectAndParentTasks).not.toHaveBeenCalled();
+  });
+});
+
+describe("activity log (phase 8)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("records entity, before → after and the LINE channel", async () => {
+    await updateTaskStatusCore({
+      ctx: { id: "u-1", token: "", email: "u1@co.th", department: "", division: "", role_system: "member", isAdmin: false },
+      taskId: "task-1",
+      newStatus: "In Progress",
+      source: "LINE",
+    });
+    expect(mockLogActivity).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: "UPDATE TASK STATUS",
+        entity_type: "task",
+        entity_id: "task-1",
+        source: "LINE",
+        details: expect.objectContaining({ status: { from: "To Do", to: "In Progress" } }),
+      })
+    );
   });
 });

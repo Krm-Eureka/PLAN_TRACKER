@@ -5,7 +5,7 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
-import { logActivity } from "@/lib/logger";
+import { audit } from "@/lib/logger";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { classifyRows } from "@/utils/sheetImport";
 import { customerDisplayName, normalizeCustomerName } from "@/utils/customerName";
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, importPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const input = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROWS) : [];
     const rows = input.map((r: Record<string, unknown>) => ({
       code: normalizeNewProjectCode(String(r.code || "")),
@@ -113,12 +113,11 @@ export async function POST(req: NextRequest) {
     );
 
     invalidateProjectAccessCache();
-    await logActivity(ctx.token, {
+    await audit(ctx, {
       action: "IMPORT PROJECTS",
-      project_id: "",
-      project_name: `Imported ${result.createdProjects} project(s) (${result.createdCustomers} new customer(s))`,
-      user_name: ctx.name_en || ctx.email,
-      user_email: ctx.email,
+      entity_type: "project",
+      label: `Imported ${result.createdProjects} project(s) (${result.createdCustomers} new customer(s))`,
+      details: { created_projects: result.createdProjects, created_customers: result.createdCustomers },
     });
     revalidatePath("/projects");
     return NextResponse.json({ status: "success", data: result });

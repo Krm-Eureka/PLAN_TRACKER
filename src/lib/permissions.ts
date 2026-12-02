@@ -1,5 +1,5 @@
 import { IS_TEST_MODE } from "@/lib/testMode";
-import { isAdminRole } from "@/lib/roles";
+import { PENDING_ROLE, isActiveAccount, isAdminRole } from "@/lib/roles";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
@@ -52,17 +52,79 @@ export async function getSessionContext(): Promise<SessionContext | null> {
 
   const token = (session as { accessToken?: string })?.accessToken || "";
 
+  // role/แผนกใน JWT รีเฟรชทุก 5 นาที — อ่านจาก DB ทุก request เพื่อให้การลดสิทธิ์/ลบผู้ใช้มีผลทันที
+  // ถ้า DB ล่ม ใช้ค่าจาก JWT ไปก่อน (request อื่นที่ต้องใช้ DB ก็จะล้มอยู่แล้ว)
+  let fresh: Awaited<ReturnType<typeof loadUserForSession>> | undefined;
+  try {
+    fresh = await loadUserForSession(session.user.email);
+  } catch (e) {
+    console.error("getSessionContext: failed to load user from DB", e);
+  }
+
+  if (fresh === null) {
+    // ไม่มีบัญชีในระบบ (ยังไม่ลงทะเบียน หรือถูกลบ) → ไม่มีสิทธิ์
+    return {
+      id: "",
+      token,
+      email: session.user.email,
+      name_en: session.user.name || "",
+      name_th: "",
+      department: "",
+      division: "",
+      role_system: PENDING_ROLE,
+      isAdmin: false,
+    };
+  }
+
+  const role = fresh ? fresh.role_system || "member" : session.role_system || PENDING_ROLE;
   return {
-    id: session.id || (session?.user as any)?.id || "",
+    id: fresh?.id || session.id || "",
     token,
     email: session.user.email,
-    name_en: (session?.user as any)?.name_en || session?.user?.name || "",
-    name_th: (session?.user as any)?.name_th || "",
-    department: session.department || "",
-    division: session.division || "",
-    role_system: session.role_system || "member",
-    isAdmin: isAdminRole(session.role_system),
+    name_en: fresh?.name_en || session.name_en || session.user.name || "",
+    name_th: fresh?.name_th || session.name_th || "",
+    department: (fresh ? fresh.department_id : session.department) || "",
+    division: (fresh ? fresh.division : session.division) || "",
+    role_system: role,
+    isAdmin: isAdminRole(role),
   };
+}
+
+/** แถวผู้ใช้ที่ใช้สร้าง SessionContext (null = ไม่มีบัญชีในระบบ) */
+async function loadUserForSession(email: string) {
+  return prisma.user.findUnique({
+    where: { email: email.toLowerCase() },
+    select: { id: true, role_system: true, department_id: true, division: true, name_en: true, name_th: true },
+  });
+}
+
+/** SessionContext ของผู้ใช้คนอื่น (ใช้ตรวจสิทธิ์แทนเขา เช่น ก่อนส่งแจ้งเตือน) */
+export function sessionContextForUser(user: {
+  id: string;
+  email: string;
+  name_en?: string | null;
+  name_th?: string | null;
+  department_id?: string | null;
+  division?: string | null;
+  role_system?: string | null;
+}): SessionContext {
+  const role = user.role_system || "member";
+  return {
+    id: user.id,
+    token: "",
+    email: user.email,
+    name_en: user.name_en || "",
+    name_th: user.name_th || "",
+    department: user.department_id || "",
+    division: user.division || "",
+    role_system: role,
+    isAdmin: isAdminRole(role),
+  };
+}
+
+/** บัญชีนี้ใช้งานได้หรือยัง (มีแถวใน User และไม่ใช่ pending) */
+export function isActiveContext(ctx: SessionContext | null | undefined): ctx is SessionContext {
+  return !!ctx && isActiveAccount(ctx.id, ctx.role_system);
 }
 
 // Short-term in-memory cache to prevent redundant DB roundtrips on permission checks (30s TTL)
@@ -138,6 +200,8 @@ export async function getRolePermissions(ctx: SessionContext): Promise<RolePermi
   };
 
   if (!ctx.role_system) return defaultPerms;
+  // ยังไม่ลงทะเบียน/รออนุมัติ → ไม่มีสิทธิ์ แม้ใน DB จะมี Role ชื่อ "pending" ที่ตั้ง scope ไว้
+  if (!isActiveAccount(ctx.id, ctx.role_system)) return defaultPerms;
 
   try {
     const roles = await getCachedRoles();
@@ -177,6 +241,7 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
   items: T[],
   getAssigneeEmail: (item: T) => string
 ): Promise<T[]> {
+  if (!isActiveAccount(ctx.id, ctx.role_system)) return [];
   const perms = await getRolePermissions(ctx);
   if (perms.viewScope === "GLOBAL") return items;
 
@@ -203,9 +268,16 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
     }
   });
 
+  // งานที่ยังไม่มีผู้รับผิดชอบ: เห็นได้เฉพาะเมื่อเห็นโปรเจกต์ของงานนั้น (เดิมคืนให้ทุกคน รวมถึง scope NONE)
+  const hasUnassigned = items.some((item) => !String(getAssigneeEmail(item) || "").trim());
+  const projectAccess = hasUnassigned ? await getProjectAccess(ctx) : null;
+
   return items.filter(item => {
     const assigneeEmailsStr = String(getAssigneeEmail(item) || "").toLowerCase();
-    if (!assigneeEmailsStr) return true; // Include if no assignee
+    if (!assigneeEmailsStr.trim()) {
+      const projectId = String(item.project_id || "");
+      return !!projectId && !!projectAccess && hasProjectAccess(projectAccess, projectId);
+    }
 
     const assigneeList = assigneeEmailsStr.split(",").map((e: string) => e.trim()).filter(Boolean);
 
@@ -235,6 +307,7 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
 
 type ProjectAccessRow = {
   id: string;
+  project_code?: string | null;
   manager_id: string | null;
   department: string | null;
   managers: { user_id: string }[];
@@ -276,6 +349,8 @@ export function projectManagerIds(row: { manager_id?: string | null; managers?: 
 }
 
 export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAccess> {
+  // บัญชีที่ยังไม่ใช้งานได้ ไม่เห็นรายละเอียดโปรเจกต์ใด แม้จะเคยได้รับ task / เป็นผู้รับผิดชอบ
+  if (!isActiveAccount(ctx.id, ctx.role_system)) return { all: false, ids: new Set() };
   const perms = await getRolePermissions(ctx);
   if (perms.viewScope === "GLOBAL") return { all: true };
 
@@ -287,6 +362,7 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
     prisma.project.findMany({
       select: {
         id: true,
+        project_code: true,
         manager_id: true,
         department: true,
         managers: { select: { user_id: true } },
@@ -296,20 +372,19 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
     getCachedUsersLight() as Promise<UserLight[]>,
     getCachedDeptsLight() as Promise<DeptLight[]>,
     resolveMyDeptCode(ctx),
+    // ผู้รับงานอ่านจาก assignee_id เท่านั้น: ตาราง TaskAssignee มาจาก backfill ครั้งเดียวและไม่ถูกอัปเดต
+    // (อ่านตารางนั้น = คนที่ถูกถอดออกจากงานแล้วยังเห็นโปรเจกต์อยู่)
     ctx.id
       ? prisma.task.findMany({
-          where: {
-            OR: [{ assignee_id: { contains: ctx.id } }, { assignees: { some: { user_id: ctx.id } } }],
-          },
-          select: { project_id: true, assignee_id: true, assignees: { select: { user_id: true } } },
+          where: { assignee_id: { contains: ctx.id } },
+          select: { project_id: true, assignee_id: true },
         })
-      : Promise.resolve([] as { project_id: string; assignee_id: string | null; assignees: { user_id: string }[] }[]),
+      : Promise.resolve([] as { project_id: string; assignee_id: string | null }[]),
   ]);
 
   const assignedProjectIds = new Set<string>();
   for (const t of tasks) {
-    const ids = String(t.assignee_id || "").split(",").map((x) => x.trim());
-    if (ids.includes(ctx.id) || t.assignees.some((a) => a.user_id === ctx.id)) {
+    if (assigneeIdsOf(t.assignee_id).includes(ctx.id.toLowerCase())) {
       assignedProjectIds.add(t.project_id);
     }
   }
@@ -334,6 +409,12 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
     assignedProjectIds,
     userDeptById,
   });
+  // task เก่าบางแถวเก็บ project_id เป็นรหัสโปรเจกต์ → ใส่รหัสของโปรเจกต์ที่เห็นได้ไว้ในชุดเดียวกัน
+  if (!access.all) {
+    for (const r of rows) {
+      if (r.project_code && access.ids.has(r.id)) access.ids.add(r.project_code);
+    }
+  }
   accessCache.set(key, { at: Date.now(), access });
   return access;
 }
@@ -341,6 +422,9 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
 /** ล้าง cache สิทธิ์ (เรียกหลังเปลี่ยนผู้รับผิดชอบ/แผนก/ผู้รับ task) */
 export function invalidateProjectAccessCache() {
   accessCache.clear();
+  // role/แผนกอาจเปลี่ยนด้วย — ล้าง cache เบาของ instance นี้ด้วย
+  rolesCache = null;
+  usersLightCache = null;
 }
 
 export async function canViewProject(ctx: SessionContext, projectId: string): Promise<boolean> {
@@ -409,6 +493,27 @@ export async function canEditProject(ctx: SessionContext, project: any): Promise
 }
 
 /**
+ * ผู้ใช้เป็นผู้รับผิดชอบหลักคนใดคนหนึ่งของโปรเจกต์หรือไม่
+ * (ตาราง ProjectManager + manager_id เดิม ซึ่งข้อมูลเก่าบางแถวเก็บเป็นอีเมล)
+ */
+export async function isProjectManager(ctx: SessionContext, project: any): Promise<boolean> {
+  if (!project) return false;
+  let row = project;
+  if (project.id && !Array.isArray(project.managers)) {
+    row =
+      (await prisma.project.findUnique({
+        where: { id: String(project.id) },
+        select: { id: true, manager_id: true, managers: { select: { user_id: true } } },
+      })) || project;
+  }
+  const ids = projectManagerIds(row).map((m) => String(m).toLowerCase());
+  const legacy = String(project.manager || project.manager_email || "").toLowerCase();
+  if (legacy) ids.push(legacy);
+  if (ctx.id && ids.includes(ctx.id.toLowerCase())) return true;
+  return ids.includes(ctx.email.toLowerCase());
+}
+
+/**
  * Check if the user has permission to edit a specific task.
  */
 export async function canEditTask(ctx: SessionContext, task: any, project: any): Promise<boolean> {
@@ -417,27 +522,41 @@ export async function canEditTask(ctx: SessionContext, task: any, project: any):
   if (perms.taskEditScope === "GLOBAL") return true;
   if (perms.taskEditScope === "NONE") return false;
 
-  // Check by user ID directly (assignee_id may be a UUID)
-  const assigneeIdStr = String(task.assignee_id || "").toLowerCase();
-  const assigneeIdList = assigneeIdStr.split(",").map((e: string) => e.trim()).filter(Boolean);
-  if (ctx.id && assigneeIdList.includes(ctx.id.toLowerCase())) return true;
+  if (isTaskAssignee(ctx, task)) return true;
+  return canManageTask(ctx, task, project);
+}
 
-  // Check by email
-  const assigneeEmailsStr = String(task.assignee_email || "").toLowerCase();
-  const assigneeEmails = assigneeEmailsStr.split(",").map((e: string) => e.trim()).filter(Boolean);
-  if (assigneeEmails.includes(ctx.email.toLowerCase())) return true;
+/**
+ * ผู้ใช้เป็นผู้รับผิดชอบของ task นี้หรือไม่ (จาก assignee_id / assignee_email เท่านั้น)
+ * ไม่อ่านตาราง TaskAssignee: ข้อมูลในตารางมาจาก backfill ครั้งเดียว คนที่ถูกถอดแล้วยังค้างอยู่
+ */
+export function isTaskAssignee(ctx: SessionContext, task: any): boolean {
+  if (!isActiveAccount(ctx.id, ctx.role_system)) return false;
+  if (ctx.id && assigneeIdsOf(task?.assignee_id).includes(ctx.id.toLowerCase())) return true;
+  return assigneeIdsOf(task?.assignee_email).includes(ctx.email.toLowerCase());
+}
 
-  if (project) {
-    let managerEmail = String(project.manager_id || project.manager || project.manager_email || "").toLowerCase();
-    if (managerEmail && !managerEmail.includes("@")) {
-      const users = await getCachedUsersLight();
-      const user = users.find((u: any) => u.id === managerEmail);
-      if (user && user.email) {
-        managerEmail = user.email.toLowerCase();
-      }
-    }
-    if (managerEmail && managerEmail === ctx.email.toLowerCase()) return true;
-  }
+/** แยก "a, b,c" → ["a","b","c"] (ตัวเล็ก) */
+export function assigneeIdsOf(raw: unknown): string[] {
+  return String(raw ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * สิทธิ์ "จัดการ" task (แก้ได้ทุกฟิลด์ รวมผู้รับผิดชอบ/วันที่/ชื่องาน):
+ * GLOBAL, ผู้รับผิดชอบหลักของโปรเจกต์, หรือ DEPT ที่แก้โปรเจกต์ได้/ผู้รับงานอยู่ในแผนกเดียวกัน
+ * การเป็นแค่ผู้รับงาน (assignee) ไม่นับ — ผู้รับงานแก้ได้เฉพาะสถานะ/ความคืบหน้า/รายละเอียด
+ */
+export async function canManageTask(ctx: SessionContext, task: any, project: any): Promise<boolean> {
+  const perms = await getRolePermissions(ctx);
+
+  if (perms.taskEditScope === "GLOBAL") return true;
+  if (perms.taskEditScope === "NONE") return false;
+
+  const assigneeIdList = assigneeIdsOf(task?.assignee_id);
+  const assigneeEmails = assigneeIdsOf(task?.assignee_email);
+
+  // ผู้รับผิดชอบหลักของโปรเจกต์ (ทุกคนในตาราง ProjectManager + manager_id เดิม) แก้ task ได้ทุกแผนก
+  if (project && (await isProjectManager(ctx, project))) return true;
 
   if (perms.taskEditScope === "OWNED") return false;
 
@@ -512,4 +631,14 @@ export async function canViewTask(ctx: SessionContext, taskId: string): Promise<
     }
   }
   return false;
+}
+
+/**
+ * ดู Audit Trail ทั้งระบบได้หรือไม่: บัญชีใช้งานได้ และเป็นแอดมิน หรือ role มี view_scope = GLOBAL
+ * (ผู้ใช้ทั่วไปดูได้เฉพาะ "ประวัติการแก้ไข" ของโปรเจกต์/งาน/Issue ที่ตัวเองเห็น)
+ */
+export async function canViewAuditTrail(ctx: SessionContext | null | undefined): Promise<boolean> {
+  if (!isActiveContext(ctx)) return false;
+  if (ctx.isAdmin) return true;
+  return (await getRolePermissions(ctx)).viewScope === "GLOBAL";
 }

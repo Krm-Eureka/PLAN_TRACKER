@@ -1,8 +1,11 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { audit } from "@/lib/logger";
 import { serializePlan } from "@/lib/serialize";
 import { parseJson, planPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext, canEditTaskById, getRolePermissions, getProjectAccess } from "@/lib/permissions";
+import { getSessionContext, canEditTaskById } from "@/lib/permissions";
+import { planVisibility, cleanPlanRefs } from "@/lib/planAccess";
+import { addTaskAssignees, splitIds, syncPlanMemberRows } from "@/lib/assignmentSync";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
@@ -18,12 +21,19 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, planPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
-    const { start_date, location, duration_days, project_id, plan_detail, task_id, start_time, end_time, companions } = body;
+    const body = parsed.data;
+    const { start_date, location, duration_days, project_id, plan_detail, task_id, start_time, end_time } = body;
 
     if (!start_date || !location || !duration_days) {
       return NextResponse.json({ status: "error", message: "Missing required fields" }, { status: 400 });
     }
+
+    // ตรวจ project/task/ผู้ร่วมให้มีอยู่จริงก่อนบันทึก
+    const refs = await cleanPlanRefs({ ownerId: user_id, companions: body.companions || "", project_id, task_id });
+    if (!refs.ok) {
+      return NextResponse.json({ status: "error", message: refs.message }, { status: 400 });
+    }
+    const companions: string = refs.companions || "";
 
     // การผูก Plan กับ task จะเพิ่มผู้ร่วมเป็น assignee ของ task → ต้องมีสิทธิ์แก้ task นั้นก่อน
     if (task_id && !(await canEditTaskById(session!, task_id))) {
@@ -32,20 +42,24 @@ export async function POST(req: NextRequest) {
 
     const newPlanId = uuidv7();
 
-    await prisma.plan.create({
-      data: {
-        id: newPlanId,
-        user: user_id ? { connect: { id: user_id } } : undefined,
-        project: project_id ? { connect: { id: project_id } } : undefined,
-        start_date,
-        location,
-        duration_days,
-        plan_detail: plan_detail || "",
-        task: task_id ? { connect: { id: task_id } } : undefined,
-        start_time: start_time || "",
-        end_time: end_time || "",
-        companions: companions || ""
-      }
+    // สร้างแผน + PlanMember ใน transaction เดียว
+    await prisma.$transaction(async (tx) => {
+      await tx.plan.create({
+        data: {
+          id: newPlanId,
+          user: user_id ? { connect: { id: user_id } } : undefined,
+          project: project_id ? { connect: { id: project_id } } : undefined,
+          start_date,
+          location,
+          duration_days,
+          plan_detail: plan_detail || "",
+          task: task_id ? { connect: { id: task_id } } : undefined,
+          start_time: start_time || "",
+          end_time: end_time || "",
+          companions: companions || ""
+        }
+      });
+      await syncPlanMemberRows(tx, newPlanId, user_id, companions);
     });
 
     // If there are companions, send them a notification
@@ -71,46 +85,24 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // --- Sync Task Assignees: add plan owner + companions to linked Task ---
+    // แผนที่ผูกงาน → เพิ่มเจ้าของ + ผู้ร่วมเป็นผู้รับผิดชอบงาน (ล็อกแถวงาน + sync TaskAssignee)
+    let taskAssigneesAdded: string[] = [];
     if (task_id) {
       try {
-        const task = await prisma.task.findUnique({ where: { id: task_id } });
-        if (task) {
-          const companionIds = companions
-            ? companions.split(",").map((c: string) => c.trim()).filter(Boolean)
-            : [];
-          const participants = [user_id, ...companionIds];
-
-          let assigneeIds = (task.assignee_id || "").split(",").map((id: string) => id.trim()).filter(Boolean);
-          let hasChanges = false;
-
-          participants.forEach((pid: string) => {
-            if (!assigneeIds.map((a: string) => a.toLowerCase()).includes(pid.toLowerCase())) {
-              assigneeIds.push(pid);
-              hasChanges = true;
-            }
-          });
-
-          if (hasChanges) {
-            const users = await prisma.user.findMany({ where: { id: { in: assigneeIds } } });
-            const names = assigneeIds.map((id: string) => {
-              const u = users.find((u) => u.id === id);
-              return u?.name_en || u?.name_th || id;
-            });
-
-            await prisma.task.update({
-              where: { id: task_id },
-              data: {
-                assignee_id: assigneeIds.join(", "),
-                assignee_name: names.join(", ")
-              }
-            });
-          }
-        }
+        taskAssigneesAdded = await addTaskAssignees(task_id, [user_id, ...splitIds(companions)]);
       } catch (taskErr) {
         console.error("Failed to sync task assignees on plan create:", taskErr);
       }
     }
+
+    await audit(session!, {
+      action: "CREATE PLAN",
+      entity_type: "plan",
+      entity_id: newPlanId,
+      project_id: project_id || null,
+      label: `${start_date} · ${location}`,
+      details: { duration_days, companions, task_id: task_id || null, task_assignees_added: taskAssigneesAdded },
+    });
 
     return NextResponse.json({ status: "success", message: "Plan saved successfully" });
 
@@ -164,29 +156,8 @@ export async function GET(req: NextRequest) {
     });
 
     // ไม่ใช่สิทธิ์ทั้งองค์กร: เห็นแผนของคนในแผนกเดียวกัน, แผนของตัวเอง/ที่ร่วมด้วย, และแผนของโปรเจกต์ที่เข้าถึงได้
-    let plans = allPlans;
-    const perms = await getRolePermissions(session!);
-    if (perms.viewScope !== "GLOBAL") {
-      const me = users.find((u) => u.id === user_id);
-      const myDept = (me?.department_id || session!.department || "").toLowerCase();
-      const sameDept = new Set(
-        users
-          .filter((u) => myDept && (u.department_id || "").toLowerCase() === myDept)
-          .map((u) => u.id)
-      );
-      const [memberships, access] = await Promise.all([
-        prisma.planMember.findMany({ where: { user_id }, select: { plan_id: true } }),
-        getProjectAccess(session!),
-      ]);
-      const joined = new Set(memberships.map((m) => m.plan_id));
-      plans = allPlans.filter(
-        (p) =>
-          p.user_id === user_id ||
-          joined.has(p.id) ||
-          (perms.viewScope === "DEPT" && sameDept.has(p.user_id || "")) ||
-          (p.project_id ? access.all || access.ids.has(p.project_id) : false)
-      );
-    }
+    const canSee = await planVisibility(session!, users);
+    const plans = allPlans.filter(canSee);
 
     const idToUser: Record<string, typeof users[0]> = {};
     users.forEach((u) => {

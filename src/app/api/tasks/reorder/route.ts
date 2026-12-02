@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { audit } from "@/lib/logger";
 import { parseJson, taskReorderPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -12,7 +13,7 @@ export async function PUT(req: NextRequest) {
 
     const parsed = await parseJson(req, taskReorderPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const { updates } = body; // Array of { id: string, task_order: string }
 
     if (!updates || !Array.isArray(updates)) {
@@ -56,6 +57,26 @@ export async function PUT(req: NextRequest) {
     }
 
     revalidatePath("/", "layout");
+
+    const changed = updates.filter((u) => {
+      const t = tasks.find((x) => x.id === u.id);
+      return t && String(t.task_order ?? "") !== String(u.task_order);
+    });
+    if (changed.length) {
+      await audit(ctx, {
+        action: "REORDER TASKS",
+        entity_type: "task",
+        project_id: projects[0]?.id || tasks[0]?.project_id || null,
+        label: `${changed.length} task(s)`,
+        details: {
+          orders: changed.slice(0, 50).map((u) => ({
+            id: u.id,
+            from: tasks.find((x) => x.id === u.id)?.task_order ?? null,
+            to: String(u.task_order),
+          })),
+        },
+      });
+    }
 
     return NextResponse.json({ status: "success", message: "Tasks reordered successfully" });
   } catch (error: unknown) {

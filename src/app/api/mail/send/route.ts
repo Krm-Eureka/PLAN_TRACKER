@@ -4,6 +4,7 @@ import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { sendCleanReply } from "@/lib/googleMail";
 import { parseRecipients } from "@/utils/recipients";
+import { validateHeaderFields } from "@/lib/mailHeaders";
 
 const MAX_RECIPIENTS = 30;
 const MAX_HTML_CHARS = 500_000;
@@ -64,6 +65,11 @@ export async function POST(req: NextRequest) {
     }
     if (/[\r\n]/.test(String(subject)) || String(subject).length > 300) {
       return NextResponse.json({ status: "error", message: "Invalid subject" }, { status: 400 });
+    }
+    // ค่าที่ถูกใส่ลง header ของอีเมลตรง ๆ: ห้ามมีขึ้นบรรทัดใหม่ (กันแทรก header เช่น Bcc ข้าม MAIL_ALLOWED_DOMAINS)
+    const headerError = validateHeaderFields({ to, cc, threadId, inReplyTo, references, pdfFilename });
+    if (headerError) {
+      return NextResponse.json({ status: "error", message: headerError }, { status: 400 });
     }
     if (String(htmlBody).length > MAX_HTML_CHARS) {
       return NextResponse.json({ status: "error", message: "Email body too large" }, { status: 413 });

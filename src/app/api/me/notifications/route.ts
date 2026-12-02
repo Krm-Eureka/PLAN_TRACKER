@@ -11,7 +11,7 @@ export async function PATCH(req: NextRequest) {
     if (!ctx?.id) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     const parsed = await parseJson(req, notificationPrefsPayload);
     if (!parsed.ok) return parsed.response;
-    const body: any = parsed.data;
+    const body = parsed.data;
     const data: { digest_email?: boolean; digest_line?: boolean } = {};
     if (typeof body.digest_email === "boolean") data.digest_email = body.digest_email;
     if (typeof body.digest_line === "boolean") data.digest_line = body.digest_line;

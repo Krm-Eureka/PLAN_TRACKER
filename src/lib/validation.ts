@@ -2,6 +2,8 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
+import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
+import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -62,6 +64,27 @@ export async function parseJson<T extends z.ZodTypeAny>(
           message: `Invalid data: ${errors.map((e) => `${e.field || "body"} (${e.message})`).join(", ")}`,
           errors,
         },
+        { status: 400 }
+      ),
+    };
+  }
+  return { ok: true, data: r.data };
+}
+
+/** อ่าน query string + ตรวจ schema; ผิด → ตอบ 400 */
+export function parseQuery<T extends z.ZodTypeAny>(
+  sp: URLSearchParams,
+  schema: T
+): { ok: true; data: z.infer<T> } | { ok: false; response: NextResponse } {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of sp.entries()) if (v !== "") raw[k] = v;
+  const r = schema.safeParse(raw);
+  if (!r.success) {
+    const errors = r.error.issues.map((i) => ({ field: i.path.join("."), message: i.message }));
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { status: "error", message: `Invalid query: ${errors.map((e) => `${e.field || "query"} (${e.message})`).join(", ")}`, errors },
         { status: 400 }
       ),
     };
@@ -137,6 +160,8 @@ export const projectPayload = z
     departments: z.array(z.string().max(100)).max(30).optional(),
     project_email_update: zText(300).optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color must be #RRGGBB").optional().or(z.literal("")),
+    progress: z.union([z.string().max(10), z.number()]).transform(String).optional(),
+    custom_columns: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .passthrough();
 
@@ -159,7 +184,7 @@ export const issueCreatePayload = z
   .object({
     project_id: z.string().trim().max(100).optional(),
     project_code: z.string().trim().max(50).optional(),
-    description: z.string().trim().min(1, "Describe the issue").max(2000),
+    description: z.string().trim().min(1, "Describe the issue").max(MAX_ISSUE_DESCRIPTION_LENGTH),
     severity: z.enum(["normal", "impact", "stop"]).optional(),
     issue_type: zIssueType,
     estimated_delay_days: zDelayDays,
@@ -204,6 +229,21 @@ export const userAccessPayload = z.object({
   department_id: z.string().trim().max(100).optional(),
 });
 
+/** แก้โปรไฟล์ตัวเอง (PUT /api/users/[id]) — เฉพาะฟิลด์ที่อนุญาต */
+export const userProfilePayload = z.object({
+  name_th: zText(150).optional(),
+  name_en: zText(150).optional(),
+  nickname: zText(60).optional(),
+  // ข้อมูลเดิมอาจมีหมายเหตุ เช่น "ต่อ 12" → จำกัดแค่ความยาวและห้ามอักขระควบคุม
+  telephone: z
+    .preprocess((v) => (v === null ? "" : v), z.string().trim().max(50).regex(/^[^\u0000-\u001f<>]*$/, "Invalid phone number"))
+    .optional(),
+  // รับ #RGB/#RRGGBB(AA) หรือชื่อสีตัวอักษรล้วน (ค่าที่มีอยู่เดิม) — ห้ามสัญลักษณ์อื่น
+  color: z
+    .preprocess((v) => (v === null ? "" : v), z.string().trim().regex(/^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,30})?$/, "Invalid color"))
+    .optional(),
+});
+
 export const notificationPrefsPayload = z.object({
   digest_email: z.boolean().optional(),
   digest_line: z.boolean().optional(),
@@ -226,6 +266,37 @@ export const planPayload = z
   })
   .passthrough();
 
+/** คอมเมนต์ในงาน (POST /api/tasks/[id]/comments) */
+export const commentPayload = z.object({
+  content: z.string().trim().min(1, "Content is required").max(5000, "Comment too long (max 5000 characters)"),
+  mentions: z
+    .preprocess(
+      (v) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, 20) : undefined),
+      z.array(z.string().max(100)).optional()
+    )
+    .optional(),
+});
+
+/** เลื่อนตารางทั้งโปรเจกต์ (PUT /api/projects/reschedule) */
+export const reschedulePayload = z
+  .object({
+    project_id: zId,
+    mode: z.enum(["shift_days", "set_end_date", "on_hold"]),
+    shift_days: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
+      z.number().int("shift_days must be a whole number").min(-3650).max(3650).optional()
+    ),
+    new_end_date: zDate.optional(),
+  })
+  .refine((b) => b.mode !== "shift_days" || (b.shift_days !== undefined && b.shift_days !== 0), {
+    message: "shift_days must be a non-zero whole number",
+    path: ["shift_days"],
+  })
+  .refine((b) => b.mode !== "set_end_date" || Boolean(b.new_end_date), {
+    message: "new_end_date is required",
+    path: ["new_end_date"],
+  });
+
 export const importPayload = z.object({
   apply: z.boolean().optional(),
   department: z.string().max(100).optional(),
@@ -241,4 +312,39 @@ export const importPayload = z.object({
     )
     .min(1, "No rows")
     .max(500, "Up to 500 rows at a time"),
+});
+
+// ---------------------------------------------------------------------------
+// Audit Trail
+// ---------------------------------------------------------------------------
+const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/** ตัวกรองของ /api/admin/activity, /tail, /export */
+export const auditFilterQuery = z.object({
+  from: zDay.optional(),
+  to: zDay.optional(),
+  actor: zId.optional(),
+  action: z.string().trim().max(100).optional(),
+  entity: z.enum(LOG_ENTITIES).optional(),
+  source: z.enum(LOG_SOURCES).optional(),
+  project: zId.optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+export const auditListQuery = auditFilterQuery.extend({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const auditTailQuery = auditFilterQuery.extend({
+  since: z.string().min(1).max(500),
+});
+
+export const auditExportQuery = auditFilterQuery.extend({
+  format: z.enum(["csv", "xlsx"]).default("csv"),
+});
+
+export const auditHistoryQuery = z.object({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
 });

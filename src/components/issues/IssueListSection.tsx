@@ -1,4 +1,5 @@
 "use client";
+import { AuditHistory } from "@/components/shared/AuditHistory";
 
 import { formatDateTime } from "@/utils/date";
 import { useEffect, useMemo, useState } from "react";
@@ -106,6 +107,7 @@ export function IssueListSection({
   const [projectTasks, setProjectTasks] = useState<TaskOption[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState({ issue_type: "", estimated_delay_days: "", resolution_note: "" });
+  const [historyId, setHistoryId] = useState<string | null>(null);
 
   // Activity choices = tasks of the chosen project
   const formProjectId = fixedProjectId || selectedProjectId;
@@ -402,11 +404,24 @@ export function IssueListSection({
               </Button>
             </div>
           </div>
-        ) : item.can_edit || item.is_mine ? (
-          <button type="button" onClick={() => startEdit(item)} className="text-xs text-emerald-700 hover:underline">
-            Edit details
-          </button>
-        ) : null}
+        ) : (
+          <div className="flex gap-3">
+            {(item.can_edit || item.is_mine) && (
+              <button type="button" onClick={() => startEdit(item)} className="text-xs text-emerald-700 hover:underline">
+                Edit details
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setHistoryId(historyId === item.id ? null : item.id)}
+              aria-expanded={historyId === item.id}
+              className="text-xs text-slate-500 hover:underline"
+            >
+              {historyId === item.id ? "Hide history" : "History"}
+            </button>
+          </div>
+        )}
+        {historyId === item.id && <AuditHistory entityType="issue" entityId={item.id} className="mt-2" />}
       </div>
 
       <div className="shrink-0">

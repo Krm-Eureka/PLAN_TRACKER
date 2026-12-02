@@ -371,3 +371,14 @@ export const getDaysAgo = (days: number): Date => {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 };
 
+
+/** วัน "YYYY-MM-DD" ตามเวลาไทย → เวลา UTC ของต้นวัน (หรือท้ายวันเมื่อ end = true); รูปแบบผิด → null */
+export const bangkokDayBoundary = (day: string, end = false): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const d = new Date(`${day}T${end ? "23:59:59.999" : "00:00:00.000"}+07:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** เวลาไทยแบบ "YYYY-MM-DD HH:mm:ss" (ใช้ในไฟล์ export) */
+export const bangkokDateTime = (d: Date | string): string =>
+  new Date(new Date(d).getTime() + BANGKOK_OFFSET_MS).toISOString().replace("T", " ").slice(0, 19);

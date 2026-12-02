@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, GanttChartSquare } from "lucide-react";
+import { AlertTriangle, GanttChartSquare, History } from "lucide-react";
+import { AuditHistory } from "@/components/shared/AuditHistory";
 import { GanttChart } from "@/components/projects/GanttChart";
 import { Pagination } from "@/components/ui/Pagination";
 import {
@@ -35,7 +36,7 @@ export function ProjectDetailsTabs({
   initialIssues: IssueItem[];
   projectOption: IssueProjectOption;
 }) {
-  const [activeTab, setActiveTab] = useState<"tasks" | "issues">(initialTab);
+  const [activeTab, setActiveTab] = useState<"tasks" | "issues" | "history">(initialTab);
   const openCount = initialIssues.filter(
     (i) => i.status === "Open" || i.status === "In Progress"
   ).length;
@@ -67,6 +68,18 @@ export function ProjectDetailsTabs({
           <AlertTriangle className="w-4 h-4" />
           Issue Log ({openCount > 0 ? `${openCount} open` : initialIssues.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("history")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === "history"
+              ? "bg-slate-900 text-white"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <History className="w-4 h-4" />
+          History
+        </button>
       </div>
 
       {activeTab === "tasks" ? (
@@ -84,6 +97,10 @@ export function ProjectDetailsTabs({
               <Pagination currentPage={page} totalPages={totalPages} />
             </div>
           )}
+        </div>
+      ) : activeTab === "history" ? (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <AuditHistory entityType="project" entityId={String(project.id)} showSubject />
         </div>
       ) : (
         <IssueListSection

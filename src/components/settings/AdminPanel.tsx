@@ -3,7 +3,9 @@ import { isPendingRole } from "@/lib/roles";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Building2, Database, History, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { ActivityLog } from "@/components/settings/ActivityLog";
+import { ACTIVITY_FILTER_KEYS } from "@/components/settings/activity/types";
 import { api as axios } from "@/lib/axios";
 import { showToast } from "@/utils/toast";
 import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
@@ -72,12 +74,20 @@ export function AdminPanel({
   users: initialUsers,
   departments,
   myUserId,
+  canViewAudit,
 }: {
   users: AdminUser[];
   departments: AdminDept[];
   myUserId: string;
+  /** ดู Audit Trail ได้ (แอดมิน / view_scope GLOBAL) — ไม่ได้ก็ซ่อนแท็บ Activity log */
+  canViewAudit: boolean;
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("roles");
+  const sp = useSearchParams();
+  const tabs = TABS.filter((t) => t.key !== "activity" || canViewAudit);
+  // ลิงก์ที่มีตัวกรองของ Activity log → เปิดแท็บนั้นเลย
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(() =>
+    canViewAudit && ACTIVITY_FILTER_KEYS.some((k) => sp.get(k)) ? "activity" : "roles"
+  );
   const [roles, setRoles] = useState<RoleRow[]>([]);
 
   const loadRoles = useCallback(async () => {
@@ -95,7 +105,7 @@ export function AdminPanel({
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -116,7 +126,7 @@ export function AdminPanel({
         )}
         {tab === "customers" && <CustomerManager />}
         {tab === "data" && <DataHealth />}
-        {tab === "activity" && <ActivityLog />}
+        {tab === "activity" && canViewAudit && <ActivityLog />}
       </div>
     </div>
   );

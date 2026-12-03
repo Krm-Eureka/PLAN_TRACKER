@@ -5,6 +5,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
 import { getSessionContext, canViewProject, canEditProject, canManageTask, canManageTemplates } from "@/lib/permissions"
 import { SaveAsTemplateButton } from "@/components/templates/SaveAsTemplateButton"
+import { AddTasksFromTemplateButton } from "@/components/templates/AddTasksFromTemplateButton"
 import { IssueListSection } from "@/components/issues/IssueListSection"
 import { Lock } from "lucide-react"
 import { FolderKanban, ArrowLeft, AlertCircle } from "lucide-react"
@@ -39,6 +40,8 @@ export default async function ProjectDetailsPage({
   const projectId = decodeURIComponent(resolvedParams.id);
   // ปุ่ม "Save as template" เห็นเฉพาะผู้จัดการเทมเพลต (แอดมิน / role ที่เปิดสวิตช์)
   const canManageTemplatesHere = await canManageTemplates(ctx);
+  // ปุ่ม "Add tasks from template" — เฉพาะผู้แก้โปรเจกต์นี้ได้
+  let canEditHere = false;
 
   const sp = await searchParams;
   const page = parseInt(sp.page as string || "1", 10);
@@ -129,6 +132,7 @@ export default async function ProjectDetailsPage({
 
     if (fetchedProject && fullAccess) {
       const canEditThisProject = await canEditProject(ctx, fetchedProject);
+      canEditHere = canEditThisProject;
       const [fetchedTasks, fetchedIssues, fetchedUsers, fetchedDepartments] = await Promise.all([
         prisma.task.findMany({
           where: { project_id: fetchedProject.id },
@@ -327,6 +331,7 @@ export default async function ProjectDetailsPage({
               <ExportGanttExcelButton project={project} tasks={allTasks} />
             </div>
             <TimelineActions project={project} tasks={allTasks} className="flex flex-col items-stretch gap-1.5" />
+            {canEditHere && <AddTasksFromTemplateButton project={project} />}
             {canManageTemplatesHere && <SaveAsTemplateButton project={project} tasks={allTasks} />}
             <div className="border-t border-slate-100 pt-1.5">
               <DeleteProjectButton project={project} />

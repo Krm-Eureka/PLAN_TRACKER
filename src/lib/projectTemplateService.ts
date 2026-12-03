@@ -3,9 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/logger";
 import { uniqueViolationField } from "@/lib/apiError";
-import { canManageTemplates, isActiveContext, type SessionContext } from "@/lib/permissions";
+import { canEditProject, canManageTemplates, isActiveContext, type SessionContext } from "@/lib/permissions";
+import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
+import { isValidDateStr } from "@/utils/week";
 import type { TemplateDetail, TemplateList, TemplateSummary, TemplateTaskInput } from "@/constants/projectTemplates";
-import { templateNameKey, templateTaskIssues, type TemplateIssue } from "@/utils/projectTemplates";
+import { templateNameKey, templateTaskIssues, tasksFromTemplate, type TemplateIssue, type TemplateTaskRow } from "@/utils/projectTemplates";
 
 /**
  * Project Templates (เฟส 4)
@@ -220,4 +222,83 @@ export async function deleteTemplate(ctx: SessionContext, id: string): Promise<T
     details: { v: 2, before: { name: cur.name, project_type: cur.project_type, task_count: cur._count.tasks } },
   });
   return { ok: true, data: { id } };
+}
+
+// ---------------------------------------------------------------------------
+// ใช้เทมเพลตกับโปรเจกต์ (เฟส 4b)
+// ---------------------------------------------------------------------------
+export type TemplateForUse = { id: string; name: string; tasks: TemplateTaskRow[] };
+
+/** โหลดเทมเพลตที่จะใช้ — เทมเพลตที่ปิดไว้ใช้ได้เฉพาะผู้จัดการเทมเพลต */
+export async function loadTemplateForUse(ctx: SessionContext, templateId: string): Promise<TemplateResult<TemplateForUse>> {
+  const r = await getTemplate(ctx, templateId);
+  if (!r.ok) return r;
+  if (!r.data.tasks.length) return fail(422, `Template "${r.data.name}" has no tasks`);
+  return { ok: true, data: { id: r.data.id, name: r.data.name, tasks: r.data.tasks } };
+}
+
+/**
+ * สร้างงานจากเทมเพลตภายใน transaction ที่ผู้เรียกเปิดไว้ (ใช้ทั้งตอนสร้างโปรเจกต์ใหม่และเพิ่มให้โปรเจกต์เดิม)
+ * งานใหม่: สถานะ To Do, 0%, ไม่มีผู้รับผิดชอบ, ลำดับต่อท้ายงานหลักที่มีอยู่
+ */
+export async function createTasksFromTemplateTx(
+  tx: Prisma.TransactionClient,
+  input: { projectId: string; template: TemplateForUse; anchor: string }
+): Promise<number> {
+  const existing = await tx.task.findMany({ where: { project_id: input.projectId }, select: { parent_task_id: true, task_order: true } });
+  const rows = tasksFromTemplate(input.template.tasks, input.anchor, existing, uuidv7);
+  await tx.task.createMany({
+    data: rows.map((t) => ({
+      id: t.id,
+      project_id: input.projectId,
+      task_name: t.task_name,
+      description: t.description,
+      assignee_id: "",
+      assignee_name: "",
+      start_date: t.start_date,
+      due_date: t.due_date,
+      update_date: "",
+      is_delay: false,
+      status: "To Do",
+      priority: t.priority,
+      task_order: t.task_order,
+      percent_complete: "0",
+      parent_task_id: t.parent_task_id,
+      custom_data: t.custom_data as Prisma.InputJsonValue,
+    })),
+  });
+  return rows.length;
+}
+
+/** เพิ่มงานจากเทมเพลตให้โปรเจกต์ที่มีอยู่ — ต้องแก้โปรเจกต์นั้นได้; งานเดิมไม่ถูกแตะ */
+export async function applyTemplateToProject(
+  ctx: SessionContext,
+  projectKey: string,
+  input: { template_id: string; anchor_date?: string | null }
+): Promise<TemplateResult<{ created: number; anchor: string }>> {
+  if (!isActiveContext(ctx)) return fail(403, "Forbidden");
+  const project = await prisma.project.findFirst({ where: { OR: [{ id: projectKey }, { project_code: projectKey }] } });
+  if (!project) return fail(404, "Project not found");
+  if (!(await canEditProject(ctx, project))) return fail(403, "You cannot add tasks to this project");
+
+  const anchor = input.anchor_date || project.start_date || "";
+  if (!isValidDateStr(anchor)) return fail(422, "Set the project's start date or choose a date to start from");
+
+  const tpl = await loadTemplateForUse(ctx, input.template_id);
+  if (!tpl.ok) return tpl;
+
+  const created = await prisma.$transaction((tx) =>
+    createTasksFromTemplateTx(tx, { projectId: project.id, template: tpl.data, anchor: anchor.slice(0, 10) })
+  );
+  // งานใหม่เปลี่ยน % / สถานะของโปรเจกต์
+  await updateProjectAndParentTasks(project.id);
+  await audit(ctx, {
+    action: "APPLY TEMPLATE",
+    entity_type: "project",
+    entity_id: project.id,
+    project_id: project.id,
+    label: `${project.project_code} - ${project.project_name}`,
+    details: { v: 2, meta: { template_id: tpl.data.id, template_name: tpl.data.name, tasks_added: created, start_from: anchor.slice(0, 10) } },
+  });
+  return { ok: true, data: { created, anchor: anchor.slice(0, 10) } };
 }

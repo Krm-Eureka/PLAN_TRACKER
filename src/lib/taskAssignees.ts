@@ -65,3 +65,12 @@ export async function validateParentTask(params: {
   }
   return null;
 }
+
+/**
+ * เงื่อนไขหา "งานของผู้ใช้คนนี้" ผ่านตาราง TaskAssignee (มี index ที่ user_id)
+ * แทน assignee_id LIKE '%id%' ที่ต้องสแกนทั้งตารางและจับคู่ผิดได้ถ้า id หนึ่งเป็นส่วนของอีก id
+ * ตารางนี้ซิงก์กับ assignee_id ทุกครั้งที่บันทึกงาน (src/lib/assignmentSync.ts)
+ */
+export function assignedToUserWhere(userId: string) {
+  return { assignees: { some: { user_id: userId } } } as const;
+}

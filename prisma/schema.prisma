@@ -195,6 +195,9 @@ model Task {
   comments  TaskComment[]
   assignees TaskAssignee[]
   issues    ProjectIssue[] @relation("IssueTask")
+
+  @@index([project_id])
+  @@index([parent_task_id])
 }
 
 model Plan {
@@ -216,6 +219,10 @@ model Plan {
   updated_at    DateTime @updatedAt
 
   members PlanMember[]
+
+  @@index([project_id])
+  @@index([user_id])
+  @@index([task_id])
 }
 
 model Log {
@@ -252,6 +259,8 @@ model Notification {
   actions         Json?
   is_read         Boolean  @default(false)
   created_at      DateTime @default(now())
+
+  @@index([user_id])
 }
 
 model TaskComment {
@@ -263,6 +272,9 @@ model TaskComment {
   content    String   @db.Text
   mentions   Json?
   created_at DateTime @default(now())
+
+  @@index([task_id])
+  @@index([user_id])
 }
 
 model Role {

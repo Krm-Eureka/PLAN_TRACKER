@@ -21,6 +21,7 @@ import { shortPersonName } from "@/utils/personName";
 import { formatDateDDMMYYYY, formatDateTime, todayBangkok, toYMD } from "@/utils/date";
 import { isTaskOverdue, taskProgressPatch } from "@/utils/status";
 import { addDays } from "@/utils/week";
+import { assignedToUserWhere } from "@/lib/taskAssignees";
 
 const MAX_LINES = 10;
 
@@ -154,7 +155,7 @@ export async function cancelIssueText(ctx: SessionContext, code: string): Promis
 
 async function myOpenTasks(userId: string) {
   const rows = await prisma.task.findMany({
-    where: { assignee_id: { contains: userId } },
+    where: assignedToUserWhere(userId),
     include: { project: { select: { project_code: true, project_name: true } } },
     orderBy: [{ due_date: "asc" }, { created_at: "asc" }],
   });

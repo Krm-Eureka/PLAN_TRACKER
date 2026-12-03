@@ -13,10 +13,13 @@ const users = [
   { id: "u-mgr-it", email: "mgr@co.th", department_id: "IT", emp_id: "2" },
   { id: "u-mem-it", email: "mem@co.th", department_id: "IT", emp_id: "3" },
   { id: "u-mem-hr", email: "hr@co.th", department_id: "HR", emp_id: "4" },
+  { id: "u-net", email: "net@co.th", department_id: "IT-NET", emp_id: "5" },
 ];
 const departments = [
   { id: "d-it", department_id: "IT", name: "IT" },
   { id: "d-hr", department_id: "HR", name: "HR" },
+  // ทีมย่อยใต้แผนก IT (ต้นไม้องค์กร)
+  { id: "d-it-net", department_id: "IT-NET", name: "IT Network", parent_department_id: "IT" },
 ];
 
 // โปรเจกต์สำหรับทดสอบสิทธิ์เห็น: p1 แผนก IT, p2 แผนก HR, p3 ร่วม IT+HR (ตารางใหม่), p4 ไม่มีแผนก/ไม่มีผู้รับผิดชอบ
@@ -25,6 +28,7 @@ const projectsForAccess = [
   { id: "p2", manager_id: null, department: "d-hr", managers: [], departments: [] },
   { id: "p3", manager_id: null, department: null, managers: [{ user_id: "u-mem-hr" }], departments: [{ department_id: "IT" }, { department_id: "HR" }] },
   { id: "p4", manager_id: null, department: null, managers: [], departments: [] },
+  { id: "p5", manager_id: null, department: null, managers: [], departments: [{ department_id: "IT-NET" }] },
 ];
 // mem-it ได้รับ task ใน p2 (ข้ามแผนก)
 const tasksForAccess = [{ project_id: "p2", assignee_id: "u-mem-it", assignees: [] }];
@@ -69,6 +73,7 @@ import {
   isActiveContext,
   filterByDepartment,
   getRolePermissions,
+  myDepartmentScope,
   type SessionContext,
 } from "@/lib/permissions";
 
@@ -284,8 +289,9 @@ describe("getProjectAccess (กฎการมองเห็นชุดเด�
     expect(await ids(admin)).toBe("ALL");
   });
 
-  it("DEPT manager sees own-department projects incl. shared ones, not projects with no department", async () => {
-    expect(await ids(mgrIT)).toEqual(["p1", "p3"]);
+  it("DEPT manager sees own-department projects incl. shared ones and sub-team projects, not projects with no department", async () => {
+    // p5 เป็นของทีม IT-NET ซึ่งอยู่ใต้แผนก IT
+    expect(await ids(mgrIT)).toEqual(["p1", "p3", "p5"]);
   });
 
   it("member sees only projects they manage or have a task in (even in another department)", async () => {
@@ -304,5 +310,43 @@ describe("stale relation tables are not trusted", () => {
     ] as never);
     const a = await getProjectAccess(memHR);
     expect(a.all ? "ALL" : [...a.ids].sort()).toEqual(["p3"]);
+  });
+});
+
+describe("assigned-task lookup uses the indexed TaskAssignee relation", () => {
+  beforeEach(() => invalidateProjectAccessCache());
+
+  it("queries tasks through assignees, not a substring match on assignee_id", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    vi.mocked(prisma.task.findMany).mockClear();
+    await getProjectAccess(memIT);
+    const where = (vi.mocked(prisma.task.findMany).mock.calls[0]?.[0] as { where?: unknown } | undefined)?.where;
+    expect(where).toEqual({ assignees: { some: { user_id: "u-mem-it" } } });
+  });
+
+  it("canEditProject is false (not a crash) when the project is missing", async () => {
+    expect(await canEditProject(memIT, null)).toBe(false);
+  });
+});
+
+describe("DEPT scope includes sub-units under the department", () => {
+  beforeEach(() => invalidateProjectAccessCache());
+  const taskOfNet = { id: "t-net", project_id: "p5", assignee_id: "u-net" };
+  const hrManager = ctx("u-mem-hr", "manager");
+
+  it("the IT manager sees and can manage work of the IT-NET team", async () => {
+    const seen = await filterByDepartment(mgrIT, [taskOfNet], (t) => t.assignee_id);
+    expect(seen.map((t) => t.id)).toEqual(["t-net"]);
+    expect(await canEditProject(mgrIT, { id: "p5", manager_id: null, managers: [], departments: [{ department_id: "IT-NET" }] })).toBe(true);
+    expect(await canManageTask(mgrIT, taskOfNet, null)).toBe(true);
+  });
+
+  it("does not reach sideways or upwards", async () => {
+    expect(await filterByDepartment(hrManager, [taskOfNet], (t) => t.assignee_id)).toEqual([]);
+    expect(await canEditProject(hrManager, { id: "p5", manager_id: null, managers: [], departments: [{ department_id: "IT-NET" }] })).toBe(false);
+  });
+
+  it("myDepartmentScope lists the department and its sub-units (codes and ids)", async () => {
+    expect([...(await myDepartmentScope(mgrIT))].sort()).toEqual(["d-it", "d-it-net", "it", "it-net"]);
   });
 });

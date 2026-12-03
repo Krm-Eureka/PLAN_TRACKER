@@ -1,10 +1,12 @@
+import { childrenMap, descendantsOf } from "@/utils/graph";
 /**
  * กฎการมองเห็นโปรเจกต์ (ส่วนคำนวณล้วน ไม่แตะ DB — ทดสอบได้)
  *
  * "เห็นรายละเอียด" (task, Gantt, issue ทั้งหมด) ได้เมื่อ:
  *  - viewScope = GLOBAL → ทุกโปรเจกต์
  *  - เป็นผู้รับผิดชอบหลักคนใดคนหนึ่ง หรือได้รับ task ในโปรเจกต์ (ทุก scope ยกเว้นไม่มีสิทธิ์ใดเลย)
- *  - viewScope = DEPT และแผนกของฉันอยู่ในแผนกของโปรเจกต์
+ *  - viewScope = DEPT และแผนกของโปรเจกต์อยู่ใน "ขอบเขตแผนก" ของฉัน = แผนกของฉัน + หน่วยย่อยทุกชั้นใต้แผนก
+ *    (เช่น หัวหน้า DEPARTMENT เห็นงานของ TEAM ใต้แผนก — ดู departmentScopeCodes)
  *    (โปรเจกต์ที่ยังไม่มีแผนก → ใช้แผนกของผู้รับผิดชอบหลักแทน; ไม่มีทั้งคู่ = ไม่เห็น)
  * ส่วน "รายชื่อโปรเจกต์" (รหัส ชื่อ ลูกค้า สถานะ แผนก ผู้รับผิดชอบ) ทุกคนที่ login เห็นได้
  */
@@ -24,7 +26,38 @@ export type AccessInput = {
   projects: AccessProject[];
   assignedProjectIds: Set<string>;
   userDeptById: Map<string, string>; // user id → รหัสแผนกตัวเล็ก (ใช้ตอนโปรเจกต์ไม่มีแผนก)
+  /** ขอบเขตแผนก (ตัวเล็ก) จาก departmentScopeCodes — ไม่ส่ง = แผนกของฉันแผนกเดียว */
+  deptScope?: ReadonlySet<string>;
 };
+
+export type DeptNode = { id?: string | null; department_id: string; parent_department_id?: string | null };
+
+/**
+ * ขอบเขตแผนกของผู้ใช้: แผนกของตัวเอง + หน่วยย่อยทุกชั้น (ตามต้นไม้ parent_department_id)
+ * คืนค่าตัวเล็ก ทั้งรหัสแผนก (department_id) และ Department.id (ข้อมูลเก่าบางแถวเก็บเป็น id)
+ * แผนกที่หาในต้นไม้ไม่เจอ → คืนแค่ค่าที่ส่งมา
+ */
+export function departmentScopeCodes(myCode: string, nodes: readonly DeptNode[]): Set<string> {
+  const me = myCode.trim().toLowerCase();
+  const out = new Set<string>();
+  if (!me) return out;
+  out.add(me);
+  const byCode = new Map<string, DeptNode>();
+  const parentOf = new Map<string, string | null>();
+  for (const n of nodes) {
+    const code = n.department_id.toLowerCase();
+    byCode.set(code, n);
+    parentOf.set(code, n.parent_department_id ? n.parent_department_id.toLowerCase() : null);
+  }
+  const root = byCode.has(me) ? me : [...byCode.values()].find((n) => (n.id || "").toLowerCase() === me)?.department_id.toLowerCase();
+  if (!root) return out;
+  for (const code of [root, ...descendantsOf(childrenMap(parentOf), root)]) {
+    out.add(code);
+    const id = byCode.get(code)?.id;
+    if (id) out.add(id.toLowerCase());
+  }
+  return out;
+}
 
 export type ProjectAccess = { all: true } | { all: false; ids: Set<string> };
 
@@ -34,6 +67,7 @@ export function computeProjectAccess(input: AccessInput): ProjectAccess {
   const ids = new Set<string>();
   const me = input.userId;
   const myDept = input.myDeptCode.trim().toLowerCase();
+  const scope = input.deptScope ?? new Set(myDept ? [myDept] : []);
 
   for (const p of input.projects) {
     if (me && p.managerIds.includes(me)) {
@@ -53,7 +87,7 @@ export function computeProjectAccess(input: AccessInput): ProjectAccess {
     )
       .map((d) => d.trim().toLowerCase())
       .filter(Boolean);
-    if (depts.includes(myDept)) ids.add(p.id);
+    if (depts.some((d) => scope.has(d))) ids.add(p.id);
   }
   return { all: false, ids };
 }

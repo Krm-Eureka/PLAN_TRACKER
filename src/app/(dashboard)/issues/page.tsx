@@ -117,6 +117,7 @@ export default async function IssuesPage({
         initialIssues={issues}
         projects={projectOptions}
         groupByProject
+        urlFilters
       />
       {totalPages > 1 && (
         <>

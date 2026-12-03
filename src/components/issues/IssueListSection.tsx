@@ -2,7 +2,7 @@
 import { AuditHistory } from "@/components/shared/AuditHistory";
 
 import { formatDateTime } from "@/utils/date";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ISSUE_TYPES, issueTypeLabel } from "@/constants/issueTypes";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -18,6 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api as axios } from "@/lib/axios";
 import { showToast } from "@/utils/toast";
+import { useUrlFilters } from "@/hooks/useUrlFilters";
+import { useDebouncedText } from "@/hooks/useDebouncedText";
+import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu";
 import {
   ISSUE_STATUSES,
   MAX_ISSUE_DESCRIPTION_LENGTH,
@@ -72,6 +75,8 @@ export interface IssueProjectOption {
 }
 
 
+const ISSUE_FILTER_KEYS = ["status", "q"] as const;
+
 const STATUS_BADGE_CLASS: Record<string, string> = {
   Open: "bg-rose-50 text-rose-700 border-rose-200",
   "In Progress": "bg-amber-50 text-amber-700 border-amber-200",
@@ -84,16 +89,30 @@ export function IssueListSection({
   projects,
   fixedProjectId,
   groupByProject = true,
+  urlFilters = false,
 }: {
   initialIssues: IssueItem[];
   projects: IssueProjectOption[];
   fixedProjectId?: string;
   groupByProject?: boolean;
+  /** true = ตัวกรองอยู่ใน URL (?status= &q=) + เมนู Saved Views — ใช้เฉพาะหน้า Issue Log */
+  urlFilters?: boolean;
 }) {
   const router = useRouter();
   const [issues, setIssues] = useState<IssueItem[]>(initialIssues);
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [search, setSearch] = useState("");
+  // ตัวกรอง: หน้า Issue Log เก็บใน URL; ในหน้ารายละเอียดโปรเจกต์เก็บในหน้าเอง (ไม่ชนกับ URL ของหน้านั้น)
+  const [localFilters, setLocalFilters] = useState<{ status: string; q: string }>({ status: "", q: "" });
+  const [urlValues, setUrlValues] = useUrlFilters(ISSUE_FILTER_KEYS, { shallow: true });
+  const filters = urlFilters ? urlValues : localFilters;
+  const setFilters = useCallback(
+    (next: Partial<{ status: string; q: string }>) =>
+      urlFilters ? setUrlValues(next) : setLocalFilters((prev) => ({ ...prev, ...next })),
+    [urlFilters, setUrlValues]
+  );
+  const statusFilter = (ISSUE_STATUSES as readonly string[]).includes(filters.status) ? filters.status : "ALL";
+  const setStatusFilter = (st: string) => setFilters({ status: st === "ALL" ? "" : st });
+  const commitSearch = useCallback((q: string) => setFilters({ q: q.trim() }), [setFilters]);
+  const [search, setSearch] = useDebouncedText(filters.q, commitSearch, urlFilters ? 300 : 0);
   const [showForm, setShowForm] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState(fixedProjectId || "");
   const [description, setDescription] = useState("");
@@ -493,6 +512,7 @@ export function IssueListSection({
               className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
           </div>
+          {urlFilters && <SavedViewsMenu page="issues" applyDefault="when-empty" />}
           <Button
             type="button"
             size="sm"

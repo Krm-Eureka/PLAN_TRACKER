@@ -1,7 +1,11 @@
 "use client";
 import { startNavProgress } from "@/components/layout/NavigationProgress";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUrlFilters } from "@/hooks/useUrlFilters";
+import { useDebouncedText } from "@/hooks/useDebouncedText";
+import { formatFlag, formatList, parseFlag, parseList } from "@/utils/urlFilters";
+import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, MapPin, Plus, Printer, Search, Users, Video, X } from "lucide-react";
@@ -46,7 +50,9 @@ export interface BoardProject {
   client_name?: string;
 }
 
-type Layer = "tasks" | "plans" | "meetings";
+const LAYERS = ["tasks", "plans", "meetings"] as const;
+type Layer = (typeof LAYERS)[number];
+const CALENDAR_FILTER_KEYS = ["q", "assignee", "cat", "type", "keydays", "layers"] as const;
 type DayExtras = { plans: DayPlan[]; meetings: DayMeeting[] };
 const NO_EXTRAS: DayExtras = { plans: [], meetings: [] };
 
@@ -135,13 +141,35 @@ export function WeeklyBoard({
   const monday = mondayOfIsoWeek(week);
   const monthKey = parseMonthKey(searchParams.get("month")) ?? today.slice(0, 7);
 
-  const [activeCategories, setActiveCategories] = useState<Set<BoardCategory>>(new Set());
-  const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set());
-  const [assignee, setAssignee] = useState("");
-  const [query, setQuery] = useState("");
+  // ตัวกรองอยู่ใน URL (บันทึกเป็น Saved View ได้): ?q= &assignee= &cat=a,b &type=a,b &keydays=1|0 &layers=tasks,plans
+  //   ค่าเริ่มต้นไม่ใส่ใน URL; layers ไม่ระบุ = แสดงทุกชั้น, "none" = ซ่อนทุกชั้น
+  const [filters, setFilters] = useUrlFilters(CALENDAR_FILTER_KEYS, { shallow: true });
+  const activeCategories = useMemo(
+    () => new Set(parseList(filters.cat, BOARD_CATEGORIES.map((c) => c.key)) as BoardCategory[]),
+    [filters.cat]
+  );
+  const activeTypes = useMemo(() => new Set(parseList(filters.type)), [filters.type]);
+  const assignee = filters.assignee;
   // งานยาวหลายเดือนจะซ้ำทุกวัน → ถ้ามีงานเยอะ เริ่มที่ "Start/due days only"
-  const [keyDaysOnly, setKeyDaysOnly] = useState(tasks.length > 40);
-  const [layers, setLayers] = useState<Record<Layer, boolean>>({ tasks: true, plans: true, meetings: true });
+  const keyDaysDefault = tasks.length > 40;
+  const keyDaysOnly = parseFlag(filters.keydays, keyDaysDefault);
+  const layers = useMemo(() => {
+    if (!filters.layers) return { tasks: true, plans: true, meetings: true } as Record<Layer, boolean>;
+    const shown = parseList(filters.layers, LAYERS);
+    return { tasks: shown.includes("tasks"), plans: shown.includes("plans"), meetings: shown.includes("meetings") } as Record<Layer, boolean>;
+  }, [filters.layers]);
+  const setActiveCategories = (next: Set<BoardCategory>) => setFilters({ cat: formatList(next) });
+  const setActiveTypes = (next: Set<string>) => setFilters({ type: formatList(next) });
+  const setAssignee = (v: string) => setFilters({ assignee: v });
+  const setKeyDaysOnly = (v: boolean) => setFilters({ keydays: formatFlag(v, keyDaysDefault) });
+  const toggleLayer = (key: Layer) => {
+    const next = { ...layers, [key]: !layers[key] };
+    const shown = LAYERS.filter((l) => next[l]);
+    setFilters({ layers: shown.length === LAYERS.length ? "" : shown.length ? formatList(shown) : "none" });
+  };
+  const commitQuery = useCallback((q: string) => setFilters({ q: q.trim() }), [setFilters]);
+  const [queryInput, setQuery] = useDebouncedText(filters.q, commitQuery);
+  const query = queryInput.trim();
   const [planModal, setPlanModal] = useState<{ date: Date; initial: RawPlan | null } | null>(null);
 
   const setParams = (changes: Record<string, string | null>) => {
@@ -297,11 +325,8 @@ export function WeeklyBoard({
 
   const hasFilters = activeCategories.size > 0 || activeTypes.size > 0 || !!assignee || !!query || keyDaysOnly;
   const clearFilters = () => {
-    setActiveCategories(new Set());
-    setActiveTypes(new Set());
-    setAssignee("");
     setQuery("");
-    setKeyDaysOnly(false);
+    setFilters({ cat: "", type: "", assignee: "", q: "", keydays: formatFlag(false, keyDaysDefault) });
   };
 
   const isCurrentPeriod = view === "month" ? monthKey === today.slice(0, 7) : monday === startOfIsoWeek(today);
@@ -403,6 +428,7 @@ export function WeeklyBoard({
             >
               <Printer className="w-4 h-4" /> Print
             </button>
+            <SavedViewsMenu page="calendar" applyDefault="when-empty" />
           </div>
         </div>
 
@@ -411,7 +437,7 @@ export function WeeklyBoard({
             <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
-              value={query}
+              value={queryInput}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search task / project code / customer / assignee"
               className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
@@ -473,7 +499,7 @@ export function WeeklyBoard({
               key={key}
               type="button"
               aria-pressed={layers[key]}
-              onClick={() => setLayers((l) => ({ ...l, [key]: !l[key] }))}
+              onClick={() => toggleLayer(key)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition ${
                 layers[key] ? on : "border-slate-200 bg-white text-slate-400 line-through"
               }`}
@@ -504,7 +530,7 @@ export function WeeklyBoard({
               <button
                 key={key}
                 type="button"
-                onClick={() => setActiveCategories((s) => toggle(s, key))}
+                onClick={() => setActiveCategories(toggle(activeCategories, key))}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition ${CATEGORY_STYLE[key].chip} ${
                   active ? "ring-2 ring-offset-1 ring-slate-400" : activeCategories.size > 0 ? "opacity-50" : ""
@@ -529,7 +555,7 @@ export function WeeklyBoard({
               <button
                 key={t.key}
                 type="button"
-                onClick={() => setActiveTypes((s) => toggle(s, t.key))}
+                onClick={() => setActiveTypes(toggle(activeTypes, t.key))}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition ${t.chip} ${
                   active ? "ring-2 ring-offset-1 ring-slate-400" : activeTypes.size > 0 ? "opacity-50" : ""

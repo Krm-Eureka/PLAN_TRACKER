@@ -10,7 +10,7 @@ export const SAVED_VIEW_CONFIG: Record<SavedViewPage, { path: string; label: str
   tasks: { path: "/tasks", label: "Tasks", keys: ["view", "q", "status", "mine"] },
   issues: { path: "/issues", label: "Issue Log", keys: ["status", "q"] },
   timeline: { path: "/timeline", label: "Timeline", keys: ["range", "status", "q"] },
-  calendar: { path: "/weekly", label: "Team Calendar", keys: ["view", "q", "assignee", "cat", "type", "keydays", "layers"] },
+  calendar: { path: "/weekly", label: "Team Calendar", keys: ["view", "team", "q", "assignee", "cat", "type", "keydays", "layers"] },
   activity: { path: "/settings", label: "Activity log", keys: ["actor", "action", "entity", "source", "q"] },
 };
 

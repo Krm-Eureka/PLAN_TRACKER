@@ -16,12 +16,18 @@ import { UserData } from "@/interfaces"
 import { useSession } from "next-auth/react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatAssigneeName } from "@/utils/string"
+import { useUrlFilters } from "@/hooks/useUrlFilters"
+import { useDebouncedText } from "@/hooks/useDebouncedText"
+import { parseChoice } from "@/utils/urlFilters"
 
 interface TasksTableProps {
   tasks: TaskData[]
   users?: UserData[]
   department?: string
 }
+
+const TASK_FILTER_KEYS = ["q", "status", "mine"] as const
+const TASK_STATUS_FILTERS = ["open", "overdue", "all", "To Do", "In Progress", "Review", "Done", "Hold", "Cancel"] as const
 
 const STATUS_FILTER_LABEL: Record<string, string> = {
   all: "All",
@@ -34,9 +40,15 @@ const STATUS_FILTER_LABEL: Record<string, string> = {
 export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
   const router = useRouter()
   const { data: session } = useSession()
-  const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("open")
-  const [taskFilter, setTaskFilter] = useState<"all" | "me">("all")
+  // ตัวกรองอยู่ใน URL (?q= &status= &mine=1) — บันทึกเป็น Saved View / แชร์ลิงก์ได้; ค่าเริ่มต้นไม่ใส่ใน URL
+  const [urlFilters, setUrlFilters] = useUrlFilters(TASK_FILTER_KEYS, { shallow: true })
+  const statusFilter = parseChoice(urlFilters.status, TASK_STATUS_FILTERS, "open")
+  const taskFilter: "all" | "me" = urlFilters.mine === "1" ? "me" : "all"
+  const setStatusFilter = (v: string) => setUrlFilters({ status: v === "open" ? "" : v })
+  const setTaskFilter = (v: "all" | "me") => setUrlFilters({ mine: v === "me" ? "1" : "" })
+  const commitSearch = React.useCallback((q: string) => setUrlFilters({ q: q.trim() }), [setUrlFilters])
+  const [searchInput, setSearchTerm] = useDebouncedText(urlFilters.q, commitSearch)
+  const searchTerm = searchInput.trim()
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState<number | "">(20)
 
@@ -130,7 +142,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
             type="text"
             className="block w-full pl-10 pr-3 py-2 border border-slate-200 rounded-lg leading-5 bg-slate-50 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 sm:text-sm transition-colors"
             placeholder="Search task, project code/name, assignee or tag…"
-            value={searchTerm}
+            value={searchInput}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>

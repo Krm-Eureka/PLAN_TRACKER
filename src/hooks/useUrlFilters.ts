@@ -6,8 +6,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 /**
  * เก็บค่าตัวกรองไว้ใน URL (?from=...&actor=...) — แชร์ลิงก์/รีเฟรชแล้วได้มุมมองเดิม
  * คีย์อื่นใน URL ที่ไม่อยู่ใน keys ไม่ถูกแตะ; ค่าว่างถูกลบออกจาก URL
+ * shallow = เปลี่ยน URL ด้วย history.replaceState (ไม่โหลดข้อมูลจาก server ใหม่) — ใช้กับตัวกรองที่กรองฝั่งเบราว์เซอร์
  */
-export function useUrlFilters<K extends string>(keys: readonly K[]): [Record<K, string>, (next: Partial<Record<K, string>>) => void] {
+export function useUrlFilters<K extends string>(
+  keys: readonly K[],
+  options: { shallow?: boolean } = {}
+): [Record<K, string>, (next: Partial<Record<K, string>>) => void] {
+  const shallow = !!options.shallow;
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -27,9 +32,11 @@ export function useUrlFilters<K extends string>(keys: readonly K[]): [Record<K, 
         else p.delete(k);
       }
       const qs = p.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const href = qs ? `${pathname}?${qs}` : pathname;
+      if (shallow) window.history.replaceState(window.history.state, "", href);
+      else router.replace(href, { scroll: false });
     },
-    [router, pathname, sp]
+    [router, pathname, sp, shallow]
   );
 
   return [values, setValues];

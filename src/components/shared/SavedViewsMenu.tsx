@@ -12,11 +12,14 @@ import { activeSavedView, canonicalViewQuery, clearedViewHref, savedViewHref } f
 /**
  * เมนู Views ▾ — บันทึก/เปิด/แชร์ตัวกรองของหน้าที่ใช้อยู่ (ตัวกรองต้องอยู่ใน URL)
  * applyDefault = true → เมื่อโหลดรายการเสร็จและมี view เริ่มต้น จะเปิด view นั้นแทนหน้าเปล่า (ทำครั้งเดียว)
+ *   "when-empty" = ทำเฉพาะเมื่อเปิดหน้ามาโดย URL ไม่มี query เลย
  *   (หน้า Projects ทำฝั่ง server แล้ว จึงไม่ต้องส่ง)
  */
-export function SavedViewsMenu({ page, applyDefault = false }: { page: SavedViewPage; applyDefault?: boolean }) {
+export function SavedViewsMenu({ page, applyDefault = false }: { page: SavedViewPage; applyDefault?: boolean | "when-empty" }) {
   const router = useRouter();
   const sp = useSearchParams();
+  const [openedEmpty] = useState(() => sp.toString() === "");
+  const shouldApplyDefault = applyDefault === "when-empty" ? openedEmpty : applyDefault;
   const sv = useSavedViews(page);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,11 +43,11 @@ export function SavedViewsMenu({ page, applyDefault = false }: { page: SavedView
   }, [open]);
 
   useEffect(() => {
-    if (!applyDefault || appliedRef.current || !sv.loaded) return;
+    if (!shouldApplyDefault || appliedRef.current || !sv.loaded) return;
     appliedRef.current = true;
     const def = sv.views.find((v) => v.id === sv.defaultId);
     if (def) router.replace(savedViewHref(page, def), { scroll: false });
-  }, [applyDefault, sv.loaded, sv.views, sv.defaultId, page, router]);
+  }, [shouldApplyDefault, sv.loaded, sv.views, sv.defaultId, page, router]);
 
   const go = (v: SavedViewDto) => {
     setOpen(false);

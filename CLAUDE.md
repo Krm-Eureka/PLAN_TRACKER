@@ -30,7 +30,7 @@ npm run typecheck    # tsc --noEmit
 npm test             # vitest (src/**/*.test.ts); also run with TZ=UTC and TZ=Asia/Bangkok for date code
 npm run build        # prisma generate && next build
 npm run test:e2e     # playwright (CI: ephemeral postgres:16 + migrate deploy + scripts/db/seed-e2e.sql)
-npm run docs:core    # regenerate docs/it-tracker-core-files.md (never edit that file by hand)
+npm run docs:core    # regenerate docs/it-tracker-core-files.md (never edit that file by hand); CI fails if it is stale (--check)
 ```
 E2E that writes data runs **only in CI** (`test.skip(!process.env.CI, …)`) and must clean up after itself. Test session = Super Admin `test-admin-id` (`src/lib/testMode.ts`). **In E2E mode `src/lib/prisma.ts` mocks `project.findMany` and `task.findMany/findUnique/findFirst/update/updateMany`** — E2E cannot read tasks back; assert through API responses/UI and cover data details in Vitest. Transactions (`tx.*`) are not mocked.
 

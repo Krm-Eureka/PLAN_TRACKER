@@ -6,6 +6,7 @@ import { Building2, Database, History, Plus, Search, ShieldCheck, Trash2, Users 
 import { useSearchParams } from "next/navigation";
 import { ActivityLog } from "@/components/settings/ActivityLog";
 import { ACTIVITY_FILTER_KEYS } from "@/components/settings/activity/types";
+import { SAVED_VIEW_PARAM } from "@/constants/savedViews";
 import { api as axios } from "@/lib/axios";
 import { showToast } from "@/utils/toast";
 import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
@@ -86,7 +87,7 @@ export function AdminPanel({
   const tabs = TABS.filter((t) => t.key !== "activity" || canViewAudit);
   // ลิงก์ที่มีตัวกรองของ Activity log → เปิดแท็บนั้นเลย
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(() =>
-    canViewAudit && ACTIVITY_FILTER_KEYS.some((k) => sp.get(k)) ? "activity" : "roles"
+    canViewAudit && ([...ACTIVITY_FILTER_KEYS, SAVED_VIEW_PARAM] as string[]).some((k) => sp.get(k)) ? "activity" : "roles"
   );
   const [roles, setRoles] = useState<RoleRow[]>([]);
 

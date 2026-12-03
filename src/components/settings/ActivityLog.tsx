@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Download, Radio } from "lucide-react";
 import { api } from "@/lib/axios";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
@@ -8,6 +9,8 @@ import { useLiveTail, type TailResponse } from "@/hooks/useLiveTail";
 import { LIVE_TAIL_INTERVAL_MS, AUDIT_EXPORT_MAX_ROWS } from "@/constants/audit";
 import { ActivityFilters } from "@/components/settings/activity/ActivityFilters";
 import { ActivityTable } from "@/components/settings/activity/ActivityTable";
+import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu";
+import { SAVED_VIEW_PARAM } from "@/constants/savedViews";
 import {
   ACTIVITY_FILTER_KEYS,
   type ActivityFilterOptions,
@@ -29,6 +32,9 @@ function queryOf(filters: Filters, extra: Record<string, string> = {}): string {
  */
 export function ActivityLog() {
   const [filters, setFilters] = useUrlFilters(ACTIVITY_FILTER_KEYS);
+  const sp = useSearchParams();
+  // เปิดแท็บโดยไม่มีตัวกรองและไม่ได้เลือก view → ใช้ view เริ่มต้น (ตัดสินครั้งเดียวตอนเปิดแท็บ)
+  const [applyDefault] = useState(() => !sp.get(SAVED_VIEW_PARAM) && ACTIVITY_FILTER_KEYS.every((k) => !sp.get(k)));
   const [rows, setRows] = useState<ActivityRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [headCursor, setHeadCursor] = useState<string | null>(null);
@@ -125,6 +131,7 @@ export function ActivityLog() {
         </button>
         {live && <span className="text-xs text-slate-400">Checks every {LIVE_TAIL_INTERVAL_MS / 1000}s while this tab is open</span>}
         <span className="ml-auto flex gap-2">
+          <SavedViewsMenu page="activity" applyDefault={applyDefault} />
           {(["csv", "xlsx"] as const).map((f) => (
             <a
               key={f}

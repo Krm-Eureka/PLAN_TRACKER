@@ -29,18 +29,20 @@ model User {
   updated_at    DateTime    @updatedAt
 
   // Reverse relations
-  managed_projects   Project[]        @relation("ProjectManager")
-  plans              Plan[]           @relation("PlanOwner")
-  notifications      Notification[]
-  task_comments      TaskComment[]
-  task_assignments   TaskAssignee[]
-  plan_memberships   PlanMember[]
-  line_account       LineAccount?
-  line_link_tokens   LineLinkToken[]
-  reported_issues    ProjectIssue[]   @relation("IssueReporter")
-  project_managers   ProjectManager[]
-  digest_logs        DigestLog[]
-  headed_departments Department[]     @relation("DepartmentHead")
+  managed_projects    Project[]          @relation("ProjectManager")
+  plans               Plan[]             @relation("PlanOwner")
+  notifications       Notification[]
+  task_comments       TaskComment[]
+  task_assignments    TaskAssignee[]
+  plan_memberships    PlanMember[]
+  line_account        LineAccount?
+  line_link_tokens    LineLinkToken[]
+  reported_issues     ProjectIssue[]     @relation("IssueReporter")
+  project_managers    ProjectManager[]
+  digest_logs         DigestLog[]
+  headed_departments  Department[]       @relation("DepartmentHead")
+  saved_views         SavedView[]
+  saved_view_defaults SavedViewDefault[]
 }
 
 /// โหนดในผังองค์กร (บริษัท / ฝ่าย / แผนก / ทีม) — ตารางเดิมของแผนก ขยายเป็นต้นไม้
@@ -375,4 +377,36 @@ model GoogleCredential {
   scope             String?  @db.Text
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
+}
+
+// Saved Views (เฟส 3): ชุดตัวกรองใน URL ของแต่ละหน้า บันทึกพร้อมชื่อ — ส่วนตัว (PRIVATE) หรือแชร์ทั้งองค์กร (ORG)
+model SavedView {
+  id         String   @id // UUIDv7 generated in app
+  owner_id   String
+  owner      User     @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  page       String // projects | tasks | issues | timeline | calendar | activity (CHECK ใน migration)
+  name       String
+  query      String // URLSearchParams ที่จัดรูปแล้ว (เฉพาะ key ที่อนุญาตของหน้านั้น)
+  visibility String   @default("PRIVATE") // PRIVATE | ORG
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  defaults SavedViewDefault[]
+
+  @@unique([owner_id, page, name])
+  @@index([page, visibility])
+}
+
+// view เริ่มต้นของแต่ละคนต่อหน้า (ชี้ view ของตัวเองหรือ view ที่แชร์ได้)
+model SavedViewDefault {
+  user_id    String
+  user       User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  page       String
+  view_id    String
+  view       SavedView @relation(fields: [view_id], references: [id], onDelete: Cascade)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@id([user_id, page])
+  @@index([view_id])
 }

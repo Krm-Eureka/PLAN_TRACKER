@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, ChevronDown, Globe2, Lock, Pencil, Star, Trash2, X } from "lucide-react";
-import { useSavedViews, apiErrorMessage } from "@/hooks/useSavedViews";
+import { useSavedViews } from "@/hooks/useSavedViews";
+import { apiErrorMessage } from "@/utils/apiErrorMessage";
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { showToast } from "@/utils/toast";
 import { SAVED_VIEW_NAME_MAX, type SavedViewDto, type SavedViewPage } from "@/constants/savedViews";

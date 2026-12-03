@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { Bell, History, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
+import { Bell, History, LayoutTemplate, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { canViewAuditTrail, getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
+import { canManageTemplates, canViewAuditTrail, getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
+import { TemplateManager } from "@/components/templates/TemplateManager";
 import { getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,6 +69,7 @@ export default async function SettingsPage() {
   const perms = await getRolePermissions(ctx);
   const isUserAdmin = perms.userManageScope === "GLOBAL";
   const canViewAudit = await canViewAuditTrail(ctx);
+  const canEditTemplates = await canManageTemplates(ctx);
 
   const [me, departments, assignableDepartments, adminUsers, lineStatusPair] = await Promise.all([
     prisma.user.findUnique({ where: { email: ctx.email.toLowerCase() } }),
@@ -207,6 +209,17 @@ export default async function SettingsPage() {
               label: departmentLabel(d),
             }))}
           />
+        </section>
+      )}
+
+      {canEditTemplates && (
+        <section className="space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <LayoutTemplate className="w-5 h-5 text-emerald-600" /> Project templates
+          </h2>
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <TemplateManager />
+          </div>
         </section>
       )}
 

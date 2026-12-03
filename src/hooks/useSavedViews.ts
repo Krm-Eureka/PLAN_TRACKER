@@ -2,14 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/axios";
+import { apiErrorMessage } from "@/utils/apiErrorMessage";
 import type { SavedViewDto, SavedViewList, SavedViewPage, SavedViewVisibility } from "@/constants/savedViews";
 
-/** ข้อความ error จาก API (ไม่งั้นใช้ข้อความสำรอง) */
-export function apiErrorMessage(e: unknown, fallback: string): string {
-  const err = e as { response?: { data?: { message?: unknown } } };
-  const m = err.response?.data?.message;
-  return typeof m === "string" && m ? m : fallback;
-}
 
 /**
  * โหลด / แก้ Saved Views ของหน้าหนึ่ง — ทุกคำสั่งโหลดรายการใหม่หลังทำเสร็จ

@@ -638,6 +638,18 @@ export async function canViewAuditTrail(ctx: SessionContext | null | undefined):
   return (await getRolePermissions(ctx)).viewScope === "GLOBAL";
 }
 
+/**
+ * จัดการ Project Template (สร้าง/แก้/ปิด/ลบ): แอดมินได้เสมอ, role อื่นตามสวิตช์ Role.can_manage_templates
+ * (การ "ใช้" เทมเพลตตอนสร้างโปรเจกต์ ใช้สิทธิ์สร้าง/แก้โปรเจกต์ตามปกติ)
+ */
+export async function canManageTemplates(ctx: SessionContext | null | undefined): Promise<boolean> {
+  if (!isActiveContext(ctx)) return false;
+  if (ctx.isAdmin) return true;
+  const roles = await getCachedRoles();
+  const myRole = roles.find((r: { role_name?: string | null }) => String(r.role_name || "").toLowerCase() === String(ctx.role_system).toLowerCase());
+  return myRole?.can_manage_templates === true;
+}
+
 /** แชร์ Saved View ให้ทั้งองค์กร: แอดมิน หรือผู้เห็นข้อมูลทั้งองค์กร (view_scope GLOBAL) */
 export async function canShareSavedViews(ctx: SessionContext | null | undefined): Promise<boolean> {
   // กติกาเดียวกับผู้ดู Audit Trail ทั้งระบบ (ผู้เห็นข้อมูลทั้งองค์กร)

@@ -18,7 +18,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     const parsed = await parseJson(req, roleUpdatePayload);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
-    const data: Record<string, string> = {};
+    const data: Record<string, string | boolean> = {};
     for (const key of ["view_scope", "project_edit_scope", "task_edit_scope", "user_manage_scope"] as const) {
       if (body[key] !== undefined) {
         const v = toScope(body[key]);
@@ -26,6 +26,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
         data[key] = v;
       }
     }
+
+    if (body.can_manage_templates !== undefined) data.can_manage_templates = body.can_manage_templates;
+    if (!Object.keys(data).length) return NextResponse.json({ status: "error", message: "Nothing to change" }, { status: 400 });
 
     const isMyRole = role.role_name.toLowerCase() === (auth.ctx.role_system || "").toLowerCase();
     if (isMyRole && data.user_manage_scope && data.user_manage_scope !== "GLOBAL") {

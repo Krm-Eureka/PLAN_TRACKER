@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { assignedToUserWhere } from "@/lib/taskAssignees";
 
 export const dynamic = 'force-dynamic';
 
@@ -15,14 +16,9 @@ export async function GET() {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     }
 
-    // Since assignee_id is a comma-separated string of UUIDs, 
-    // we can safely use 'contains' because UUIDs are unique and won't substring-match incorrectly.
+    // งานที่ผู้ใช้รับผิดชอบ (ผ่านตาราง TaskAssignee ที่มี index)
     const tasks = await prisma.task.findMany({
-      where: {
-        assignee_id: {
-          contains: user_id
-        }
-      },
+      where: assignedToUserWhere(user_id),
       include: {
         project: { select: { project_code: true, project_name: true } },
       },

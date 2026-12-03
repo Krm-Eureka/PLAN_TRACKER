@@ -62,6 +62,7 @@ import {
   getLineUserProfile,
   type LineWebhookEvent,
 } from "@/lib/line";
+import { assignedToUserWhere } from "@/lib/taskAssignees";
 
 const PENDING_PROJECT_TTL_MS = 10 * 60 * 1000;
 
@@ -113,7 +114,7 @@ async function getSuggestedIssueProjects(
 ): Promise<IssueProjectOption[]> {
   const [myTasks, myIssues] = await Promise.all([
     prisma.task.findMany({
-      where: { assignee_id: { contains: ctx.id } },
+      where: assignedToUserWhere(ctx.id),
       select: { project_id: true, assignee_id: true, status: true },
       orderBy: { updated_at: "desc" },
       take: 200,
@@ -265,9 +266,7 @@ async function handleLinkCode(
 
 async function handleMyTasks(ctx: SessionContext, replyToken?: string) {
   const tasks = await prisma.task.findMany({
-    where: {
-      assignee_id: { contains: ctx.id },
-    },
+    where: assignedToUserWhere(ctx.id),
     include: {
       project: {
         select: { project_code: true, project_name: true },

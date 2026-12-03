@@ -306,3 +306,19 @@ describe("stale relation tables are not trusted", () => {
     expect(a.all ? "ALL" : [...a.ids].sort()).toEqual(["p3"]);
   });
 });
+
+describe("assigned-task lookup uses the indexed TaskAssignee relation", () => {
+  beforeEach(() => invalidateProjectAccessCache());
+
+  it("queries tasks through assignees, not a substring match on assignee_id", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    vi.mocked(prisma.task.findMany).mockClear();
+    await getProjectAccess(memIT);
+    const where = (vi.mocked(prisma.task.findMany).mock.calls[0]?.[0] as { where?: unknown } | undefined)?.where;
+    expect(where).toEqual({ assignees: { some: { user_id: "u-mem-it" } } });
+  });
+
+  it("canEditProject is false (not a crash) when the project is missing", async () => {
+    expect(await canEditProject(memIT, null)).toBe(false);
+  });
+});

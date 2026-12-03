@@ -1,5 +1,8 @@
 import React from 'react';
 import { Task } from 'gantt-task-react';
+import { formatDateDDMMYYYY } from '@/utils/date';
+import { formatVarianceDays } from '@/utils/baseline';
+import type { BaselineInfo } from '@/utils/ganttBaseline';
 
 interface GanttTooltipProps {
   task: Task;
@@ -9,6 +12,8 @@ interface GanttTooltipProps {
 
 export const GanttTooltip: React.FC<GanttTooltipProps> = ({ task, fontSize, fontFamily }) => {
   const duration = (task as any).duration;
+  // เฟส 5: มีข้อมูล baseline เมื่อเปิดสวิตช์ Baseline (ดู withBaselineRows)
+  const baseline = (task as Task & Partial<BaselineInfo>).variance ? (task as Task & BaselineInfo) : null;
   return (
     <div className="bg-white rounded shadow-md border border-slate-200 px-3 py-2 whitespace-nowrap pointer-events-none" style={{ fontSize: '11px', fontFamily, zIndex: 9999 }}>
       <div className="font-semibold text-slate-800 mb-0.5">{task.name}</div>
@@ -18,6 +23,14 @@ export const GanttTooltip: React.FC<GanttTooltipProps> = ({ task, fontSize, font
       <div className="text-slate-600 mt-0.5 font-medium">
         Duration: {duration != null ? `${duration} day(s)` : '-'}
       </div>
+      {baseline && (
+        <div className="text-slate-500 mt-1 border-t border-slate-100 pt-1">
+          Baseline: {formatDateDDMMYYYY(baseline.baselineStart) || '—'} - {formatDateDDMMYYYY(baseline.baselineDue) || '—'}
+          <span className={`ml-1 font-medium ${(baseline.variance.finishDays ?? 0) > 0 ? 'text-rose-600' : 'text-slate-600'}`}>
+            (start {formatVarianceDays(baseline.variance.startDays)}, finish {formatVarianceDays(baseline.variance.finishDays)})
+          </span>
+        </div>
+      )}
     </div>
   );
 };

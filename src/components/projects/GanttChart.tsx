@@ -15,6 +15,7 @@ import { getEffectiveStartDate, getEffectiveEndDate, formatDateYYYYMMDD, normali
 import { exportToExcel, exportToPDF } from '@/utils/export'
 import { calculateTaskProgress, getStatusColor, isTaskOverdue } from '@/utils/status'
 import { generateGanttTasks } from '@/utils/gantt'
+import { isBaselineRowId, withBaselineRows } from '@/utils/ganttBaseline'
 import { useSession } from 'next-auth/react'
 import { useGanttScrollSync } from '@/hooks/useGanttScrollSync'
 import { GanttTooltip } from './GanttTooltip'
@@ -40,6 +41,8 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
   const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
+  // เฟส 5: แสดงแท่ง baseline สีเทาใต้แต่ละงาน (ระหว่างเปิด ปิดการลากเรียงลำดับ)
+  const [showBaseline, setShowBaseline] = useState(false);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   // Escape ปิดหน้าต่าง Task Details (ส่วน Edit Task มี hook ของตัวเอง)
@@ -74,9 +77,12 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
     return map;
   }, [tasks]);
 
+  const hasBaseline = (project?.baseline_version || 0) > 0;
+  const baselineOn = showBaseline && hasBaseline;
   const ganttTasks: Task[] = useMemo(() => {
-    return generateGanttTasks(tasks, expandedParents, taskDataMap, false);
-  }, [tasks, expandedParents, taskDataMap]);
+    const items = generateGanttTasks(tasks, expandedParents, taskDataMap, false);
+    return baselineOn ? withBaselineRows(items, taskDataMap) : items;
+  }, [tasks, expandedParents, taskDataMap, baselineOn]);
 
   const fullGanttTasks: Task[] = useMemo(() => {
     return generateGanttTasks(tasks, expandedParents, taskDataMap, true);
@@ -170,7 +176,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
 
 
   const handleDateChange = async (task: Task) => {
-    if (!task) return;
+    if (!task || isBaselineRowId(task.id)) return;
 
     // Optimistic UI update
     setLocalTasks(prev => prev.map(t => (t.id === task.id ? task : t)));
@@ -218,7 +224,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
   };
 
   const handleProgressChange = async (task: Task) => {
-    if (!task) return;
+    if (!task || isBaselineRowId(task.id)) return;
 
     // Optimistic UI update
     setLocalTasks(prev => prev.map(t => (t.id === task.id ? task : t)));
@@ -313,6 +319,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
 
 
   const handleTaskClick = (task: Task) => {
+    if (isBaselineRowId(task.id)) return;
     setSelectedTask(task);
   };
 
@@ -353,6 +360,18 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
         <div className="flex items-center gap-2 w-full sm:w-auto">
           {/* Actions moved to top bar */}
         </div>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+        {hasBaseline && (
+          <label className="flex items-center gap-1.5 text-sm text-slate-600 whitespace-nowrap cursor-pointer select-none" title="Show the baseline under each task (reordering is paused)">
+            <input
+              type="checkbox"
+              checked={showBaseline}
+              onChange={(e) => setShowBaseline(e.target.checked)}
+              className="h-4 w-4 accent-emerald-600"
+            />
+            Baseline
+          </label>
+        )}
         <select
           className="text-sm border border-slate-200 rounded-md px-3 py-1.5 bg-white text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 w-full sm:w-auto"
           value={view}
@@ -362,6 +381,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           <option value={ViewMode.Week}>Week</option>
           <option value={ViewMode.Month}>Month</option>
         </select>
+        </div>
       </div>
       
       <style>{`
@@ -397,7 +417,9 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
                 onDragEnd={() => { setDraggedTaskId(null); setDragOverTaskId(null); }}
+                reorderDisabled={baselineOn}
                 onTaskDoubleClick={(t) => {
+                  if (isBaselineRowId(t.id)) return;
                   const origTask = localTasks.find(x => x.id === t.id);
                   if (origTask) setSelectedTask(origTask);
                 }}
@@ -421,6 +443,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>On Hold</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block"></span>Overdue</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block"></span>Cancelled</span>
+          {baselineOn && <span className="flex items-center gap-1.5"><span className="w-3 h-1.5 rounded-sm bg-slate-300 inline-block"></span>Baseline</span>}
           <span className="flex items-center gap-1.5 ml-auto text-slate-400 italic"><Lightbulb className="w-3.5 h-3.5" /> Drag a bar to move dates &bull; drag its right edge to extend</span>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { formatAuditValue } from "@/components/shared/DiffViewer";
 import { ORG_REASON_MAX } from "@/constants/org";
 import type { OrgChange } from "@/utils/orgChanges";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 
 /** สรุปการเปลี่ยนแปลงก่อนบันทึก + บังคับกรอกเหตุผล (เก็บใน Audit Trail) */
 export function OrgChangeSummaryModal({
@@ -62,7 +63,7 @@ export function OrgChangeSummaryModal({
         </div>
         <div className="space-y-2 border-t border-slate-100 px-5 py-3">
           <label className="block space-y-1 text-xs text-slate-500">
-            Reason (saved in the activity log)
+            <span>Reason <RequiredMark /> (saved in the activity log, at least 3 characters)</span>
             <textarea
               rows={2}
               value={reason}
@@ -74,6 +75,7 @@ export function OrgChangeSummaryModal({
           </label>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2">
+            <RequiredHint show={reason.trim().length < 3} className="mr-auto self-center" />
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Back</Button>
             <Button type="button" onClick={() => onConfirm(reason.trim())} disabled={!ok} className="bg-emerald-600 text-white hover:bg-emerald-700">
               {saving ? "Saving…" : "Save changes"}

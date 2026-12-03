@@ -13,6 +13,8 @@ import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 
 import { RecipientInput } from "@/components/ui/RecipientInput";
 import { formatRecipients, mergeRecipients, parseRecipients } from "@/utils/recipients";
+import { RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 interface EmailUpdateModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -277,6 +279,7 @@ export function EmailUpdateModal({ isOpen, onClose, project, tasks, ganttTasks }
             <div>
               <RecipientInput
                 label="To"
+                required
                 value={to}
                 onChange={setTo}
                 suggestions={threadPeople}
@@ -333,6 +336,7 @@ export function EmailUpdateModal({ isOpen, onClose, project, tasks, ganttTasks }
 
         {/* FOOTER */}
         <div className="p-6 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex justify-end gap-3">
+          <RequiredHint show={isBlank(to)} className="mr-auto self-center" />
           <button
             onClick={onClose}
             disabled={isSending}
@@ -342,7 +346,7 @@ export function EmailUpdateModal({ isOpen, onClose, project, tasks, ganttTasks }
           </button>
           <button
             onClick={handleSend}
-            disabled={isSending || isLoading}
+            disabled={isSending || isLoading || isBlank(to)}
             className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50"
           >
             {isSending ? (

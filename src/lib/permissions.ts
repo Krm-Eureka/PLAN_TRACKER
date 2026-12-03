@@ -5,6 +5,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import {
   computeProjectAccess,
+  departmentScopeCodes,
   hasProjectAccess,
   resolveDepartmentCodes,
   type ProjectAccess,
@@ -180,7 +181,7 @@ async function getCachedDeptsLight() {
     return deptsLightCache.data;
   }
   try {
-    const depts = await prisma.department.findMany({ select: { id: true, department_id: true, name: true } });
+    const depts = await prisma.department.findMany({ select: { id: true, department_id: true, name: true, parent_department_id: true } });
     deptsLightCache = { data: depts, timestamp: now };
     return depts;
   } catch (e) {
@@ -278,6 +279,9 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
     }
   });
 
+  // แผนกของฉัน + หน่วยย่อยใต้แผนก
+  const deptScope = perms.viewScope === "DEPT" ? await scopeForDept(myDept) : new Set<string>();
+
   // งานที่ยังไม่มีผู้รับผิดชอบ: เห็นได้เฉพาะเมื่อเห็นโปรเจกต์ของงานนั้น (เดิมคืนให้ทุกคน รวมถึง scope NONE)
   const hasUnassigned = items.some((item) => !String(getAssigneeEmail(item) || "").trim());
   const projectAccess = hasUnassigned ? await getProjectAccess(ctx) : null;
@@ -300,10 +304,10 @@ export async function filterByDepartment<T extends Record<string, unknown>>(
     if (perms.viewScope === "OWNED") return false;
 
     // Only those with DEPT viewScope can see tasks of other people in their department
-    if (perms.viewScope === "DEPT" && myDept !== "") {
+    if (perms.viewScope === "DEPT" && deptScope.size > 0) {
       return assigneeList.some(item => {
         const dept = item.includes("@") ? emailToDept[item] : idToDept[item];
-        return (dept || "") === myDept;
+        return deptScope.has(dept || "");
       });
     }
     
@@ -324,7 +328,7 @@ type ProjectAccessRow = {
   departments: { department_id: string }[];
 };
 
-type DeptLight = { id: string; department_id: string; name?: string | null };
+type DeptLight = { id: string; department_id: string; name?: string | null; parent_department_id?: string | null };
 type UserLight = { id: string | null; email: string | null; department_id: string | null };
 
 const accessCache = new Map<string, { at: number; access: ProjectAccess }>();
@@ -340,6 +344,22 @@ async function resolveMyDeptCode(ctx: SessionContext): Promise<string> {
   const depts = (await getCachedDeptsLight()) as DeptLight[];
   const { codes } = resolveDepartmentCodes(raw, depts);
   return (codes[0] || raw).toLowerCase();
+}
+
+/** ขอบเขตแผนกจากค่าแผนกดิบ (รหัส / id / ชื่อ): แผนกนั้น + หน่วยย่อยทุกชั้น (ตัวเล็ก) */
+async function scopeForDept(raw: string): Promise<Set<string>> {
+  if (!raw.trim()) return new Set();
+  const depts = await getCachedDeptsLight();
+  const code = resolveDepartmentCodes(raw, depts).codes[0] || raw;
+  return departmentScopeCodes(code, depts);
+}
+
+/**
+ * ขอบเขตแผนกของผู้ใช้ (ใช้กับ scope DEPT): แผนกของตัวเอง + หน่วยย่อยทุกชั้นใต้แผนก
+ * เช่น หัวหน้าแผนกเห็น/แก้งานของทีมย่อยใต้แผนกได้
+ */
+export async function myDepartmentScope(ctx: SessionContext): Promise<Set<string>> {
+  return scopeForDept(await resolveMyDeptCode(ctx));
 }
 
 /** แผนกของโปรเจกต์: จากตาราง ProjectDepartment ก่อน ถ้ายังว่างใช้ค่าข้อความเดิม */
@@ -368,7 +388,7 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
   const hit = accessCache.get(key);
   if (hit && Date.now() - hit.at < ACCESS_CACHE_TTL_MS) return hit.access;
 
-  const [rows, users, departments, myDeptCode, tasks] = await Promise.all([
+  const [rows, users, departments, myDeptCode, tasks, deptScope] = await Promise.all([
     prisma.project.findMany({
       select: {
         id: true,
@@ -390,6 +410,7 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
           select: { project_id: true, assignee_id: true },
         })
       : Promise.resolve([] as { project_id: string; assignee_id: string | null }[]),
+    perms.viewScope === "DEPT" ? myDepartmentScope(ctx) : Promise.resolve(new Set<string>()),
   ]);
 
   const assignedProjectIds = new Set<string>();
@@ -410,6 +431,7 @@ export async function getProjectAccess(ctx: SessionContext): Promise<ProjectAcce
   const access = computeProjectAccess({
     userId: ctx.id,
     myDeptCode,
+    deptScope,
     scope: perms.viewScope,
     projects: rows.map((r) => ({
       id: r.id,
@@ -489,8 +511,8 @@ export async function canEditProject(ctx: SessionContext, project: ProjectPermis
   if (perms.projectEditScope === "OWNED") return false;
 
   const departments = (await getCachedDeptsLight()) as DeptLight[];
-  const myDept = await resolveMyDeptCode(ctx);
-  if (!myDept) return false;
+  const scope = await myDepartmentScope(ctx);
+  if (scope.size === 0) return false;
 
   let depts = projectDepartmentCodes(row, departments).map((d) => d.toLowerCase());
   if (depts.length === 0) {
@@ -501,7 +523,7 @@ export async function canEditProject(ctx: SessionContext, project: ProjectPermis
       .map((d) => (resolveDepartmentCodes(d, departments).codes[0] || d).toLowerCase())
       .filter(Boolean);
   }
-  return depts.includes(myDept);
+  return depts.some((d) => scope.has(d));
 }
 
 /**
@@ -604,12 +626,14 @@ export async function canManageTask(
       }
     });
 
-    if (myDept !== "") {
+    // แผนกของฉัน + หน่วยย่อยใต้แผนก
+    const scope = await scopeForDept(myDept);
+    if (scope.size > 0) {
       // Check by email
-      const emailMatch = assigneeEmails.some((email: string) => (emailToDept[email] || "") === myDept);
+      const emailMatch = assigneeEmails.some((email: string) => scope.has(emailToDept[email] || ""));
       if (emailMatch) return true;
       // Check by user ID (assignee_id may be UUID)
-      const idMatch = assigneeIdList.some((uid: string) => (idToDept[uid] || "") === myDept);
+      const idMatch = assigneeIdList.some((uid: string) => scope.has(idToDept[uid] || ""));
       if (idMatch) return true;
     }
   }

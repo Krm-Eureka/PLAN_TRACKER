@@ -58,8 +58,8 @@ export interface DashboardTaskInput {
   visibleUsers: UserData[];
   /** โปรเจกต์ที่ผู้ใช้เห็นได้ */
   projects: ProjectData[];
-  /** department_id ของผู้ดู — ใส่เมื่อต้องจำกัดขอบเขตแค่แผนก, ว่าง = เห็นทั้งหมด */
-  scopeDepartment?: string;
+  /** ขอบเขตแผนกของผู้ดู (myDepartmentScope: แผนก + หน่วยย่อย, ตัวเล็ก) — ว่าง/ไม่ส่ง = เห็นทั้งหมด */
+  scopeDepartments?: ReadonlySet<string>;
 }
 
 export interface DashboardTaskData {
@@ -102,13 +102,16 @@ export function buildDashboardTaskData(input: DashboardTaskInput): DashboardTask
     };
   });
 
-  if (input.scopeDepartment) {
-    const dept = input.scopeDepartment;
+  if (input.scopeDepartments && input.scopeDepartments.size > 0) {
+    const scope = input.scopeDepartments;
+    // โปรเจกต์ของแผนก: ค่า department เดิมอาจคั่นด้วยจุลภาคหลายแผนก
+    const inScope = (raw: string | null | undefined) =>
+      String(raw || "").split(",").some((d) => scope.has(d.trim().toLowerCase()));
     tasks = scopeTasksToDepartment(tasks, {
       // นับเป็นผู้ใช้จริงเฉพาะคนที่มีอีเมล (ตรงกับกฎเดิมที่เทียบผ่านอีเมล)
       knownUserIds: new Set(Object.keys(idToEmail).filter(id => idToEmail[id])),
       deptUserIds: new Set(input.visibleUsers.filter(u => u.email).map(u => u.id).filter((id): id is string => !!id)),
-      deptProjectIds: new Set(input.projects.filter(p => (p.department || "") === dept).map(p => String(p.id))),
+      deptProjectIds: new Set(input.projects.filter(p => inScope(p.department)).map(p => String(p.id))),
     });
   }
 

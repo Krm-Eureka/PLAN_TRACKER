@@ -11,6 +11,9 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
+import { createTasksFromTemplateTx, loadTemplateForUse, type TemplateForUse } from "@/lib/projectTemplateService";
+import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
+import { isValidDateStr } from "@/utils/week";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -79,6 +82,18 @@ export async function POST(req: NextRequest) {
     }
     const managerIds = rel.managerIds || [];
 
+    // เทมเพลต (ไม่บังคับ): โหลด/ตรวจก่อนเปิด transaction — วันของงานนับจากวันเริ่มโปรเจกต์
+    let template: TemplateForUse | null = null;
+    if (body.template_id) {
+      if (!isValidDateStr(start_date)) {
+        return NextResponse.json({ status: "error", message: "Set a start date to create tasks from a template" }, { status: 400 });
+      }
+      const tpl = await loadTemplateForUse(ctx, body.template_id);
+      if (!tpl.ok) return NextResponse.json({ status: "error", message: tpl.message }, { status: tpl.status });
+      template = tpl.data;
+    }
+    let templateTasks = 0;
+
     const newProject = await prisma.$transaction(async (tx) => {
       const created = await tx.project.create({
         data: {
@@ -88,7 +103,7 @@ export async function POST(req: NextRequest) {
           client_name: rel.customer ? rel.customer.display : (client_name || ""),
           customer_id: rel.customer ? rel.customer.id : null,
           parent_project_id: rel.parentProjectId ?? null,
-          manager_id: managerIds[0] || "",
+          manager_id: managerIds[0] || null,
           start_date: start_date || "",
           end_date: end_date || "",
           status: status || "Planning",
@@ -100,10 +115,13 @@ export async function POST(req: NextRequest) {
         }
       });
       await syncProjectRelations(tx, id, { departmentCodes, managerIds });
+      // งานจากเทมเพลตอยู่ใน transaction เดียวกัน — พลาดตรงไหนก็ไม่มีโปรเจกต์ครึ่งๆ
+      if (template) templateTasks = await createTasksFromTemplateTx(tx, { projectId: id, template, anchor: String(start_date).slice(0, 10) });
 
       return created;
     });
     invalidateProjectAccessCache();
+    if (templateTasks) await updateProjectAndParentTasks(id);
 
     await audit(ctx, {
       action: "CREATE PROJECT",
@@ -118,6 +136,7 @@ export async function POST(req: NextRequest) {
         customer_id: newProject.customer_id,
         departments: departmentCodes,
         managers: managerIds,
+        ...(template ? { template: { id: template.id, name: template.name, tasks_added: templateTasks } } : {}),
       },
     });
 

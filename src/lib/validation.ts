@@ -182,6 +182,8 @@ export const projectPayload = z
 export const projectCreatePayload = projectPayload.extend({
   project_code: zText(40).refine((s) => s.length > 0, "Project code is required"),
   project_name: zText(300).refine((s) => s.length > 0, "Project name is required"),
+  /** สร้างงานจากเทมเพลตพร้อมโปรเจกต์ (เฟส 4b) — วันของงานนับจาก start_date */
+  template_id: z.string().trim().min(1).max(100).nullish(),
 });
 
 // ---------------------------------------------------------------------------
@@ -484,3 +486,8 @@ export const templatePayload = z.object({
 });
 
 export const templateListQuery = z.object({ include_inactive: z.enum(["1", "0"]).optional() });
+
+export const applyTemplatePayload = z.object({
+  template_id: z.string().trim().min(1, "Choose a template").max(100),
+  anchor_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullish(),
+});

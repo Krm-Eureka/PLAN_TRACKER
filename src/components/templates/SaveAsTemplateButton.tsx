@@ -8,6 +8,7 @@ import { taskTypeOf } from "@/constants/taskTypes";
 import { templateTasksFromProject } from "@/utils/projectTemplates";
 import { TEMPLATE_PRIORITIES } from "@/constants/projectTemplates";
 import { TemplateEditor, type TemplateDraft } from "@/components/templates/TemplateEditor";
+import { projectTypeOf } from "@/components/templates/TemplatePicker";
 
 type ProjectTask = {
   id: string;
@@ -49,7 +50,7 @@ export function SaveAsTemplateButton({
       })),
       project.start_date
     );
-    const type = /^\d{2}([A-Za-z]{1,4})/.exec(String(project.project_code || ""))?.[1]?.toUpperCase() ?? null;
+    const type = projectTypeOf(project.project_code);
     setDraft({
       name: `${project.project_name || project.project_code || "Project"} template`.slice(0, 100),
       description: project.project_code ? `Made from ${project.project_code}` : null,

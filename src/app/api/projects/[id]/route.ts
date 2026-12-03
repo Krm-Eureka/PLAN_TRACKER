@@ -160,7 +160,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           ...(rel.parentProjectId !== undefined
             ? { parent_project_id: rel.parentProjectId === existingProject.id ? null : rel.parentProjectId }
             : {}),
-          manager_id: rel.managerIds !== undefined ? (rel.managerIds[0] || "") : existingProject.manager_id,
+          manager_id: rel.managerIds !== undefined ? (rel.managerIds[0] || null) : existingProject.manager_id,
           start_date: start_date !== undefined ? start_date : existingProject.start_date,
           end_date: end_date !== undefined ? end_date : existingProject.end_date,
           status: status !== undefined ? status : existingProject.status,

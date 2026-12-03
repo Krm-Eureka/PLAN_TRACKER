@@ -180,3 +180,83 @@ export function insertSubtask<T extends Row>(tasks: readonly T[], parentIndex: n
   const [, e] = blockRange(tasks, parentIndex);
   return [...tasks.slice(0, e), { ...sub, parent_key: tasks[parentIndex].key }, ...tasks.slice(e)];
 }
+
+// ---------------------------------------------------------------------------
+// ใช้เทมเพลตกับโปรเจกต์ (pure) — สร้างข้อมูลงานจริงจากงานในเทมเพลต
+// ---------------------------------------------------------------------------
+export type TemplateTaskRow = Pick<
+  TemplateTaskInput,
+  "parent_key" | "task_name" | "description" | "priority" | "task_type" | "phase_tags" | "start_offset_days" | "duration_days"
+> & { key: string };
+
+export type NewTaskFromTemplate = {
+  id: string;
+  parent_task_id: string | null;
+  task_name: string;
+  description: string;
+  priority: string;
+  start_date: string;
+  due_date: string;
+  task_order: string;
+  custom_data: Record<string, unknown>;
+};
+
+/** เลขลำดับสูงสุดของงานหลักที่มีอยู่ (task_order "3", "3.1" → 3) */
+function maxTopOrder(existing: readonly { parent_task_id: string | null; task_order: string | null }[]): number {
+  let max = 0;
+  let tops = 0;
+  for (const t of existing) {
+    if (t.parent_task_id) continue;
+    tops++;
+    const n = parseInt(String(t.task_order || "").split(".")[0], 10);
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return Math.max(max, tops);
+}
+
+/**
+ * งานที่จะสร้างจากเทมเพลต: วันจากวันตั้งต้น, ลำดับต่อท้ายงานหลักที่มีอยู่ (งานย่อย = "<แม่>.<n>")
+ * ไม่ใส่ผู้รับผิดชอบ / สถานะ (ผู้เรียกตั้งเป็น To Do)
+ */
+export function tasksFromTemplate(
+  templateTasks: readonly TemplateTaskRow[],
+  anchor: string,
+  existing: readonly { parent_task_id: string | null; task_order: string | null }[],
+  newId: () => string
+): NewTaskFromTemplate[] {
+  let top = maxTopOrder(existing);
+  const idOf = new Map<string, string>();
+  const orderOf = new Map<string, string>();
+  const subCount = new Map<string, number>();
+  const out: NewTaskFromTemplate[] = [];
+
+  for (const t of templateTasks) {
+    const id = newId();
+    idOf.set(t.key, id);
+    const parentId = t.parent_key ? idOf.get(t.parent_key) ?? null : null;
+    let order: string;
+    if (parentId && t.parent_key) {
+      const n = (subCount.get(t.parent_key) ?? 0) + 1;
+      subCount.set(t.parent_key, n);
+      order = `${orderOf.get(t.parent_key)}.${n}`;
+    } else {
+      order = String(++top);
+    }
+    orderOf.set(t.key, order);
+
+    const custom: Record<string, unknown> = {};
+    if (t.task_type) custom.task_type = t.task_type;
+    if (t.phase_tags.length) custom.phase_tags = [...t.phase_tags];
+    out.push({
+      id,
+      parent_task_id: parentId,
+      task_name: t.task_name,
+      description: t.description || "",
+      priority: t.priority || "Medium",
+      ...templateTaskDates(anchor, t.start_offset_days, t.duration_days),
+      task_order: order,
+      custom_data: custom,
+    });
+  }
+  return out;
+}

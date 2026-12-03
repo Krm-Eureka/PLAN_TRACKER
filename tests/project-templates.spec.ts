@@ -98,3 +98,61 @@ test.describe('Project Templates UI', () => {
     await request.delete(`/api/project-templates/${saved.id}`);
   });
 });
+
+// เฟส 4b — ใช้เทมเพลต: สร้างโปรเจกต์พร้อมงาน / เพิ่มงานให้โปรเจกต์เดิม (ลบโปรเจกต์และเทมเพลตทุกครั้ง)
+test.describe('Use a template', () => {
+  test.beforeEach(async ({ page }) => mockSession(page));
+
+  test('create a project with a template, then add the template again from the project page', async ({ page, request }) => {
+    test.skip(!process.env.CI, 'writes to the database — CI only');
+    const name = `E2E apply ${Date.now()}`;
+    const tpl = await request.post('/api/project-templates', {
+      data: {
+        name,
+        project_type: 'Z',
+        tasks: [
+          { key: 'a', task_name: 'Design', start_offset_days: 0, duration_days: 5 },
+          { key: 'a1', parent_key: 'a', task_name: 'Concept', start_offset_days: 1, duration_days: 2 },
+          { key: 'b', task_name: 'Build', start_offset_days: 30, duration_days: 3 },
+        ],
+      },
+    });
+    expect(tpl.status()).toBe(201);
+    const { template } = await tpl.json();
+    let projectId = '';
+    try {
+      const code = `99Z${100 + Math.floor(Math.random() * 900)}`;
+      expect(
+        (await request.post('/api/projects', { data: { project_code: code, project_name: 'E2E no start', template_id: template.id } })).status(),
+      ).toBe(400);
+      const res = await request.post('/api/projects', {
+        data: { project_code: code, project_name: 'E2E template project', start_date: '2026-12-01', template_id: template.id },
+      });
+      expect(res.status()).toBe(200);
+      projectId = (await res.json()).data.id;
+
+      // หมายเหตุ: โหมด E2E mock prisma.task.findMany (src/lib/prisma.ts) — อ่านงานกลับผ่าน API ไม่ได้
+      // ตรวจจากผลของ API/หน้าจอแทน (วันที่/ลำดับตรวจละเอียดใน src/lib/__tests__/applyTemplate.test.ts)
+      const viaApi = await request.post(`/api/projects/${projectId}/apply-template`, { data: { template_id: template.id, anchor_date: '2027-01-10' } });
+      expect(viaApi.status()).toBe(200);
+      expect(await viaApi.json()).toMatchObject({ created: 3, anchor: '2027-01-10' });
+      expect((await request.post(`/api/projects/${projectId}/apply-template`, { data: { template_id: 'nope' } })).status()).toBe(404);
+
+      // UI: เลือกเทมเพลต → เห็นตัวอย่างวันที่ → เพิ่ม
+      await page.goto(`/projects/${projectId}`);
+      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('button', { name: 'Add tasks from template' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add tasks from template' });
+      await dialog.getByRole('combobox').selectOption(template.id);
+      const preview = dialog.getByTestId('template-preview');
+      await expect(preview.locator('tbody tr')).toHaveCount(3);
+      await expect(preview.locator('tbody tr').nth(2)).toContainText('31/12/2026');
+      await dialog.getByRole('button', { name: 'Add 3 tasks' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(/Added 3 tasks/)).toBeVisible();
+    } finally {
+      if (projectId) await request.delete(`/api/projects/${projectId}`);
+      await request.delete(`/api/project-templates/${template.id}`);
+    }
+  });
+});

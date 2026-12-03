@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
               status: "Planning",
               priority: "Medium",
               department: department?.department_id || "",
-              manager_id: "",
+              manager_id: null,
               color: "#10b981",
             },
           });

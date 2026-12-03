@@ -10,6 +10,7 @@ import {
   templateTaskDates,
   templateTaskIssues,
   templateTasksFromProject,
+  tasksFromTemplate,
 } from "@/utils/projectTemplates";
 import { templatePayload } from "@/lib/validation";
 import { TEMPLATE_TASK_LIMIT } from "@/constants/projectTemplates";
@@ -112,5 +113,55 @@ describe("templatePayload", () => {
     expect(bad({ tasks: [{ ...base.tasks[0], task_name: "" }] })).toBe(false);
     expect(bad({ tasks: [{ ...base.tasks[0], priority: "Urgent" }] })).toBe(false);
     expect(bad({ tasks: Array.from({ length: TEMPLATE_TASK_LIMIT + 1 }, (_, i) => ({ ...base.tasks[0], key: `k${i}` })) })).toBe(false);
+  });
+});
+
+describe("tasksFromTemplate", () => {
+  const row = (key: string, parent_key: string | null, over: Record<string, unknown> = {}) => ({
+    key,
+    parent_key,
+    task_name: `T ${key}`,
+    description: null,
+    priority: null,
+    task_type: null,
+    phase_tags: [] as string[],
+    start_offset_days: 0,
+    duration_days: 1,
+    ...over,
+  });
+  const ids = () => {
+    let n = 0;
+    return () => `id${++n}`;
+  };
+
+  it("continues main-task order after existing tasks and numbers subtasks under their parent", () => {
+    const existing = [
+      { parent_task_id: null, task_order: "1" },
+      { parent_task_id: null, task_order: "3" },
+      { parent_task_id: "p", task_order: "3.1" },
+    ];
+    const out = tasksFromTemplate([row("a", null), row("a1", "a"), row("a2", "a"), row("b", null)], "2026-12-01", existing, ids());
+    expect(out.map((t) => t.task_order)).toEqual(["4", "4.1", "4.2", "5"]);
+    expect(out.map((t) => t.parent_task_id)).toEqual([null, "id1", "id1", null]);
+  });
+
+  it("starts at 1 in an empty project", () => {
+    expect(tasksFromTemplate([row("a", null)], "2026-12-01", [], ids())[0].task_order).toBe("1");
+  });
+
+  it("places dates in calendar days from the anchor (due = start + days - 1)", () => {
+    const [t] = tasksFromTemplate([row("a", null, { start_offset_days: 30, duration_days: 3 })], "2026-12-01", [], ids());
+    expect(t).toMatchObject({ start_date: "2026-12-31", due_date: "2027-01-02" });
+  });
+
+  it("defaults priority to Medium and keeps type / phase tags in custom data", () => {
+    const [a, b] = tasksFromTemplate(
+      [row("a", null), row("b", null, { priority: "High", task_type: "dev", phase_tags: ["KC"], description: "d" })],
+      "2026-12-01",
+      [],
+      ids()
+    );
+    expect(a).toMatchObject({ priority: "Medium", description: "", custom_data: {} });
+    expect(b).toMatchObject({ priority: "High", description: "d", custom_data: { task_type: "dev", phase_tags: ["KC"] } });
   });
 });

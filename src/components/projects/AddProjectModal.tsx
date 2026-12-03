@@ -14,6 +14,8 @@ import { useEffect } from 'react'
 import { formatDateYYYYMMDD } from '@/utils/date'
 import { DateInput } from "@/components/ui/DateInput";
 import { ProjectCodeInput } from "@/components/projects/ProjectCodeInput";
+import { TemplatePicker } from "@/components/templates/TemplatePicker";
+import { useProjectTemplates } from "@/hooks/useProjectTemplates";
 import { CustomerPicker } from "@/components/projects/CustomerPicker";
 import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
 
@@ -50,6 +52,10 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // เทมเพลต (ไม่บังคับ): สร้างงานให้พร้อมโปรเจกต์ โดยนับวันจาก Start Date
+  const [templateId, setTemplateId] = useState('')
+  const { templates } = useProjectTemplates(isOpen)
+  const chosenTemplate = templates?.find((t) => t.id === templateId) ?? null
 
   useEffect(() => {
     if (isOpen) {
@@ -100,10 +106,15 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     try {
       setIsSubmitting(true)
 
-      const res = await axios.post('/api/projects', formData)
+      if (templateId && !formData.start_date) {
+        showToast.error("Start date needed", "Tasks from a template are scheduled from the project's start date")
+        return
+      }
+      const res = await axios.post('/api/projects', { ...formData, ...(templateId ? { template_id: templateId } : {}) })
 
       if (res.data.status === 'success') {
-        showToast.success("Project Created", "New project has been added successfully.")
+        showToast.success("Project Created", chosenTemplate ? `Created with ${chosenTemplate.task_count} tasks from “${chosenTemplate.name}”.` : "New project has been added successfully.")
+        setTemplateId('')
         // ฟอร์มถูกรีเซ็ตทุกครั้งที่เปิดใหม่
         onSaved()
         onClose()
@@ -237,6 +248,25 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
               />
             </div>
           </div>
+
+          {templates && templates.length > 0 && (
+            <div>
+              <label htmlFor="project-template" className="block text-sm font-medium text-slate-700 mb-1">Template</label>
+              <TemplatePicker
+                id="project-template"
+                templates={templates}
+                value={templateId}
+                onChange={setTemplateId}
+                projectCode={formData.project_code}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
+              />
+              {chosenTemplate && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {chosenTemplate.task_count} tasks will be added, scheduled from the start date. Assign people after the project is created.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>

@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
           data: next.map((user_id) => ({ project_id: p.id, user_id })),
           skipDuplicates: true,
         });
-        await tx.project.update({ where: { id: p.id }, data: { manager_id: next[0] || "" } });
+        await tx.project.update({ where: { id: p.id }, data: { manager_id: next[0] || null } });
       });
       updated += 1;
       await audit(ctx, {

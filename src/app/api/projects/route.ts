@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
           client_name: rel.customer ? rel.customer.display : (client_name || ""),
           customer_id: rel.customer ? rel.customer.id : null,
           parent_project_id: rel.parentProjectId ?? null,
-          manager_id: managerIds[0] || "",
+          manager_id: managerIds[0] || null,
           start_date: start_date || "",
           end_date: end_date || "",
           status: status || "Planning",

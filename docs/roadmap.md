@@ -5,7 +5,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 | Phase | Feature | Status | PRs |
 |---|---|---|---|
 | 1 | Audit trail & live log tail | Done | #22, #24 |
-| 2 | Company & department organization (org chart) | Done (hierarchical `DEPT` scope: follow-up) | #23, #26, #27, #29 |
+| 2 | Company & department organization (org chart) | Done | #23, #26, #27, #29, #37 (DEPT scope covers sub-units) |
 | 3 | Saved views & URL filters | Done | #30, #31 |
 | 4 | Project templates | Done | #32, #33 |
 | 5 | Baseline | Designed, in progress | — |

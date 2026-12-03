@@ -92,7 +92,7 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 **Services (`src/lib/`)**
 - Access: `permissions.ts` (`myDepartmentScope`, `getSessionContext`, `isActiveContext`, `getRolePermissions`, `canViewProject`, `canEditProject`, `canEditTask`, `canManageTask`, `isTaskAssignee`, `filterByDepartment`, `filterProjectsByDepartment`, `getProjectAccess`, `canManageTemplates`, `canShareSavedViews`, `invalidateProjectAccessCache`), `projectAccessCore.ts` (pure scope rules, `resolveDepartmentCodes`), `roles.ts` (`isAdminRole`, `isPendingRole`, `isActiveAccount`), `adminGuard.ts` (`requireUserAdmin`, `requireAuditViewer`), `planAccess.ts`, `taskEditRules.ts`
 - Audit: `logger.ts` (`audit`, `logActivity`, `changedFields`), `auditLogService.ts` (list/tail/export/entity history)
-- Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
+- Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `baselineService.ts` (only writer of `baseline_*`), `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
 - Infra: `prisma.ts`, `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts`, `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
 - LINE / mail / Google: `line.ts`, `lineCommands.ts`, `lineAccess.ts`, `lineOAuth.ts`, `lineQuota.ts`, `issueDigest.ts`, `issueNotifyJob.ts`, `issueRecipients.ts`, `systemMail.ts`, `googleMail.ts`, `googleCredential.ts`, `mailHeaders.ts`, `notifyFlags.ts`
 
@@ -104,11 +104,12 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Org: `utils/orgChanges.ts`, `utils/orgLayout.ts`, `constants/org.ts`
 - Filters/views: `utils/urlFilters.ts`, `utils/savedViews.ts`, `constants/savedViews.ts`
 - Templates: `utils/projectTemplates.ts`, `constants/projectTemplates.ts`
+- Baseline: `utils/baseline.ts` (`taskVariance`, `isBehindBaseline`, `formatVarianceDays`), `utils/ganttBaseline.ts` (Gantt baseline rows, `isBaselineRowId`), `constants/baseline.ts`
 - Other: `utils/projectCode.ts`, `utils/gantt.ts`, `utils/weeklyBoard.ts`, `utils/dashboardStats.ts`, `utils/calendarLayers.ts`, `utils/customerName.ts`, `utils/personName.ts`, `utils/recipients.ts`, `utils/mentions.ts`, `utils/sheetImport.ts`, `utils/apiErrorMessage.ts`, `utils/toast.ts`, `constants/{taskTypes,phaseTags,issues,issueTypes,audit}.ts`
 
 **Hooks & shared UI**
-- Hooks: `useUrlFilters`, `useDebouncedText`, `useSavedViews`, `useLiveTail`, `useOrgDraft`, `useProjectTemplates`, `useEscapeToClose`, `useGanttScrollSync`
-- Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu}.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
+- Hooks: `useUrlFilters`, `useDebouncedText`, `useSavedViews`, `useLiveTail`, `useOrgDraft`, `useProjectTemplates`, `useBaselineHistory`, `useEscapeToClose`, `useGanttScrollSync`
+- Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu}.tsx`, `components/baseline/ProjectBaselineControl.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
 - Modals inside the `MoreActions` menu must use `createPortal(…, document.body)`.
 
 **Test utilities** — none shared yet. Create `src/test/factories/`, `src/test/helpers/` (role sessions, Prisma mock, Bangkok time) and `tests/fixtures/`, `tests/pages/` when a second test needs the same setup, then list them here.

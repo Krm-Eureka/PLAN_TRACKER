@@ -23,5 +23,8 @@ export interface TaskData {
   can_manage?: boolean;
   /** ผู้ใช้ปัจจุบันลบงานนี้ได้ (กติกาเดียวกับ DELETE /api/tasks/[id]) */
   can_delete?: boolean;
+  /** Baseline (เฟส 5): วันตามแผนที่ตกลงไว้ — null/ไม่มี = งานใหม่หลังตั้ง baseline */
+  baseline_start_date?: string | null;
+  baseline_due_date?: string | null;
   [key: string]: unknown;
 }

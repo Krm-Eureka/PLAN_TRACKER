@@ -44,6 +44,8 @@ model User {
   saved_views         SavedView[]
   saved_view_defaults SavedViewDefault[]
   created_templates   ProjectTemplate[]  @relation("TemplateCreator")
+  baselines_set       ProjectBaseline[]  @relation("BaselineSetter")
+  projects_baselined  Project[]          @relation("ProjectBaselineSetter")
 }
 
 /// โหนดในผังองค์กร (บริษัท / ฝ่าย / แผนก / ทีม) — ตารางเดิมของแผนก ขยายเป็นต้นไม้
@@ -94,11 +96,21 @@ model Project {
   color                String?
   project_email_update String?
   custom_columns       Json? // Stores schema for dynamic fields
-  created_at           DateTime  @default(now())
-  updated_at           DateTime  @updatedAt
+
+  // Baseline (เฟส 5): แผนที่ตกลงไว้ — แก้ได้เฉพาะ Save baseline / Re-baseline (baselineService)
+  baseline_start_date String? // YYYY-MM-DD
+  baseline_end_date   String? // YYYY-MM-DD
+  baseline_version    Int       @default(0) // 0 = ยังไม่ตั้ง
+  baseline_set_at     DateTime?
+  baseline_set_by     String?
+  baseline_setter     User?     @relation("ProjectBaselineSetter", fields: [baseline_set_by], references: [id], onDelete: SetNull)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   // Reverse relations
   tasks          Task[]
+  baselines      ProjectBaseline[]
   plans          Plan[]
   departments    ProjectDepartment[]
   issues         ProjectIssue[]
@@ -168,6 +180,10 @@ model Task {
   percent_complete String?
   parent_task_id   String?
   custom_data      Json? // Stores dynamic field values
+
+  // Baseline (เฟส 5): วันตามแผนที่ตกลงไว้ (เวอร์ชันล่าสุดของโปรเจกต์) — null = งานใหม่หลังตั้ง baseline
+  baseline_start_date String? // YYYY-MM-DD
+  baseline_due_date   String? // YYYY-MM-DD
 
   parent_task Task?    @relation("SubTasks", fields: [parent_task_id], references: [id], onDelete: SetNull)
   sub_tasks   Task[]   @relation("SubTasks")
@@ -468,4 +484,23 @@ model ProjectTemplateTask {
 
   @@index([template_id, sort_order])
   @@index([parent_id])
+}
+
+/// ประวัติการตั้ง baseline ของโปรเจกต์ (เฟส 5) — หนึ่งแถวต่อเวอร์ชัน; วันระดับงานเก็บเฉพาะเวอร์ชันล่าสุดใน Task
+model ProjectBaseline {
+  id         String   @id // UUIDv7 generated in app
+  project_id String
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  version    Int
+  start_date String? // YYYY-MM-DD
+  end_date   String? // YYYY-MM-DD
+  task_count Int      @default(0) // งานที่มีวันครบและถูกบันทึกเป็น baseline
+  reason     String? // บังคับตอน re-baseline
+  set_by     String?
+  setter     User?    @relation("BaselineSetter", fields: [set_by], references: [id], onDelete: SetNull)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([project_id, version])
+  @@index([set_by])
 }

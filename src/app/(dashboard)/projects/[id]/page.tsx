@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { getSessionContext, canViewProject, canEditProject, canManageTask, canManageTemplates } from "@/lib/permissions"
 import { SaveAsTemplateButton } from "@/components/templates/SaveAsTemplateButton"
 import { AddTasksFromTemplateButton } from "@/components/templates/AddTasksFromTemplateButton"
+import { ProjectBaselineControl } from "@/components/baseline/ProjectBaselineControl"
 import { IssueListSection } from "@/components/issues/IssueListSection"
 import { Lock } from "lucide-react"
 import { FolderKanban, ArrowLeft, AlertCircle } from "lucide-react"
@@ -189,6 +190,7 @@ export default async function ProjectDetailsPage({
         end_date: fetchedProject.end_date || "",
         created_at: fetchedProject.created_at ? fetchedProject.created_at.toISOString() : "",
         updated_at: fetchedProject.updated_at ? fetchedProject.updated_at.toISOString() : "",
+        baseline_set_at: fetchedProject.baseline_set_at ? fetchedProject.baseline_set_at.toISOString() : null,
         project_email_update: fetchedProject.project_email_update || ""
       };
 
@@ -321,6 +323,9 @@ export default async function ProjectDetailsPage({
                 : null,
             ].filter(Boolean).join(" · ") || "Project timeline and tasks schedule"}
           </p>
+          <div className="mt-2">
+            <ProjectBaselineControl project={project} canEdit={canEditHere} />
+          </div>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
           {/* ปุ่มหลักที่ใช้บ่อย; ที่เหลืออยู่ในเมนู "เพิ่มเติม" */}

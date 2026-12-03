@@ -6,7 +6,7 @@ export const SAVED_VIEW_PAGES = ["projects", "tasks", "issues", "timeline", "cal
 export type SavedViewPage = (typeof SAVED_VIEW_PAGES)[number];
 
 export const SAVED_VIEW_CONFIG: Record<SavedViewPage, { path: string; label: string; keys: readonly string[] }> = {
-  projects: { path: "/projects", label: "Projects", keys: ["scope", "search", "status", "sort", "view", "dept_filter"] },
+  projects: { path: "/projects", label: "Projects", keys: ["scope", "search", "status", "sort", "view", "dept_filter", "baseline"] },
   tasks: { path: "/tasks", label: "Tasks", keys: ["view", "q", "status", "mine"] },
   issues: { path: "/issues", label: "Issue Log", keys: ["status", "q"] },
   timeline: { path: "/timeline", label: "Timeline", keys: ["range", "status", "q"] },

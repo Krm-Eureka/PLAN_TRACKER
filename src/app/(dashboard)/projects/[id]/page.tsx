@@ -3,7 +3,8 @@ import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, canViewProject, canEditProject, canManageTask } from "@/lib/permissions"
+import { getSessionContext, canViewProject, canEditProject, canManageTask, canManageTemplates } from "@/lib/permissions"
+import { SaveAsTemplateButton } from "@/components/templates/SaveAsTemplateButton"
 import { IssueListSection } from "@/components/issues/IssueListSection"
 import { Lock } from "lucide-react"
 import { FolderKanban, ArrowLeft, AlertCircle } from "lucide-react"
@@ -36,6 +37,8 @@ export default async function ProjectDetailsPage({
   const session = await getSessionContext();
   const ctx = await getSessionContext();
   const projectId = decodeURIComponent(resolvedParams.id);
+  // ปุ่ม "Save as template" เห็นเฉพาะผู้จัดการเทมเพลต (แอดมิน / role ที่เปิดสวิตช์)
+  const canManageTemplatesHere = await canManageTemplates(ctx);
 
   const sp = await searchParams;
   const page = parseInt(sp.page as string || "1", 10);
@@ -324,6 +327,7 @@ export default async function ProjectDetailsPage({
               <ExportGanttExcelButton project={project} tasks={allTasks} />
             </div>
             <TimelineActions project={project} tasks={allTasks} className="flex flex-col items-stretch gap-1.5" />
+            {canManageTemplatesHere && <SaveAsTemplateButton project={project} tasks={allTasks} />}
             <div className="border-t border-slate-100 pt-1.5">
               <DeleteProjectButton project={project} />
             </div>

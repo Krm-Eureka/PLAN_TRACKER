@@ -5,6 +5,18 @@ import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
 import { ORG_LAYOUT_LIMIT, ORG_MAX_OPS, ORG_MAX_POSITIONS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
+import {
+  TEMPLATE_DAYS_MAX,
+  TEMPLATE_DESCRIPTION_MAX,
+  TEMPLATE_NAME_MAX,
+  TEMPLATE_PRIORITIES,
+  TEMPLATE_PROJECT_TYPE_RE,
+  TEMPLATE_TASK_DESCRIPTION_MAX,
+  TEMPLATE_TASK_LIMIT,
+  TEMPLATE_TASK_NAME_MAX,
+} from "@/constants/projectTemplates";
+import { TASK_TYPES } from "@/constants/taskTypes";
+import { sanitizePhaseTags } from "@/constants/phaseTags";
 import { SAVED_VIEW_NAME_MAX, SAVED_VIEW_PAGES, SAVED_VIEW_QUERY_MAX, SAVED_VIEW_VISIBILITIES } from "@/constants/savedViews";
 
 /**
@@ -224,7 +236,10 @@ export const roleCreatePayload = z.object({
   user_manage_scope: zScope.optional(),
 });
 
-export const roleUpdatePayload = roleCreatePayload.omit({ role_name: true });
+export const roleUpdatePayload = roleCreatePayload.omit({ role_name: true }).extend({
+  /** สวิตช์ "Manage project templates" (เฟส 4) */
+  can_manage_templates: z.boolean().optional(),
+});
 
 export const userAccessPayload = z.object({
   role_system: z.string().trim().max(50).optional(),
@@ -419,3 +434,53 @@ export const savedViewUpdatePayload = z
   .refine((v) => v.name !== undefined || v.query !== undefined || v.visibility !== undefined, "Nothing to change");
 
 export const savedViewDefaultPayload = z.object({ page: zViewPage, view_id: zId.nullable() });
+
+// ---------------------------------------------------------------------------
+// Project Templates (เฟส 4)
+// ---------------------------------------------------------------------------
+const zDays = (min: number) => z.number().int("Use whole days").min(min).max(TEMPLATE_DAYS_MAX, `Up to ${TEMPLATE_DAYS_MAX} days`);
+const zOptText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => v || null);
+
+export const templateTaskPayload = z.object({
+  key: z.string().trim().min(1).max(100),
+  parent_key: z.string().trim().min(1).max(100).nullish().transform((v) => v ?? null),
+  task_name: z.string().trim().min(1, "Every task needs a name").max(TEMPLATE_TASK_NAME_MAX),
+  description: zOptText(TEMPLATE_TASK_DESCRIPTION_MAX),
+  priority: z.enum(TEMPLATE_PRIORITIES).nullish().transform((v) => v ?? null),
+  task_type: z
+    .enum(TASK_TYPES.map((t) => t.key) as [string, ...string[]])
+    .nullish()
+    .transform((v) => v ?? null),
+  phase_tags: z
+    .array(z.string().max(10))
+    .max(20)
+    .optional()
+    .transform((v) => sanitizePhaseTags(v ?? [])),
+  start_offset_days: zDays(0),
+  duration_days: zDays(1),
+});
+
+export const templatePayload = z.object({
+  name: z.string().trim().min(1, "Enter a template name").max(TEMPLATE_NAME_MAX),
+  description: zOptText(TEMPLATE_DESCRIPTION_MAX),
+  project_type: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(TEMPLATE_PROJECT_TYPE_RE, "Project type is 1–4 letters, e.g. M or MD")
+    .nullish()
+    .or(z.literal("").transform(() => null))
+    .transform((v) => v || null),
+  is_active: z.boolean().default(true),
+  tasks: z
+    .array(templateTaskPayload)
+    .max(TEMPLATE_TASK_LIMIT, `A template can have up to ${TEMPLATE_TASK_LIMIT} tasks (main tasks and subtasks together)`),
+});
+
+export const templateListQuery = z.object({ include_inactive: z.enum(["1", "0"]).optional() });

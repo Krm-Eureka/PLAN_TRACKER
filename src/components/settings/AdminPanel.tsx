@@ -33,6 +33,7 @@ type RoleRow = {
   project_edit_scope: string | null;
   task_edit_scope: string | null;
   user_manage_scope: string | null;
+  can_manage_templates?: boolean;
   user_count: number;
 };
 export type AdminUser = {
@@ -137,7 +138,7 @@ export function AdminPanel({
 function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }) {
   const [newName, setNewName] = useState("");
 
-  const update = async (role: RoleRow, key: string, value: string) => {
+  const update = async (role: RoleRow, key: string, value: string | boolean) => {
     try {
       await axios.patch(`/api/roles/${role.id}`, { [key]: value });
       showToast.success(`Saved permissions for ${role.role_name} (takes effect within 5 minutes)`);
@@ -174,9 +175,10 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
         Whole organization = every department · Own department = own department + related projects · Own items only = projects where the user is responsible or has a task
+        <br />Manage templates = create and edit project templates (admins always can; everyone can use templates)
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[820px] text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
               <th className="py-2 pr-3 font-medium">Role</th>
@@ -184,6 +186,7 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
               {SCOPE_COLS.map((c) => (
                 <th key={c.key} className="py-2 pr-3 font-medium">{c.label}</th>
               ))}
+              <th className="py-2 pr-3 font-medium" title="Create and edit project templates (admins always can)">Manage templates</th>
               <th />
             </tr>
           </thead>
@@ -206,6 +209,15 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
                     </select>
                   </td>
                 ))}
+                <td className="py-2 pr-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`Manage templates for ${r.role_name}`}
+                    checked={r.can_manage_templates === true}
+                    onChange={(e) => update(r, "can_manage_templates", e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                  />
+                </td>
                 <td className="py-2 text-right">
                   {r.user_count === 0 && (
                     <button type="button" aria-label={`Delete ${r.role_name}`} onClick={() => remove(r)} className="text-slate-400 hover:text-red-600">

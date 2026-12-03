@@ -43,6 +43,7 @@ model User {
   headed_departments  Department[]       @relation("DepartmentHead")
   saved_views         SavedView[]
   saved_view_defaults SavedViewDefault[]
+  created_templates   ProjectTemplate[]  @relation("TemplateCreator")
 }
 
 /// โหนดในผังองค์กร (บริษัท / ฝ่าย / แผนก / ทีม) — ตารางเดิมของแผนก ขยายเป็นต้นไม้
@@ -249,15 +250,17 @@ model TaskComment {
 }
 
 model Role {
-  id                 String   @id // UUIDv7 generated in app
-  role_name          String   @unique
-  permissions        String?
-  view_scope         String?
-  project_edit_scope String?
-  task_edit_scope    String?
-  user_manage_scope  String?
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
+  id                   String   @id // UUIDv7 generated in app
+  role_name            String   @unique
+  permissions          String?
+  view_scope           String?
+  project_edit_scope   String?
+  task_edit_scope      String?
+  user_manage_scope    String?
+  /// สร้าง/แก้ Project Template ได้ (แอดมินตั้งต่อ role; แอดมินได้เสมอ)
+  can_manage_templates Boolean  @default(false)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -409,4 +412,48 @@ model SavedViewDefault {
 
   @@id([user_id, page])
   @@index([view_id])
+}
+
+/// Project Template (เฟส 4): โครงงานมาตรฐานที่คัดลอกไปใส่โปรเจกต์ — คัดลอกแล้วไม่ผูกกัน
+model ProjectTemplate {
+  id           String   @id // UUIDv7 generated in app
+  name         String
+  /// ชื่อตัวพิมพ์เล็ก (trim) — กันชื่อซ้ำแบบไม่สนตัวพิมพ์
+  name_key     String   @unique
+  description  String?
+  /// ตัวอักษรประเภทในรหัสโปรเจกต์ (เช่น M, MD, LA) — ใช้แนะนำเทมเพลต, ไม่บังคับ
+  project_type String?
+  is_active    Boolean  @default(true)
+  created_by   String?
+  creator      User?    @relation("TemplateCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  tasks ProjectTemplateTask[]
+
+  @@index([is_active, project_type])
+}
+
+/// งานในเทมเพลต: วันเริ่ม = วันเริ่มโปรเจกต์ + start_offset_days (วันปฏิทิน), ยาว duration_days วัน
+model ProjectTemplateTask {
+  id                String                @id // UUIDv7 generated in app
+  template_id       String
+  template          ProjectTemplate       @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  /// งานย่อยได้ 1 ชั้น (เหมือน Task)
+  parent_id         String?
+  parent            ProjectTemplateTask?  @relation("TemplateSubTasks", fields: [parent_id], references: [id], onDelete: Cascade)
+  sub_tasks         ProjectTemplateTask[] @relation("TemplateSubTasks")
+  sort_order        Int
+  task_name         String
+  description       String?
+  priority          String?
+  task_type         String?
+  phase_tags        String[]              @default([])
+  start_offset_days Int                   @default(0)
+  duration_days     Int                   @default(1)
+  created_at        DateTime              @default(now())
+  updated_at        DateTime              @updatedAt
+
+  @@index([template_id, sort_order])
+  @@index([parent_id])
 }

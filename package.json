@@ -11,7 +11,8 @@
     "test:e2e": "playwright test",
     "postinstall": "prisma generate && patch-package",
     "test": "vitest run",
-    "db:seed": "node scripts/db/seed.mjs"
+    "db:seed": "node scripts/db/seed.mjs",
+    "docs:core": "node scripts/docs/gen-core-files.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

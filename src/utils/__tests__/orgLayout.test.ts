@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORG_BOX, autoLayout, connectionProblem, resolveLayout } from "@/utils/orgLayout";
+import { ORG_BOX, ORG_ROW_SLOTS, autoLayout, connectionProblem, resolveLayout } from "@/utils/orgLayout";
 import { applyOrgOps, diffOrgStates, staleOrgOps, type OrgNode, type OrgState } from "@/utils/orgChanges";
 import { orgChangeSetPayload } from "@/lib/validation";
 
@@ -52,6 +52,29 @@ describe("autoLayout", () => {
     expect([...a.entries()].sort()).toEqual([...b.entries()].sort());
     const ordered = autoLayout([node("P"), node("z", "P", { sort_order: 0 }), node("a", "P", { sort_order: 1 })]);
     expect(ordered.get("z")!.x).toBeLessThan(ordered.get("a")!.x);
+  });
+
+  it("wraps many top-level units into rows of ORG_ROW_SLOTS", () => {
+    const flat = Array.from({ length: 19 }, (_, i) => node(`D${String(i).padStart(2, "0")}`));
+    const pos = autoLayout(flat);
+    const rows = new Map<number, number>();
+    for (const p of pos.values()) rows.set(p.y, (rows.get(p.y) ?? 0) + 1);
+    expect([...rows.values()]).toEqual([ORG_ROW_SLOTS, ORG_ROW_SLOTS, ORG_ROW_SLOTS, 1]);
+    const xs = [...pos.values()].map((p) => p.x);
+    expect(Math.max(...xs)).toBe((ORG_ROW_SLOTS - 1) * (ORG_BOX.width + ORG_BOX.gapX));
+    const all = [...pos.values()];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(overlaps(all[i], all[j])).toBe(false);
+  });
+
+  it("a wide tree gets its own row and the next row starts below its deepest level", () => {
+    const wide = [node("W"), ...Array.from({ length: 8 }, (_, i) => node(`w${i}`, "W", { node_type: "TEAM" })), node("A", null, { sort_order: 1 }), node("B", null, { sort_order: 1 })];
+    const pos = autoLayout(wide);
+    expect(pos.get("W")!.y).toBe(0);
+    const step = ORG_BOX.height + ORG_BOX.gapY;
+    expect(pos.get("w0")!.y).toBe(step);
+    expect(pos.get("A")!.y).toBe(3 * step); // 2 ชั้นของ W + 1 ช่องว่าง
+    expect(pos.get("A")!.x).toBe(0);
+    expect(pos.get("B")!.y).toBe(pos.get("A")!.y);
   });
 
   it("survives cycles and unknown parents", () => {

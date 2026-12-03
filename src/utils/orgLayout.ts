@@ -5,11 +5,14 @@ import type { OrgNode } from "@/utils/orgChanges";
 /**
  * จัดตำแหน่งผังองค์กรบน canvas (pure)
  *  - จัดอัตโนมัติแบบต้นไม้จากบนลงล่าง: ใบเรียงซ้ายไปขวา แม่อยู่กึ่งกลางเหนือลูก
+ *  - หน่วยระดับบนสุดหลายต้นวางเรียงกัน และตัดขึ้นแถวใหม่เมื่อเกิน ORG_ROW_SLOTS ช่อง
  *  - กล่องที่มีตำแหน่งบันทึกไว้ (layout_x/y) ใช้ตำแหน่งนั้น
  *  - กล่องที่ยังไม่มีตำแหน่ง แต่แม่ถูกจัดเอง → วางตามระยะห่างจากแม่แบบอัตโนมัติ (ไม่หลุดไปไกล)
  */
 
 export const ORG_BOX = { width: 240, height: 104, gapX: 40, gapY: 90 } as const;
+/** ความกว้างสูงสุดของหนึ่งแถว (จำนวนกล่อง) ก่อนตัดหน่วยระดับบนสุดขึ้นแถวใหม่ */
+export const ORG_ROW_SLOTS = 6;
 
 export type XY = { x: number; y: number };
 type LayoutNode = Pick<OrgNode, "department_id" | "name" | "parent_department_id" | "sort_order"> &
@@ -30,26 +33,49 @@ export function autoLayout(nodes: readonly LayoutNode[]): Map<string, XY> {
   const out = new Map<string, XY>();
   const stepX = ORG_BOX.width + ORG_BOX.gapX;
   const stepY = ORG_BOX.height + ORG_BOX.gapY;
-  let nextLeaf = 0;
+  const seen = new Set<string>();
 
-  // คืนค่า x กึ่งกลางของกล่องนี้ (หน่วย = ช่อง)
-  const place = (n: LayoutNode, depth: number, seen: Set<string>): number => {
-    seen.add(n.department_id);
-    const children = (kids.get(n.department_id) ?? []).filter((c) => !seen.has(c.department_id));
-    let slot: number;
-    if (!children.length) slot = nextLeaf++;
-    else {
-      const slots = children.map((c) => place(c, depth + 1, seen));
-      slot = (slots[0] + slots[slots.length - 1]) / 2;
-    }
-    out.set(n.department_id, { x: slot * stepX, y: depth * stepY });
-    return slot;
+  // จัดต้นไม้ย่อยหนึ่งต้นในพิกัดของตัวเอง (หน่วย = ช่อง / ชั้น) แล้วค่อยนำไปวางในแถว
+  const layoutTree = (root: LayoutNode) => {
+    const local = new Map<string, { slot: number; depth: number }>();
+    let nextLeaf = 0;
+    let maxDepth = 0;
+    const place = (n: LayoutNode, depth: number): number => {
+      seen.add(n.department_id);
+      maxDepth = Math.max(maxDepth, depth);
+      const children = (kids.get(n.department_id) ?? []).filter((c) => !seen.has(c.department_id));
+      let slot: number;
+      if (!children.length) slot = nextLeaf++;
+      else {
+        const slots = children.map((c) => place(c, depth + 1));
+        slot = (slots[0] + slots[slots.length - 1]) / 2;
+      }
+      local.set(n.department_id, { slot, depth });
+      return slot;
+    };
+    place(root, 0);
+    return { local, width: nextLeaf, height: maxDepth + 1 };
   };
 
-  const seen = new Set<string>();
-  for (const root of kids.get(null) ?? []) place(root, 0, seen);
-  // กล่องที่อยู่ในวงวน (ไม่มีทางไปถึงจากราก) → วางเป็นรากเพิ่ม
-  for (const n of [...nodes].sort(byOrder)) if (!seen.has(n.department_id)) place(n, 0, seen);
+  // กล่องที่อยู่ในวงวน (ไม่มีทางไปถึงจากราก) → นับเป็นรากเพิ่ม
+  const trees: ReturnType<typeof layoutTree>[] = [];
+  for (const root of kids.get(null) ?? []) trees.push(layoutTree(root));
+  for (const n of [...nodes].sort(byOrder)) if (!seen.has(n.department_id)) trees.push(layoutTree(n));
+
+  // หน่วยระดับบนสุดตัดขึ้นแถวใหม่ เมื่อแถวเต็ม ORG_ROW_SLOTS ช่อง (ต้นไม้ที่กว้างกว่านั้นได้แถวของตัวเอง)
+  let col = 0;
+  let rowTop = 0;
+  let rowHeight = 0;
+  for (const t of trees) {
+    if (col > 0 && col + t.width > ORG_ROW_SLOTS) {
+      rowTop += rowHeight + 1;
+      col = 0;
+      rowHeight = 0;
+    }
+    for (const [id, { slot, depth }] of t.local) out.set(id, { x: (col + slot) * stepX, y: (rowTop + depth) * stepY });
+    col += t.width;
+    rowHeight = Math.max(rowHeight, t.height);
+  }
   return out;
 }
 

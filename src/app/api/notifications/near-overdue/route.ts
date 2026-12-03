@@ -4,6 +4,7 @@ import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { isTaskNearOverdue } from "@/utils/status";
+import { assignedToUserWhere } from "@/lib/taskAssignees";
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
     // (assignee_id is typically stored as a stringified array in this schema, e.g., '["user_id"]')
     const allTasks = await prisma.task.findMany({
       where: {
-        assignee_id: { contains: user_id },
+        ...assignedToUserWhere(user_id),
         due_date: { not: null } // must have a due date
       }
     });

@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import { Printer, Search } from "lucide-react";
 import { isCancelStatus, isDoneStatus, isHoldStatus } from "@/constants/status";
 import { todayStr } from "@/utils/week";
+import { useUrlFilters } from "@/hooks/useUrlFilters";
+import { useDebouncedText } from "@/hooks/useDebouncedText";
+import { parseChoice } from "@/utils/urlFilters";
+import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu";
 
 export interface TimelineProject {
   id: string;
@@ -21,8 +25,11 @@ export interface TimelineProject {
   overdue: boolean;
 }
 
-type Range = "6m" | "year" | "all";
-type StatusFilter = "active" | "all" | "done";
+const RANGES = ["6m", "year", "all"] as const;
+const STATUS_FILTERS = ["active", "all", "done"] as const;
+type Range = (typeof RANGES)[number];
+type StatusFilter = (typeof STATUS_FILTERS)[number];
+const TIMELINE_FILTER_KEYS = ["range", "status", "q"] as const;
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_MS = 86_400_000;
@@ -54,9 +61,14 @@ function monthTicks(startMs: number, endMs: number) {
 export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
   const today = todayStr();
   const todayMs = toMs(today);
-  const [range, setRange] = useState<Range>("6m");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const [query, setQuery] = useState("");
+  // ตัวกรองอยู่ใน URL (?range= &status= &q=) — ค่าเริ่มต้น (6 เดือน / Active) ไม่ใส่ใน URL
+  const [filters, setFilters] = useUrlFilters(TIMELINE_FILTER_KEYS, { shallow: true });
+  const range: Range = parseChoice(filters.range, RANGES, "6m");
+  const statusFilter: StatusFilter = parseChoice(filters.status, STATUS_FILTERS, "active");
+  const setRange = (r: Range) => setFilters({ range: r === "6m" ? "" : r });
+  const setStatusFilter = (st: StatusFilter) => setFilters({ status: st === "active" ? "" : st });
+  const commitQuery = useCallback((q: string) => setFilters({ q: q.trim() }), [setFilters]);
+  const [query, setQuery] = useDebouncedText(filters.q, commitQuery);
 
   const q = query.trim().toLowerCase();
   const filtered = projects
@@ -131,6 +143,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
             className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
           />
         </div>
+        <SavedViewsMenu page="timeline" applyDefault="when-empty" />
         {counts.overdue > 0 && (
           <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700">
             Overdue {counts.overdue}

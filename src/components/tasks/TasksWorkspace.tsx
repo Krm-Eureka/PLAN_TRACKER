@@ -6,6 +6,7 @@ import { TasksTable } from '@/components/tasks/TasksTable';
 import { KanbanBoard } from '@/components/kanban/KanbanBoard';
 import { ListTodo, LayoutGrid } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SavedViewsMenu } from '@/components/shared/SavedViewsMenu';
 
 interface TasksWorkspaceProps {
   tasks: TaskData[];
@@ -61,6 +62,9 @@ export function TasksWorkspace({ tasks, users, department }: TasksWorkspaceProps
           ))}
         </div>
         <p className="text-xs text-slate-500">{active.hint}</p>
+        <div className="ml-auto">
+          <SavedViewsMenu page="tasks" applyDefault="when-empty" />
+        </div>
       </div>
 
       {/* แสดงเฉพาะมุมมองที่เลือก (เดิม mount ทั้งสองอันตลอด ทำให้ Kanban โหลดข้อมูลแม้ไม่ได้เปิด) */}

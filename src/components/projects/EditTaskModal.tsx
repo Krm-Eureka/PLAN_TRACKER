@@ -19,6 +19,8 @@ import { TaskDiscussion } from '@/components/tasks/TaskDiscussion'
 
 import { TaskTypeSelect } from "@/components/tasks/TaskTypeSelect";
 import { DateInput } from "@/components/ui/DateInput";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 interface EditTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -129,6 +131,8 @@ export function EditTaskModal({
       return nextData;
     });
   }
+
+  const missing = isBlank(formData.task_name)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -244,7 +248,7 @@ export function EditTaskModal({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Task Name <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Task Name <RequiredMark /></label>
               <input
                 name="task_name"
                 type="text"
@@ -431,10 +435,11 @@ export function EditTaskModal({
 
 
           <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 mt-6">
+            <RequiredHint show={missing} className="mr-auto self-center" />
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Button type="submit" disabled={isSubmitting || missing} className="bg-emerald-600 hover:bg-emerald-700 text-white">
               {isSubmitting ? "Saving..." : "Save Changes"}
             </Button>
           </div>

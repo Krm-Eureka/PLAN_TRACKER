@@ -12,6 +12,8 @@ import { X, Calendar as CalendarIcon, MapPin, Clock, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createPortal } from 'react-dom'
 import { useSession } from 'next-auth/react'
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 
 interface PlanModalProps {
   isOpen: boolean;
@@ -229,7 +231,7 @@ export function PlanModal({ isOpen, onClose, selectedDate, onSaved, projects = [
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center gap-1">
               <MapPin className="w-4 h-4 text-slate-400" />
-              Where are you going? / Plan Title <span className="text-red-500">*</span>
+              Where are you going? / Plan Title <RequiredMark />
             </label>
             <input
               type="text"
@@ -455,10 +457,11 @@ export function PlanModal({ isOpen, onClose, selectedDate, onSaved, projects = [
                 Delete plan
               </Button>
             )}
+            <RequiredHint show={isBlank(location)} className="self-center" />
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Button type="submit" disabled={isSubmitting || isBlank(location)} className="bg-emerald-600 hover:bg-emerald-700 text-white">
               {isSubmitting ? "Saving..." : (initialData ? "Update Plan" : "Save Plan")}
             </Button>
           </div>

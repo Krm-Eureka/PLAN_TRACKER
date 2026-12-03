@@ -15,6 +15,7 @@ import { templateTaskDates } from "@/utils/projectTemplates";
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { useProjectTemplates, useTemplateDetail } from "@/hooks/useProjectTemplates";
 import { TemplatePicker } from "@/components/templates/TemplatePicker";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 
 /** แสดงตัวอย่างได้สูงสุดเท่านี้แถว (ที่เหลือบอกเป็นจำนวน) */
 const PREVIEW_ROWS = 50;
@@ -99,7 +100,7 @@ function AddFromTemplateDialog({ project, onClose }: { project: { id?: string; p
           {templates && templates.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
               <label className="text-xs text-slate-600">
-                Template
+                Template <RequiredMark />
                 <TemplatePicker
                   templates={templates}
                   value={templateId}
@@ -110,7 +111,7 @@ function AddFromTemplateDialog({ project, onClose }: { project: { id?: string; p
                 />
               </label>
               <label className="text-xs text-slate-600">
-                Start from (day 1)
+                Start from (day 1) <RequiredMark />
                 <DateInput value={anchor} onChange={(e) => setAnchor(e.target.value)} className={`${field} mt-1`} aria-label="Start from" />
               </label>
             </div>
@@ -156,7 +157,7 @@ function AddFromTemplateDialog({ project, onClose }: { project: { id?: string; p
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-3">
-          {!validAnchor && <p className="mr-auto text-sm text-rose-600">Choose a start date</p>}
+          <RequiredHint show={!templateId || !validAnchor} className="mr-auto" />
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
             Cancel
           </button>

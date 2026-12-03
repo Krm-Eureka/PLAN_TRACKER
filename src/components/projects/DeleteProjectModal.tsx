@@ -10,6 +10,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { showToast } from '@/utils/toast';
 
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
+import { RequiredMark } from "@/components/ui/RequiredMark";
 interface DeleteProjectModalProps {
   project: ProjectData;
   isOpen: boolean;
@@ -99,7 +100,7 @@ export function DeleteProjectModal({ project, isOpen, onClose }: DeleteProjectMo
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-slate-700">
-              Please type <span className="font-bold select-all bg-slate-100 px-1.5 py-0.5 rounded">{project.project_name}</span> to confirm.
+              Please type <span className="font-bold select-all bg-slate-100 px-1.5 py-0.5 rounded">{project.project_name}</span> to confirm. <RequiredMark />
             </label>
             <input
               type="text"

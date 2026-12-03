@@ -9,6 +9,7 @@ import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { showToast } from "@/utils/toast";
 import { SAVED_VIEW_NAME_MAX, type SavedViewDto, type SavedViewPage } from "@/constants/savedViews";
 import { activeSavedView, canonicalViewQuery, clearedViewHref, savedViewHref } from "@/utils/savedViews";
+import { RequiredMark } from "@/components/ui/RequiredMark";
 
 /**
  * เมนู Views ▾ — บันทึก/เปิด/แชร์ตัวกรองของหน้าที่ใช้อยู่ (ตัวกรองต้องอยู่ใน URL)
@@ -319,15 +320,20 @@ function SaveForm(props: {
         if (name.trim()) props.onSave(name.trim(), shareOrg, makeDefault);
       }}
     >
-      <input
-        autoFocus
-        value={name}
-        maxLength={SAVED_VIEW_NAME_MAX}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="View name"
-        aria-label="View name"
-        className="h-8 w-full rounded-md border border-slate-200 px-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-      />
+      <label className="block space-y-1 text-xs text-slate-600">
+        <span>
+          View name <RequiredMark />
+        </span>
+        <input
+          autoFocus
+          value={name}
+          maxLength={SAVED_VIEW_NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. My open tasks"
+          aria-label="View name"
+          className="h-8 w-full rounded-md border border-slate-200 px-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+        />
+      </label>
       {props.canShare && (
         <label className="flex items-center gap-2 text-xs text-slate-600">
           <input type="checkbox" checked={shareOrg} onChange={(e) => setShareOrg(e.target.checked)} />

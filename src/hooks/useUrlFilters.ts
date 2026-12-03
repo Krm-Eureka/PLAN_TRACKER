@@ -26,7 +26,8 @@ export function useUrlFilters<K extends string>(
 
   const setValues = useCallback(
     (next: Partial<Record<K, string>>) => {
-      const p = new URLSearchParams(sp.toString());
+      // อ่าน URL ล่าสุดจาก window.location (ไม่ใช่ค่าจาก render ก่อนหน้า) — กดตัวกรองติดกันเร็วๆ จะไม่ทับกันเอง
+      const p = new URLSearchParams(window.location.search);
       for (const [k, v] of Object.entries(next) as [K, string | undefined][]) {
         if (v) p.set(k, v);
         else p.delete(k);
@@ -36,7 +37,7 @@ export function useUrlFilters<K extends string>(
       if (shallow) window.history.replaceState(window.history.state, "", href);
       else router.replace(href, { scroll: false });
     },
-    [router, pathname, sp, shallow]
+    [router, pathname, shallow]
   );
 
   return [values, setValues];

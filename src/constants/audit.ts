@@ -2,7 +2,7 @@
  * ค่าคงที่ของ Audit Trail — ใช้ร่วมกันทั้ง server (logger/service) และหน้าเว็บ (ตัวกรอง)
  */
 
-export const LOG_ENTITIES = ["project", "task", "issue", "plan", "user", "role", "customer", "department", "line", "auth", "system"] as const;
+export const LOG_ENTITIES = ["project", "task", "issue", "plan", "user", "role", "customer", "department", "saved_view", "line", "auth", "system"] as const;
 export type LogEntity = (typeof LOG_ENTITIES)[number];
 
 export const LOG_SOURCES = ["WEB", "LINE", "SYSTEM"] as const;

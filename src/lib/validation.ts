@@ -5,6 +5,7 @@ import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
 import { ORG_LAYOUT_LIMIT, ORG_MAX_OPS, ORG_MAX_POSITIONS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
+import { SAVED_VIEW_NAME_MAX, SAVED_VIEW_PAGES, SAVED_VIEW_QUERY_MAX, SAVED_VIEW_VISIBILITIES } from "@/constants/savedViews";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -394,3 +395,27 @@ export const orgChangeSetPayload = z.object({
   reason: z.string().trim().min(3, "Please give a reason").max(ORG_REASON_MAX),
   ops: z.array(orgOp).min(1, "No changes").max(ORG_MAX_OPS, `Up to ${ORG_MAX_OPS} changes at a time`),
 });
+
+// ---------------------------------------------------------------------------
+// Saved Views (เฟส 3)
+// ---------------------------------------------------------------------------
+const zViewName = z.string().trim().min(1, "Name is required").max(SAVED_VIEW_NAME_MAX, `Up to ${SAVED_VIEW_NAME_MAX} characters`);
+const zViewQuery = z.string().max(SAVED_VIEW_QUERY_MAX, "Too many filters");
+const zViewPage = z.enum(SAVED_VIEW_PAGES);
+const zViewVisibility = z.enum(SAVED_VIEW_VISIBILITIES);
+
+export const savedViewListQuery = z.object({ page: zViewPage });
+
+export const savedViewCreatePayload = z.object({
+  page: zViewPage,
+  name: zViewName,
+  query: zViewQuery,
+  visibility: zViewVisibility.default("PRIVATE"),
+  make_default: z.boolean().optional(),
+});
+
+export const savedViewUpdatePayload = z
+  .object({ name: zViewName.optional(), query: zViewQuery.optional(), visibility: zViewVisibility.optional() })
+  .refine((v) => v.name !== undefined || v.query !== undefined || v.visibility !== undefined, "Nothing to change");
+
+export const savedViewDefaultPayload = z.object({ page: zViewPage, view_id: zId.nullable() });

@@ -21,6 +21,11 @@ import { ProjectListTable } from "@/components/projects/ProjectListTable"
 import { LayoutGrid, List, Search } from "lucide-react"
 import { isDoneStatus, isCancelStatus, isHoldStatus } from "@/constants/status"
 import { listAssignableDepartments } from "@/lib/departmentService"
+import { redirect } from "next/navigation"
+import { defaultSavedView } from "@/lib/savedViewService"
+import { savedViewHref, shouldApplyDefault } from "@/utils/savedViews"
+import { SAVED_VIEW_PARAM } from "@/constants/savedViews"
+import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu"
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +37,13 @@ export default async function ProjectsPage({
   const ctx = await getSessionContext();
 
   const params = await searchParams;
+
+  // เปิดหน้าโดยไม่มีตัวกรอง → ไป view เริ่มต้นของผู้ใช้ (ถ้าตั้งไว้)
+  if (ctx && !params.page && shouldApplyDefault("projects", params)) {
+    const def = await defaultSavedView(ctx, "projects");
+    if (def) redirect(savedViewHref("projects", def));
+  }
+  const savedView = typeof params[SAVED_VIEW_PARAM] === "string" ? (params[SAVED_VIEW_PARAM] as string) : undefined;
   const page = parseInt(params.page as string || "1", 10);
   const search = (params.search as string || "").toLowerCase();
   const filterDept = params.dept_filter as string | undefined;
@@ -196,6 +208,8 @@ export default async function ProjectsPage({
       view: view === "cards" ? "cards" : undefined,
       status: statusFilter || undefined,
       sort: sort !== "code" ? sort : undefined,
+      // คง view ที่เลือกไว้ (เมนู Views จะแสดงว่าตัวกรองถูกเปลี่ยน)
+      [SAVED_VIEW_PARAM]: savedView,
       ...extra,
     };
     Object.entries(merged).forEach(([k, v]) => { if (v) u.set(k, v); });
@@ -251,6 +265,7 @@ export default async function ProjectsPage({
           {view === "cards" && <input type="hidden" name="view" value="cards" />}
           {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
           {sort !== "code" && <input type="hidden" name="sort" value={sort} />}
+          {savedView && <input type="hidden" name={SAVED_VIEW_PARAM} value={savedView} />}
         </form>
         <div className="flex flex-wrap items-center gap-1">
           {([["", "All"], ["active", "Active"], ["overdue", "Overdue"], ["hold", "On hold"], ["done", "Done"]] as const).map(([k, label]) => (
@@ -282,6 +297,8 @@ export default async function ProjectsPage({
             className={`rounded-md p-1.5 ${view === "cards" ? "bg-emerald-50 text-emerald-700" : "text-slate-400 hover:bg-slate-50"}`}>
             <LayoutGrid className="h-4 w-4" />
           </Link>
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <SavedViewsMenu page="projects" />
         </div>
       </div>
       <p className="-mt-3 px-1 text-xs text-slate-400">{total} projects</p>

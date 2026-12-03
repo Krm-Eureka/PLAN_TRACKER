@@ -638,6 +638,12 @@ export async function canViewAuditTrail(ctx: SessionContext | null | undefined):
   return (await getRolePermissions(ctx)).viewScope === "GLOBAL";
 }
 
+/** แชร์ Saved View ให้ทั้งองค์กร: แอดมิน หรือผู้เห็นข้อมูลทั้งองค์กร (view_scope GLOBAL) */
+export async function canShareSavedViews(ctx: SessionContext | null | undefined): Promise<boolean> {
+  // กติกาเดียวกับผู้ดู Audit Trail ทั้งระบบ (ผู้เห็นข้อมูลทั้งองค์กร)
+  return canViewAuditTrail(ctx);
+}
+
 /**
  * แก้ผังองค์กรได้หรือไม่: แอดมิน หรือ role ที่จัดการผู้ใช้ได้ทั้งองค์กร (user_manage_scope = GLOBAL)
  * (ดูผังได้ทุกคนที่บัญชีใช้งานได้)

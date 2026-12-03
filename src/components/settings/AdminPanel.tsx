@@ -10,6 +10,8 @@ import { SAVED_VIEW_PARAM } from "@/constants/savedViews";
 import { api as axios } from "@/lib/axios";
 import { showToast } from "@/utils/toast";
 import { ResyncProjectStatusButton } from "@/components/settings/ResyncProjectStatusButton";
+import { RequiredMark } from "@/components/ui/RequiredMark";
+import { hasBlank, isBlank } from "@/utils/required";
 
 type Scope = "GLOBAL" | "DEPT" | "OWNED" | "NONE";
 const SCOPES: Scope[] = ["GLOBAL", "DEPT", "OWNED", "NONE"];
@@ -230,12 +232,17 @@ function RoleManager({ roles, reload }: { roles: RoleRow[]; reload: () => void }
           </tbody>
         </table>
       </div>
-      <div className="flex max-w-sm gap-2">
-        <input className={inputCls} placeholder="New role name, e.g. QA Lead" value={newName} onChange={(e) => setNewName(e.target.value)} />
-        <button type="button" onClick={create} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700">
+      <label className="block max-w-sm space-y-1 text-xs text-slate-600">
+        <span>
+          New role name <RequiredMark />
+        </span>
+        <span className="flex gap-2">
+        <input className={inputCls} placeholder="e.g. QA Lead" value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <button type="button" onClick={create} disabled={isBlank(newName)} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
           <Plus className="h-3.5 w-3.5" /> Add role
         </button>
-      </div>
+        </span>
+      </label>
     </div>
   );
 }
@@ -512,9 +519,13 @@ function CustomerManager() {
         <table className="w-full min-w-[720px] text-sm">
           <thead className="sticky top-0 bg-white">
             <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-              <th className="py-2 pr-3 font-medium">English name</th>
+              <th className="py-2 pr-3 font-medium" title="Enter an English or a Thai name">
+                English name <RequiredMark />
+              </th>
               <th className="py-2 pr-3 font-medium">Short (EN)</th>
-              <th className="py-2 pr-3 font-medium">Thai name</th>
+              <th className="py-2 pr-3 font-medium" title="Enter an English or a Thai name">
+                Thai name <RequiredMark />
+              </th>
               <th className="py-2 pr-3 font-medium">Short (TH)</th>
               <th className="py-2 pr-3 text-right font-medium">Projects</th>
               <th />
@@ -531,7 +542,15 @@ function CustomerManager() {
                   ))}
                   <td />
                   <td className="whitespace-nowrap py-1.5 text-right text-xs">
-                    <button type="button" onClick={saveEdit} className="mr-2 font-medium text-emerald-700">Save</button>
+                    <button
+                      type="button"
+                      onClick={saveEdit}
+                      disabled={hasBlank(editing.name_en) && hasBlank(editing.name_th)}
+                      title="Enter an English or a Thai name"
+                      className="mr-2 font-medium text-emerald-700 disabled:opacity-40"
+                    >
+                      Save
+                    </button>
                     <button type="button" onClick={() => setEditing(null)} className="text-slate-500">Cancel</button>
                   </td>
                 </tr>

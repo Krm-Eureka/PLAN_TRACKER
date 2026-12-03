@@ -11,6 +11,8 @@ import { ProjectData } from '@/interfaces'
 import { addDaysYMD, formatDateDDMMYYYY } from '@/utils/date'
 
 import { DateInput } from "@/components/ui/DateInput";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 
 type Mode = 'shift_days' | 'set_end_date' | 'on_hold'
 
@@ -60,6 +62,9 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
   const computedDelta = mode === 'set_end_date' && project.end_date && newEndDate
     ? Math.round((new Date(newEndDate).getTime() - new Date(project.end_date).getTime()) / (1000 * 60 * 60 * 24))
     : mode === 'shift_days' ? shiftDays : null
+
+  // ช่องบังคับตามโหมด (พักโปรเจกต์ไม่มีช่องให้กรอก)
+  const missing = mode === 'shift_days' ? !shiftDays : mode === 'set_end_date' ? isBlank(newEndDate) : false
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -191,7 +196,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {mode === 'shift_days' && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                Days to shift
+                Days to shift <RequiredMark />
               </label>
               <div className="flex items-center gap-3">
                 <div className="flex-1 flex items-center gap-2 border border-slate-200 rounded-xl overflow-hidden">
@@ -240,7 +245,7 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
           {mode === 'set_end_date' && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                New end date
+                New end date <RequiredMark />
               </label>
               <DateInput
                 value={newEndDate}
@@ -307,12 +312,13 @@ export function RescheduleProjectModal({ isOpen, onClose, onSaved, project }: Re
 
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
+            <RequiredHint show={missing} className="mr-auto self-center" />
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || missing}
               className={`text-white ${
                 mode === 'on_hold'
                   ? 'bg-amber-500 hover:bg-amber-600'

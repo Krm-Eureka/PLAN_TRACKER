@@ -18,6 +18,8 @@ import { TemplatePicker } from "@/components/templates/TemplatePicker";
 import { useProjectTemplates } from "@/hooks/useProjectTemplates";
 import { CustomerPicker } from "@/components/projects/CustomerPicker";
 import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { hasBlank, isBlank } from "@/utils/required";
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -95,6 +97,9 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
     setFormData({ ...formData, [e.target.name]: e.target.value })
   }
 
+  // ช่องบังคับ: รหัส + ชื่อ; วันเริ่มบังคับเมื่อเลือกเทมเพลต
+  const missing = hasBlank(formData.project_code, formData.project_name) || (!!templateId && isBlank(formData.start_date))
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -153,14 +158,14 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Project code <span className="text-red-500">*</span> <span className="text-xs font-normal text-slate-400">year + type + number, e.g. 26M030</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project code <RequiredMark /> <span className="text-xs font-normal text-slate-400">year + type + number, e.g. 26M030</span></label>
               <ProjectCodeInput
                 value={formData.project_code}
                 onChange={(code) => setFormData((f) => ({ ...f, project_code: code }))}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Project name <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project name <RequiredMark /></label>
               <input
                 name="project_name"
                 type="text"
@@ -230,7 +235,7 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date{templateId && <RequiredMark />}</label>
               <DateInput
                 name="start_date"
                 value={formData.start_date}
@@ -340,10 +345,11 @@ export function AddProjectModal({ isOpen, onClose, onSaved, users, departments =
 
           {/* Actions */}
           <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 mt-6">
+            <RequiredHint show={missing} className="mr-auto self-center" />
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Button type="submit" disabled={isSubmitting || missing} className="bg-emerald-600 hover:bg-emerald-700 text-white">
               {isSubmitting ? "Creating..." : "Create Project"}
             </Button>
           </div>

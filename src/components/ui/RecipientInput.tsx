@@ -9,9 +9,12 @@ import {
   parseRecipients,
   type Recipient,
 } from "@/utils/recipients";
+import { RequiredMark } from "@/components/ui/RequiredMark";
 
 interface RecipientInputProps {
   label: string;
+  /** ช่องบังคับ → แสดง * สีแดงท้าย label */
+  required?: boolean;
   /** ข้อความผู้รับแบบเดิม "Name <email>, ..." — เก็บรูปแบบเดิมไว้ ส่วนส่งเมลจึงไม่ต้องแก้ */
   value: string;
   onChange: (value: string) => void;
@@ -34,7 +37,7 @@ function initials(r: Recipient) {
  * - พิมพ์ 2 ตัวอักษรขึ้นไป → ค้นจากรายชื่อพนักงานใน Google Workspace + คนในเธรดอีเมล
  * - Enter / Tab / , / ; เพื่อเพิ่ม, Backspace ในช่องว่างเพื่อลบคนล่าสุด, วางรายชื่อหลายคนได้
  */
-export function RecipientInput({ label, value, onChange, suggestions = [], exclude = [], placeholder }: RecipientInputProps) {
+export function RecipientInput({ label, required, value, onChange, suggestions = [], exclude = [], placeholder }: RecipientInputProps) {
   const id = useId();
   const listId = `${id}-list`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -137,6 +140,7 @@ export function RecipientInput({ label, value, onChange, suggestions = [], exclu
     <div className="relative">
       <label htmlFor={id} className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
         {label}
+        {required && <RequiredMark />}
         {recipients.length > 0 && <span className="ml-1 font-normal normal-case text-slate-400">({recipients.length} คน)</span>}
       </label>
       <div

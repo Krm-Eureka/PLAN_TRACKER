@@ -8,6 +8,8 @@ import { ORG_NAME_MAX, ORG_NODE_LABEL, ORG_NODE_TYPES, type OrgNodeType } from "
 import { childrenMap, descendantsOf } from "@/utils/graph";
 import type { OrgOp, OrgState } from "@/utils/orgChanges";
 import { personDisplayName, type OrgViewPerson } from "./types";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 
 const fieldCls =
   "h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
@@ -84,7 +86,7 @@ export function OrgNodeEditor({
         </div>
 
         <label className="block space-y-1 text-xs text-slate-500">
-          Name
+          <span>Name <RequiredMark /></span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={ORG_NAME_MAX} className={fieldCls} autoFocus />
         </label>
         <div className="grid grid-cols-2 gap-3">
@@ -132,6 +134,7 @@ export function OrgNodeEditor({
         )}
 
         <div className="flex justify-end gap-2 pt-1">
+          <RequiredHint show={isBlank(name)} className="mr-auto self-center" />
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="button" onClick={save} disabled={!name.trim()} className="bg-emerald-600 text-white hover:bg-emerald-700">
             {current ? "Apply" : "Add"}

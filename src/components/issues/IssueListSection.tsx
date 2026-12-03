@@ -26,6 +26,8 @@ import {
   MAX_ISSUE_DESCRIPTION_LENGTH,
   issueStatusOptions,
 } from "@/constants/issues";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { hasBlank } from "@/utils/required";
 
 export interface IssueItem {
   id: string;
@@ -190,6 +192,9 @@ export function IssueListSection({
 
     return Array.from(map.values());
   }, [filteredIssues]);
+
+  // ช่องบังคับ: โปรเจกต์ (ถ้ายังไม่ได้ล็อกไว้) + รายละเอียด
+  const createMissing = hasBlank(fixedProjectId || selectedProjectId, description);
 
   const handleCreateIssue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -532,7 +537,7 @@ export function IssueListSection({
               {!fixedProjectId && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Project
+                    Project <RequiredMark />
                   </label>
                   {/* พิมพ์ค้นหาจากรหัส/ชื่อ (รองรับโปรเจกต์จำนวนมาก) */}
                   <input
@@ -616,7 +621,7 @@ export function IssueListSection({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Issue details (does not change Master Plan dates)
+                  Issue details <RequiredMark /> (does not change Master Plan dates)
                 </label>
                 <textarea
                   rows={3}
@@ -631,6 +636,7 @@ export function IssueListSection({
                 </div>
               </div>
               <div className="flex justify-end gap-2">
+                <RequiredHint show={createMissing} className="mr-auto self-center" />
                 <Button
                   type="button"
                   variant="outline"
@@ -642,7 +648,7 @@ export function IssueListSection({
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={submitting || !description.trim()}
+                  disabled={submitting || createMissing}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
                   {submitting ? "Saving…" : "Save issue"}

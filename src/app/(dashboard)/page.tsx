@@ -1,4 +1,4 @@
-import { getSessionContext, getProjectAccess, getRolePermissions } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, getRolePermissions, myDepartmentScope } from "@/lib/permissions";
 import dynamic from "next/dynamic"
 import { StatCards } from "@/components/dashboard/StatCards"
 
@@ -105,14 +105,14 @@ export default async function Dashboard() {
         return { ...usr, department_id: rawDeptId, department: deptMap[rawDeptId] || rawDeptId };
       });
 
-      // Team Workload แสดงเฉพาะคนในแผนก ยกเว้นผู้ที่เห็นทั้งองค์กร
-      const scopeDepartment = myDept && !isSuperUser ? myDept : "";
-      if (scopeDepartment) {
-        users = users.filter((u: UserData) => (u.department_id || "") === scopeDepartment);
+      // Team Workload แสดงเฉพาะคนในแผนก (รวมหน่วยย่อยใต้แผนก) ยกเว้นผู้ที่เห็นทั้งองค์กร
+      const scopeDepartments = myDept && !isSuperUser && session ? await myDepartmentScope(session) : new Set<string>();
+      if (scopeDepartments.size > 0) {
+        users = users.filter((u: UserData) => scopeDepartments.has((u.department_id || "").toLowerCase()));
       }
 
       // task ทั้งหมดในขอบเขต + ตัวเลขทุกกล่อง (logic อยู่ใน lib/dashboardService + utils/dashboardStats)
-      const taskData = buildDashboardTaskData({ rows: taskRows, allUsers, visibleUsers: users, projects, scopeDepartment });
+      const taskData = buildDashboardTaskData({ rows: taskRows, allUsers, visibleUsers: users, projects, scopeDepartments });
       tasks = taskData.tasks;
       stats = taskData.stats;
 

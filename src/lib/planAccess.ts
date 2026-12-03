@@ -8,7 +8,7 @@
  *  - แผนผูกโปรเจกต์ที่เห็นรายละเอียดได้
  */
 import { prisma } from "@/lib/prisma";
-import { getProjectAccess, getRolePermissions, assigneeIdsOf, type SessionContext } from "@/lib/permissions";
+import { getProjectAccess, getRolePermissions, myDepartmentScope, assigneeIdsOf, type SessionContext } from "@/lib/permissions";
 import { isActiveAccount } from "@/lib/roles";
 
 type PlanLike = { user_id: string | null; companions: string | null; project_id: string | null };
@@ -24,10 +24,10 @@ export async function planVisibility(
 
   const people =
     users ?? (await prisma.user.findMany({ select: { id: true, department_id: true } }));
-  const me = people.find((u) => u.id === ctx.id);
-  const myDept = (me?.department_id || ctx.department || "").toLowerCase();
+  // คนในแผนกของฉัน + หน่วยย่อยใต้แผนก
+  const deptScope = perms.viewScope === "DEPT" ? await myDepartmentScope(ctx) : new Set<string>();
   const sameDept = new Set(
-    people.filter((u) => myDept && (u.department_id || "").toLowerCase() === myDept).map((u) => u.id)
+    people.filter((u) => deptScope.has((u.department_id || "").toLowerCase())).map((u) => u.id)
   );
   const access = await getProjectAccess(ctx);
   const myId = ctx.id.toLowerCase();

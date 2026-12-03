@@ -73,9 +73,13 @@ test.describe('Project Templates UI', () => {
     await dialog.getByLabel('Task 2 name').fill('Second');
     await dialog.getByRole('button', { name: 'Make task 2 a subtask' }).click();
     await expect(dialog.getByRole('button', { name: 'Make task 2 a main task' })).toBeVisible();
-    // บันทึกโดยไม่มีชื่อ → บอกเหตุผล ไม่ส่งไป server
-    await dialog.getByRole('button', { name: 'Save template' }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('Enter a template name');
+    // ช่องบังคับยังว่าง (ชื่อเทมเพลต + ชื่องานที่ 1) → ปุ่มบันทึกถูกปิดและมีข้อความบอก
+    await expect(dialog.getByRole('button', { name: 'Save template' })).toBeDisabled();
+    await expect(dialog.getByTestId('required-hint')).toBeVisible();
+    await dialog.getByLabel(/^Name\b/).fill('Draft');
+    await dialog.getByLabel('Task 1 name').fill('First');
+    await expect(dialog.getByRole('button', { name: 'Save template' })).toBeEnabled();
+    await expect(dialog.getByTestId('required-hint')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
@@ -88,7 +92,7 @@ test.describe('Project Templates UI', () => {
     const dialog = page.getByRole('dialog', { name: 'Edit template' });
     await expect(dialog.getByTestId('template-task-count')).toHaveText(/^[1-9]\d* \/ 400 tasks$/);
     const name = `E2E from project ${Date.now()}`;
-    await dialog.getByLabel('Name', { exact: true }).fill(name);
+    await dialog.getByLabel(/^Name\b/).fill(name);
     await dialog.getByRole('button', { name: 'Save template' }).click();
     await expect(dialog).toBeHidden();
 

@@ -25,6 +25,8 @@ import {
   removeTemplateTask,
   templateTaskIssues,
 } from "@/utils/projectTemplates";
+import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
+import { isBlank } from "@/utils/required";
 
 export type TemplateDraft = {
   id?: string;
@@ -68,6 +70,9 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
   const setTasks = (next: TemplateTaskInput[]) => setDraft((d) => ({ ...d, tasks: next }));
   const patchTask = (i: number, patch: Partial<TemplateTaskInput>) => setTasks(tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)));
 
+  // ช่องบังคับ: ชื่อเทมเพลต + ชื่อทุกงาน
+  const missing = isBlank(draft.name) || tasks.some((t) => isBlank(t.task_name));
+
   const save = async () => {
     setError("");
     if (!draft.name.trim()) return setError("Enter a template name");
@@ -105,7 +110,7 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
         <div className="space-y-4 p-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_8rem_auto]">
             <label className="text-xs text-slate-600">
-              Name
+              Name <RequiredMark />
               <input
                 className={`${cell} mt-1 w-full text-sm`}
                 value={draft.name}
@@ -164,7 +169,9 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
               <thead className="sticky top-0 bg-slate-50 text-left text-slate-500">
                 <tr>
                   <th className="w-8 px-2 py-2">#</th>
-                  <th className="px-2 py-2">Task</th>
+                  <th className="px-2 py-2">
+                    Task <RequiredMark />
+                  </th>
                   <th className="w-20 px-2 py-2">Start day</th>
                   <th className="w-20 px-2 py-2">Days</th>
                   <th className="w-24 px-2 py-2">Priority</th>
@@ -295,10 +302,11 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-3">
           {error && <p role="alert" className="mr-auto text-sm text-rose-600">{error}</p>}
+          <RequiredHint show={!error && missing} className="mr-auto" />
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
             Cancel
           </button>
-          <button type="button" onClick={save} disabled={saving} className="rounded-md bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+          <button type="button" onClick={save} disabled={saving || missing} className="rounded-md bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
             {saving ? "Saving…" : "Save template"}
           </button>
         </div>

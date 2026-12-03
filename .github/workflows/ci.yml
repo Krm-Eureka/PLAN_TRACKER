@@ -51,6 +51,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Core files summary is current (npm run docs:core)
+        run: npm run docs:core -- --check
+
       - name: Unit tests
         run: npm test
 

@@ -4,7 +4,7 @@ import { formatDateYYYYMMDD } from "@/utils/date";
 import { normalizeTaskStatus } from "@/constants/status";
 import { MAX_ISSUE_DESCRIPTION_LENGTH } from "@/constants/issues";
 import { LOG_ENTITIES, LOG_SOURCES } from "@/constants/audit";
-import { ORG_LAYOUT_LIMIT, ORG_MAX_OPS, ORG_MAX_POSITIONS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_REASON_MAX } from "@/constants/org";
+import { ORG_LAYOUT_LIMIT, ORG_MAX_OPS, ORG_MAX_POSITIONS, ORG_NAME_MAX, ORG_NODE_TYPES, ORG_RANKS, ORG_REASON_MAX } from "@/constants/org";
 import {
   TEMPLATE_DAYS_MAX,
   TEMPLATE_DESCRIPTION_MAX,
@@ -400,6 +400,9 @@ export const orgOp = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move_node"), department_id: zId, parent: zId.nullable(), expected_updated_at: zExpectedAt }),
   z.object({ op: z.literal("set_active"), department_id: zId, is_active: z.boolean(), expected_updated_at: zExpectedAt }),
   z.object({ op: z.literal("move_person"), user_id: zId, department_id: zId, expected_updated_at: zExpectedAt }),
+  // ผังบุคลากร (แสดงผลเท่านั้น ไม่เกี่ยวกับสิทธิ์)
+  z.object({ op: z.literal("set_rank"), user_id: zId, org_rank: z.enum(ORG_RANKS), expected_updated_at: zExpectedAt }),
+  z.object({ op: z.literal("set_supervisor"), user_id: zId, supervisor_id: zId.nullable(), expected_updated_at: zExpectedAt }),
   z.object({
     op: z.literal("set_layout"),
     positions: z
@@ -410,7 +413,8 @@ export const orgOp = z.discriminatedUnion("op", [
 ]);
 
 export const orgChangeSetPayload = z.object({
-  reason: z.string().trim().min(3, "Please give a reason").max(ORG_REASON_MAX),
+  // เหตุผลไม่บังคับ (ว่าง = ไม่มีเหตุผล) — เก็บใน Log.reason ถ้ามี
+  reason: z.string().trim().max(ORG_REASON_MAX, `Up to ${ORG_REASON_MAX} characters`).nullish(),
   ops: z.array(orgOp).min(1, "No changes").max(ORG_MAX_OPS, `Up to ${ORG_MAX_OPS} changes at a time`),
 });
 

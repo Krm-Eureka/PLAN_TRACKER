@@ -3,10 +3,13 @@ import {
   ORG_NAME_MAX,
   ORG_NODE_LABEL,
   ORG_NODE_RANK,
+  ORG_RANK_LABEL,
   isOrgNodeType,
   type OrgNodeType,
+  type OrgRank,
 } from "@/constants/org";
 import { ancestorsOf, childrenMap, findCycle } from "@/utils/graph";
+import { departmentScopeOf, detachOutOfScope, validatePeople } from "@/utils/orgPeople";
 
 /**
  * ผังองค์กร: ใช้การเปลี่ยนแปลง (draft ops) กับสถานะ แล้วตรวจกติกา — pure ใช้ทั้งหน้าเว็บ (ตรวจทันที) และ server (ตรวจซ้ำก่อนบันทึก)
@@ -34,6 +37,9 @@ export type OrgPerson = {
   department_id: string | null;
   /** บัญชีใช้งานได้ (ไม่ใช่ pending) */
   active: boolean;
+  /** ผังบุคลากร (แสดงผลเท่านั้น ไม่เกี่ยวกับสิทธิ์) */
+  org_rank: OrgRank;
+  supervisor_id: string | null;
   updated_at: string | null;
 };
 
@@ -67,6 +73,9 @@ export type OrgOp =
   | { op: "move_node"; department_id: string; parent: string | null; expected_updated_at?: string | null }
   | { op: "set_active"; department_id: string; is_active: boolean; expected_updated_at?: string | null }
   | { op: "move_person"; user_id: string; department_id: string; expected_updated_at?: string | null }
+  /** ผังบุคลากร: ระดับ และหัวหน้าโดยตรง (null = ไม่มีหัวหน้า) */
+  | { op: "set_rank"; user_id: string; org_rank: OrgRank; expected_updated_at?: string | null }
+  | { op: "set_supervisor"; user_id: string; supervisor_id: string | null; expected_updated_at?: string | null }
   /** ตำแหน่งกล่องบน canvas — x/y = null คือกลับไปจัดอัตโนมัติ (ไม่ตรวจ stale: ตำแหน่งชนกันไม่ทำให้ข้อมูลผิด) */
   | { op: "set_layout"; positions: OrgPosition[] };
 
@@ -130,6 +139,16 @@ export function applyOrgOps(base: OrgState, ops: readonly OrgOp[]): { state: Org
       p.department_id = o.department_id || null;
       return;
     }
+    if (o.op === "set_rank" || o.op === "set_supervisor") {
+      const p = personById.get(o.user_id);
+      if (!p) {
+        issues.push({ code: "unknown_person", message: `${at}: person not found`, subject: o.user_id });
+        return;
+      }
+      if (o.op === "set_rank") p.org_rank = o.org_rank;
+      else p.supervisor_id = o.supervisor_id || null;
+      return;
+    }
     if (o.op === "set_layout") {
       for (const pos of o.positions) {
         const target = nodeById.get(pos.department_id);
@@ -158,6 +177,8 @@ export function applyOrgOps(base: OrgState, ops: readonly OrgOp[]): { state: Org
       if (o.sort_order !== undefined) n.sort_order = o.sort_order;
     }
   });
+  // ย้ายคน/ย้ายหน่วยจนหัวหน้าเดิมอยู่คนละแผนก → ปลดหัวหน้าอัตโนมัติ (แสดงในสรุปก่อนบันทึก)
+  detachOutOfScope(base.nodes, base.people, state.nodes, state.people);
   return { state, issues };
 }
 
@@ -275,7 +296,10 @@ function movedIntoInactive(base: OrgState, next: OrgState): OrgIssue[] {
 /** ใช้ ops + ตรวจทั้งหมดในครั้งเดียว */
 export function checkOrgOps(base: OrgState, ops: readonly OrgOp[]): { state: OrgState; issues: OrgIssue[] } {
   const { state, issues } = applyOrgOps(base, ops);
-  return { state, issues: [...issues, ...validateOrg(state), ...movedIntoInactive(base, state)] };
+  return {
+    state,
+    issues: [...issues, ...validateOrg(state), ...movedIntoInactive(base, state), ...validatePeople(state.nodes, state.people, base.people)],
+  };
 }
 
 /**
@@ -289,7 +313,7 @@ export function staleOrgOps(current: OrgState, ops: readonly OrgOp[]): string[] 
     !a || !b || new Date(a).getTime() === new Date(b).getTime();
   for (const o of ops) {
     if (o.op === "create_node" || o.op === "set_layout") continue;
-    if (o.op === "move_person") {
+    if (o.op === "move_person" || o.op === "set_rank" || o.op === "set_supervisor") {
       if (!same(o.expected_updated_at, personAt.get(o.user_id))) stale.add(o.user_id);
     } else if (!isTempId(o.department_id) && !same(o.expected_updated_at, nodeAt.get(o.department_id))) {
       stale.add(o.department_id);
@@ -299,7 +323,7 @@ export function staleOrgOps(current: OrgState, ops: readonly OrgOp[]): string[] 
 }
 
 export type OrgChange = {
-  kind: "node_created" | "node_updated" | "person_moved" | "layout_changed";
+  kind: "node_created" | "node_updated" | "person_moved" | "layout_changed" | "rank_changed" | "supervisor_changed" | "supervisor_cleared";
   /** รหัสโหนด / ผู้ใช้ */
   id: string;
   subject: string;
@@ -359,6 +383,29 @@ export function diffOrgStates(before: OrgState, after: OrgState): OrgChange[] {
     const o = oldPerson.get(p.id);
     if (o && o.department_id !== p.department_id) {
       out.push({ kind: "person_moved", id: p.id, subject: p.name, field: "unit", before: nameOf(before, o.department_id), after: nameOf(after, p.department_id) });
+    }
+  }
+
+  // ผังบุคลากร: ระดับ และหัวหน้า — หัวหน้าที่หลุดเพราะย้ายแผนก แยกเป็น supervisor_cleared ให้เห็นชัด
+  const scopeBefore = (id: string | null) => departmentScopeOf(before.nodes, before.people.find((x) => x.id === id)?.department_id);
+  const scopeAfter = (id: string | null) => departmentScopeOf(after.nodes, after.people.find((x) => x.id === id)?.department_id);
+  for (const p of after.people) {
+    const o = oldPerson.get(p.id);
+    if (!o) continue;
+    if (o.org_rank !== p.org_rank) {
+      out.push({ kind: "rank_changed", id: p.id, subject: p.name, field: "rank", before: ORG_RANK_LABEL[o.org_rank] ?? o.org_rank, after: ORG_RANK_LABEL[p.org_rank] ?? p.org_rank });
+    }
+    if (o.supervisor_id !== p.supervisor_id) {
+      const cleared =
+        !p.supervisor_id && !!o.supervisor_id && scopeBefore(p.id) === scopeBefore(o.supervisor_id) && scopeAfter(p.id) !== scopeAfter(o.supervisor_id);
+      out.push({
+        kind: cleared ? "supervisor_cleared" : "supervisor_changed",
+        id: p.id,
+        subject: p.name,
+        field: cleared ? "supervisor (cleared: different department now)" : "supervisor",
+        before: personName(before, o.supervisor_id),
+        after: personName(after, p.supervisor_id),
+      });
     }
   }
   return out;

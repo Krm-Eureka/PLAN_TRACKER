@@ -7,7 +7,7 @@ import type { OrgOp } from "@/utils/orgChanges";
 
 /**
  * บันทึกการแก้ผังองค์กรทั้งชุด (แอดมิน / user_manage_scope GLOBAL)
- * POST /api/org/changes { reason, ops[] }
+ * POST /api/org/changes { reason?, ops[] } — เหตุผลไม่บังคับ
  *  200 สำเร็จ · 403 ไม่มีสิทธิ์ · 409 มีคนแก้ไปก่อน (ids) · 422 ผิดกติกา (issues) · 400 ข้อมูลไม่ถูกต้อง/ไม่มีอะไรเปลี่ยน
  */
 export async function POST(req: NextRequest) {

@@ -25,10 +25,15 @@ model User {
   digest_email  Boolean     @default(true) // รับอีเมลสรุปปัญหารายวัน
   digest_line   Boolean     @default(true) // รับสรุปปัญหารายวันทาง LINE (ถ้าเชื่อม LINE)
   color         String?
+  // ผังบุคลากร: ใช้แสดงสายบังคับบัญชาเท่านั้น — ไม่เกี่ยวกับสิทธิ์ (role_system)
+  org_rank      String      @default("MEMBER") // MANAGER | ASST_MANAGER | TEAM_LEADER | MEMBER (src/constants/org.ts)
+  supervisor_id String? // หัวหน้าโดยตรง (User.id) — ต้องอยู่แผนกเดียวกัน ระดับสูงกว่า ห้ามวน
+  supervisor    User?       @relation("Supervisor", fields: [supervisor_id], references: [id], onDelete: SetNull)
   created_at    DateTime    @default(now())
   updated_at    DateTime    @updatedAt
 
   // Reverse relations
+  subordinates        User[]             @relation("Supervisor")
   managed_projects    Project[]          @relation("ProjectManager")
   plans               Plan[]             @relation("PlanOwner")
   notifications       Notification[]
@@ -46,6 +51,8 @@ model User {
   created_templates   ProjectTemplate[]  @relation("TemplateCreator")
   baselines_set       ProjectBaseline[]  @relation("BaselineSetter")
   projects_baselined  Project[]          @relation("ProjectBaselineSetter")
+
+  @@index([supervisor_id])
 }
 
 /// โหนดในผังองค์กร (บริษัท / ฝ่าย / แผนก / ทีม) — ตารางเดิมของแผนก ขยายเป็นต้นไม้

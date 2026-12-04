@@ -24,3 +24,16 @@ export function shortPersonName(u: PersonLike | null | undefined): string {
   }
   return String(u.nickname || "").trim() || String(u.email || "").split("@")[0];
 }
+
+/**
+ * อักษรย่อสำหรับ Avatar (สูงสุด 2 ตัว) เช่น "Witsarut Kong" → "WK", "วิศรุต" → "วิ"
+ * ตัดคำนำหน้า (Mr./นาย ...) ออกก่อน; ไม่มีชื่อ = "?"
+ */
+export function personInitials(name: string | null | undefined): string {
+  const clean = String(name || "").trim().replace(TITLES, "");
+  if (!clean) return "?";
+  const words = clean.split(/\s+/).filter(Boolean);
+  const first = (w: string) => Array.from(w)[0] ?? "";
+  if (words.length >= 2) return (first(words[0]) + first(words[words.length - 1])).toUpperCase();
+  return Array.from(words[0]).slice(0, 2).join("").toUpperCase();
+}

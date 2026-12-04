@@ -4,7 +4,8 @@ import { audit } from "@/lib/logger";
 import { canManageOrg, invalidateProjectAccessCache, type SessionContext } from "@/lib/permissions";
 import { isActiveAccount } from "@/lib/roles";
 import { isCancelStatus, isDoneStatus } from "@/constants/status";
-import { isOrgNodeType, type OrgNodeType } from "@/constants/org";
+import { DEFAULT_ORG_RANK, isOrgNodeType, isOrgRank, type OrgNodeType, type OrgRank } from "@/constants/org";
+import { rankCounts } from "@/utils/orgPeople";
 import {
   checkOrgOps,
   diffOrgStates,
@@ -24,6 +25,8 @@ import {
 
 type Db = Pick<typeof prisma, "department" | "user" | "projectDepartment">;
 
+const rankOf = (v: string | null | undefined): OrgRank => (isOrgRank(v) ? v : DEFAULT_ORG_RANK);
+
 const personName = (u: { name_en: string; name_th: string; nickname?: string | null; id: string }) =>
   u.name_en || u.name_th || u.nickname || u.id;
 
@@ -32,7 +35,19 @@ export async function loadOrgState(db: Db = prisma) {
   const [nodes, users, links] = await Promise.all([
     db.department.findMany({ orderBy: [{ sort_order: "asc" }, { name: "asc" }] }),
     db.user.findMany({
-      select: { id: true, name_en: true, name_th: true, nickname: true, position: true, department_id: true, role_system: true, color: true, updated_at: true },
+      select: {
+        id: true,
+        name_en: true,
+        name_th: true,
+        nickname: true,
+        position: true,
+        department_id: true,
+        role_system: true,
+        color: true,
+        org_rank: true,
+        supervisor_id: true,
+        updated_at: true,
+      },
       orderBy: { name_en: "asc" },
     }),
     db.projectDepartment.findMany({ select: { department_id: true, project: { select: { status: true } } } }),
@@ -64,6 +79,8 @@ export async function loadOrgState(db: Db = prisma) {
       name: personName(u),
       department_id: u.department_id,
       active: isActiveAccount(u.id, u.role_system),
+      org_rank: rankOf(u.org_rank),
+      supervisor_id: u.supervisor_id,
       updated_at: u.updated_at.toISOString(),
     })),
     projectLinks,
@@ -75,7 +92,7 @@ export type OrgViewNode = Omit<OrgState["nodes"][number], "layout_x" | "layout_y
   layout_x: number | null;
   layout_y: number | null;
   division_name: string | null;
-  stats: { people: number; active_projects: number };
+  stats: { people: number; active_projects: number; ranks: Record<OrgRank, number> };
 };
 
 export type OrgViewPerson = {
@@ -87,6 +104,8 @@ export type OrgViewPerson = {
   department_id: string | null;
   color: string | null;
   active: boolean;
+  org_rank: OrgRank;
+  supervisor_id: string | null;
   updated_at: string;
 };
 
@@ -105,11 +124,21 @@ export async function getOrgView(ctx: SessionContext): Promise<OrgView> {
       department_id: u.department_id,
       color: u.color,
       active: isActiveAccount(u.id, u.role_system),
+      org_rank: rankOf(u.org_rank),
+      // หัวหน้าที่ผู้ดูไม่เห็น (บัญชีรออนุมัติ) → ไม่ส่ง id ไป
+      supervisor_id: u.supervisor_id,
       updated_at: u.updated_at.toISOString(),
     }))
     .filter((p) => canEdit || p.active);
+  const visible = new Set(people.map((p) => p.id));
+  for (const p of people) if (p.supervisor_id && !visible.has(p.supervisor_id)) p.supervisor_id = null;
   const peopleIn = new Map<string, number>();
-  for (const p of people) if (p.department_id && p.active) peopleIn.set(p.department_id, (peopleIn.get(p.department_id) ?? 0) + 1);
+  const byDept = new Map<string, typeof people>();
+  for (const p of people) {
+    if (!p.department_id) continue;
+    if (p.active) peopleIn.set(p.department_id, (peopleIn.get(p.department_id) ?? 0) + 1);
+    byDept.set(p.department_id, [...(byDept.get(p.department_id) ?? []), p]);
+  }
 
   return {
     nodes: state.nodes.map((n) => ({
@@ -117,7 +146,11 @@ export async function getOrgView(ctx: SessionContext): Promise<OrgView> {
       layout_x: n.layout_x ?? null,
       layout_y: n.layout_y ?? null,
       division_name: divisionNameOf(state.nodes, n.department_id),
-      stats: { people: peopleIn.get(n.department_id) ?? 0, active_projects: activeProjects[n.department_id] ?? 0 },
+      stats: {
+        people: peopleIn.get(n.department_id) ?? 0,
+        active_projects: activeProjects[n.department_id] ?? 0,
+        ranks: rankCounts(byDept.get(n.department_id) ?? []),
+      },
     })),
     people,
     projectLinks: state.projectLinks,
@@ -152,6 +185,9 @@ export function orgAuditDetails(changes: OrgChange[], opsCount: number): Record<
       ops: opsCount,
       created_units: changes.filter((c) => c.kind === "node_created").length,
       moved_people: changes.filter((c) => c.kind === "person_moved").length,
+      rank_changes: changes.filter((c) => c.kind === "rank_changed").length,
+      supervisor_changes: changes.filter((c) => c.kind === "supervisor_changed").length,
+      supervisors_cleared: changes.filter((c) => c.kind === "supervisor_cleared").length,
       layout_changed: changes.some((c) => c.kind === "layout_changed"),
     },
   };
@@ -163,7 +199,7 @@ export function orgAuditDetails(changes: OrgChange[], opsCount: number): Record<
  *  - op ที่แก้แถวซึ่งมีคนแก้ไปแล้ว → stale (หน้าเว็บให้โหลดผังใหม่)
  *  - ตรวจกติกาทั้งผังซ้ำฝั่ง server (วงวน, ระดับชั้น, การปิดหน่วย, ชื่อซ้ำ ...)
  */
-export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]; reason: string }): Promise<ApplyOrgResult> {
+export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]; reason?: string | null }): Promise<ApplyOrgResult> {
   if (!(await canManageOrg(ctx))) return { ok: false, reason: "forbidden" };
 
   const result = await prisma.$transaction(
@@ -246,10 +282,20 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
         });
       }
 
-      const oldDept = new Map(current.people.map((p) => [p.id, p.department_id]));
+      // คน: ปลดหัวหน้าที่เปลี่ยนก่อน แล้วค่อยตั้งหัวหน้าใหม่ — ไม่มีวงวนชั่วคราวระหว่างทาง (trigger ใน DB ตรวจทุกแถว)
+      const oldPerson = new Map(current.people.map((p) => [p.id, p]));
+      const supChanged = next.people.filter((p) => (oldPerson.get(p.id)?.supervisor_id ?? null) !== p.supervisor_id);
+      for (const p of supChanged) {
+        if (oldPerson.get(p.id)?.supervisor_id) await tx.user.update({ where: { id: p.id }, data: { supervisor_id: null } });
+      }
       for (const p of next.people) {
-        if (oldDept.get(p.id) === p.department_id) continue;
-        await tx.user.update({ where: { id: p.id }, data: { department_id: idOf(p.department_id) } });
+        const o = oldPerson.get(p.id);
+        if (!o) continue;
+        const data: { department_id?: string | null; org_rank?: OrgRank; supervisor_id?: string | null } = {};
+        if (o.department_id !== p.department_id) data.department_id = idOf(p.department_id);
+        if (o.org_rank !== p.org_rank) data.org_rank = p.org_rank;
+        if (o.supervisor_id !== p.supervisor_id && p.supervisor_id) data.supervisor_id = p.supervisor_id;
+        if (Object.keys(data).length) await tx.user.update({ where: { id: p.id }, data });
       }
 
       return { ok: true as const, changes, created: Object.fromEntries(realId) };
@@ -264,7 +310,7 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
       entity_type: "department",
       label: `Org chart (${result.changes.length} change${result.changes.length === 1 ? "" : "s"})`,
       details: orgAuditDetails(result.changes, input.ops.length),
-      reason: input.reason,
+      reason: input.reason?.trim() || null,
     });
   }
   return result;

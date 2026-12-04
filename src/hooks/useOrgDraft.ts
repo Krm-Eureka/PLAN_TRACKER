@@ -19,7 +19,7 @@ export function useOrgDraft(base: OrgState) {
   const stamp = useCallback(
     (op: OrgOp): OrgOp => {
       if (op.op === "create_node" || op.op === "set_layout") return op;
-      if (op.op === "move_person") {
+      if (op.op === "move_person" || op.op === "set_rank" || op.op === "set_supervisor") {
         return { ...op, expected_updated_at: base.people.find((p) => p.id === op.user_id)?.updated_at ?? null };
       }
       return { ...op, expected_updated_at: base.nodes.find((n) => n.department_id === op.department_id)?.updated_at ?? null };

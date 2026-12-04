@@ -69,7 +69,8 @@ test.describe('Org Chart UI', () => {
 
     const review = page.getByRole('dialog', { name: /Review 1 change/ });
     await expect(review.getByText(name)).toBeVisible();
-    await expect(review.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    // เหตุผลไม่บังคับ — กดบันทึกได้ทันที (ใส่ไว้เพื่อให้ตรวจใน log ได้)
+    await expect(review.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     await review.getByLabel(/Reason/).fill('e2e: add a team');
     await review.getByRole('button', { name: 'Save changes' }).click();
 

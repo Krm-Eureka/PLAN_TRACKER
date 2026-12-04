@@ -127,9 +127,9 @@ describe("POST /api/org/changes", () => {
     expect((await post({ reason: "restructure", ops: [move] })).status).toBe(401);
   });
 
-  it("400 for bad JSON, missing reason, empty ops or unknown op", async () => {
+  it("400 for bad JSON, a too-long reason, empty ops or unknown op", async () => {
     expect((await post("{bad")).status).toBe(400);
-    expect((await post({ reason: "", ops: [move] })).status).toBe(400);
+    expect((await post({ reason: "x".repeat(1001), ops: [move] })).status).toBe(400);
     expect((await post({ reason: "ok reason", ops: [] })).status).toBe(400);
     expect((await post({ reason: "ok reason", ops: [{ op: "drop_table" }] })).status).toBe(400);
     expect(h.db.$transaction).not.toHaveBeenCalled();
@@ -173,6 +173,14 @@ describe("POST /api/org/changes", () => {
       admin,
       expect.objectContaining({ action: "UPDATE ORG STRUCTURE", entity_type: "department", reason: "2027 restructure" }),
     ]);
+  });
+
+  it("the reason is optional: saved with reason null", async () => {
+    for (const body of [{ ops: [move] }, { reason: "   ", ops: [move] }]) {
+      h.audit.mockClear();
+      expect((await post(body)).status).toBe(200);
+      expect(h.audit.mock.calls[0][1]).toMatchObject({ reason: null });
+    }
   });
 });
 

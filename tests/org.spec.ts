@@ -176,7 +176,10 @@ test.describe('Org Chart UI', () => {
 
   test('chart boxes link to the people view', async ({ page }) => {
     await page.goto('/org?view=chart');
-    await page.getByRole('button', { name: 'View people in IT' }).click();
+    // มีกล่องเดียวบนผัง → fitView ซูมจน MiniMap ทับปุ่ม; กดด้วยคีย์บอร์ดแทนการคลิก
+    const link = page.getByRole('button', { name: 'View people in IT' });
+    await link.focus();
+    await link.press('Enter');
     await expect(page).toHaveURL(/view=people/);
     await expect(page.getByTestId('org-people-canvas')).toBeVisible();
   });

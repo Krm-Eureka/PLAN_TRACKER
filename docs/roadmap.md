@@ -16,7 +16,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 - **Phase 3:** private and organization-wide saved views on Projects, Tasks, Issue Log, Timeline, Calendar and Activity log. No system preset views.
 - **Phase 4:** templates use **calendar days** (user decision, no weekend skipping); one level of subtasks; up to 400 tasks per template; no seeded templates (people create them or save a project as a template); "Manage templates" is a per-role switch; templates can be turned off (`is_active`) or deleted.
 
-## Phase 5 — Baseline (approved design)
+## Phase 5 — Baseline (built)
 - `Project.baseline_start_date / baseline_end_date / baseline_version / baseline_set_at / baseline_set_by`, `Task.baseline_start_date / baseline_due_date` (`YYYY-MM-DD` text with CHECK), table `ProjectBaseline` (history per version: dates, task count, reason, who). Task-level baseline keeps the latest version only.
 - Save baseline / re-baseline (reason required) in one transaction; audited. Editing tasks, Gantt drag, reschedule and templates never change baseline values.
 - Variance in calendar days (`src/utils/baseline.ts`); project header, Gantt baseline rows (toggle), tooltip, task variance; Projects filter "Behind baseline".

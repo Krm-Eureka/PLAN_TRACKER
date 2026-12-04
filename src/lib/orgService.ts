@@ -315,3 +315,55 @@ export async function applyOrgChanges(ctx: SessionContext, input: { ops: OrgOp[]
   }
   return result;
 }
+
+/** ข้อมูลใน Drawer ของผังบุคลากร — ไม่ส่งเบอร์โทร/ข้อมูลสิทธิ์ (กติกาเดียวกับ src/lib/publicUser.ts) */
+export type OrgPersonCard = {
+  id: string;
+  name: string;
+  position: string | null;
+  email: string;
+  department_id: string | null;
+  department_name: string | null;
+  org_rank: OrgRank;
+  supervisor: { id: string; name: string } | null;
+  direct_reports: number;
+  active_tasks: number;
+};
+
+export async function getOrgPersonCard(ctx: SessionContext, userId: string): Promise<OrgPersonCard | "forbidden" | "not_found"> {
+  if (!isActiveAccount(ctx.id, ctx.role_system)) return "forbidden";
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name_en: true,
+      name_th: true,
+      nickname: true,
+      position: true,
+      email: true,
+      role_system: true,
+      department_id: true,
+      department: { select: { name: true } },
+      org_rank: true,
+      supervisor: { select: { id: true, name_en: true, name_th: true, nickname: true, role_system: true } },
+      _count: { select: { subordinates: true } },
+    },
+  });
+  if (!u) return "not_found";
+  // บัญชีรออนุมัติ: เห็นเฉพาะผู้ที่แก้ผังได้ (เหมือน getOrgView)
+  if (!isActiveAccount(u.id, u.role_system) && !(await canManageOrg(ctx))) return "not_found";
+  const assigned = await prisma.taskAssignee.findMany({ where: { user_id: u.id }, select: { task: { select: { status: true } } } });
+  const sup = u.supervisor && isActiveAccount(u.supervisor.id, u.supervisor.role_system) ? u.supervisor : null;
+  return {
+    id: u.id,
+    name: personName(u),
+    position: u.position,
+    email: u.email,
+    department_id: u.department_id,
+    department_name: u.department?.name ?? null,
+    org_rank: rankOf(u.org_rank),
+    supervisor: sup ? { id: sup.id, name: personName(sup) } : null,
+    direct_reports: u._count.subordinates,
+    active_tasks: assigned.filter((a) => !isDoneStatus(a.task.status) && !isCancelStatus(a.task.status)).length,
+  };
+}

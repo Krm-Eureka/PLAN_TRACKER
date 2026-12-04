@@ -70,7 +70,7 @@ Before creating anything, search the registry (§10) and `src/lib`, `src/utils`,
 
 ## 8. Audit trail
 - `Log` is append-only (DB trigger, checked in CI). Only the retention cron deletes (`ACTIVITY_LOG_RETENTION_DAYS`, default 365).
-- Write with `audit(ctx, { action, entity_type, entity_id, project_id?, label, details })` from `src/lib/logger.ts`: details v2 = `before`, `after`, `changed_fields`, `reason`, `meta`. `reason` is required for org/permission changes, re-baseline, LINE suspension, delete/cancel. Sensitive values are masked by `maskSensitive` — never log tokens, passwords, cookies, Google credentials or secrets.
+- Write with `audit(ctx, { action, entity_type, entity_id, project_id?, label, details })` from `src/lib/logger.ts`: details v2 = `before`, `after`, `changed_fields`, `reason`, `meta`. `reason` is required for permission changes (org chart changes: optional, stored as `null` when blank), re-baseline, LINE suspension, delete/cancel. Sensitive values are masked by `maskSensitive` — never log tokens, passwords, cookies, Google credentials or secrets.
 - Entities: `src/constants/audit.ts` (`LOG_ENTITIES`). Multi-table writes in one `prisma.$transaction`. Prefer soft deactivate (`is_active = false`, status `Cancel`) for new business records; existing hard deletes (admin project delete, templates, saved views) are audited.
 
 ## 9. Workflow (every phase / change request)
@@ -101,13 +101,14 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Status/progress: `constants/status.ts`, `utils/status.ts` (progress, overdue, `deriveProjectStatus`)
 - Audit/export: `utils/auditDiff.ts`, `utils/auditExport.ts`, `utils/csvSafe.ts`, `utils/sensitive.ts`, `utils/cursor.ts`, `utils/export.ts`, `utils/exportGanttExcel.ts`, `utils/exportGanttPDF.ts`
 - Graph/tree: `utils/graph.ts` (`wouldCreateCycle`, `findCycle`, `findCycleInEdges`, `descendantsOf`), `utils/taskTree.ts`, `utils/taskOrder.ts`, `utils/reorder.ts`
-- Org: `utils/orgChanges.ts`, `utils/orgLayout.ts`, `constants/org.ts`
+- Org: `utils/orgChanges.ts` (incl. `set_rank`/`set_supervisor` ops), `utils/orgLayout.ts`, `utils/orgPeople.ts` (department scope, supervisor rules, people tree, rank counts), `utils/orgPeopleLayout.ts` (people layout + bus line), `constants/org.ts` (ranks, `ORG_RANK_STYLE`). `org_rank`/`supervisor_id` are display-only — never use them for access
 - Filters/views: `utils/urlFilters.ts`, `utils/savedViews.ts`, `constants/savedViews.ts`
 - Templates: `utils/projectTemplates.ts`, `constants/projectTemplates.ts`
 - Other: `utils/projectCode.ts`, `utils/gantt.ts`, `utils/weeklyBoard.ts`, `utils/dashboardStats.ts`, `utils/calendarLayers.ts`, `utils/customerName.ts`, `utils/personName.ts`, `utils/recipients.ts`, `utils/mentions.ts`, `utils/sheetImport.ts`, `utils/apiErrorMessage.ts`, `utils/toast.ts`, `constants/{taskTypes,phaseTags,issues,issueTypes,audit}.ts`
 
 **Hooks & shared UI**
 - Hooks: `useUrlFilters`, `useDebouncedText`, `useSavedViews`, `useLiveTail`, `useOrgDraft`, `useProjectTemplates`, `useEscapeToClose`, `useGanttScrollSync`
+- Org people UI: `components/org/people/{PeopleCanvas,PersonCapsule,PersonAvatar,BusEdge,PersonDrawer,PeopleList,UnassignedPanel}.tsx`; initials via `personInitials` (`utils/personName.ts`)
 - Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu}.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
 - Modals inside the `MoreActions` menu must use `createPortal(…, document.body)`.
 

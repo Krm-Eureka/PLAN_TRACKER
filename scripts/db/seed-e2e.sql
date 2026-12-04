@@ -12,7 +12,9 @@ INSERT INTO "Department"(id, department_id, name, updated_at) VALUES
 ON CONFLICT DO NOTHING;
 
 INSERT INTO "User"(id, emp_id, name_th, name_en, email, role_system, department_id, updated_at) VALUES
-  ('test-admin-id', 'E2E-1', 'เทส แอดมิน', 'Test Admin', 'admin@test.com', 'Super Admin', 'dept-1', now())
+  ('test-admin-id', 'E2E-1', 'เทส แอดมิน', 'Test Admin', 'admin@test.com', 'Super Admin', 'dept-1', now()),
+  -- ลูกทีมสำหรับทดสอบผังบุคลากร (ระดับ/หัวหน้า)
+  ('e2e-member-1', 'E2E-2', 'เทส สมาชิก', 'Test Member', 'member@test.com', 'member', 'dept-1', now())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO "Project"(id, project_code, project_name, status, department, manager_id, updated_at) VALUES

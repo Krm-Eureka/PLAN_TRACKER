@@ -6,6 +6,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 |---|---|---|---|
 | 1 | Audit trail & live log tail | Done | #22, #24 |
 | 2 | Company & department organization (org chart) | Done | #23, #26, #27, #29, #37 (DEPT scope covers sub-units) |
+| 2b | Org people tree (ranks & supervisors, display only) | In review | — |
 | 3 | Saved views & URL filters | Done | #30, #31 |
 | 4 | Project templates | Done | #32, #33 |
 | 5 | Baseline | Designed, in progress | — |
@@ -27,3 +28,5 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 - Rate limiting on risky endpoints (needs a shared store on Vercel: DB table or Upstash).
 - E2E mode mocks some Prisma reads (`src/lib/prisma.ts`).
 - Migration `9b_drop_legacy_org_columns` is pending on production.
+- Migration `9g_org_people` must be applied on production before the Phase 2b PR is merged.
+- Migration `9g_org_people` must be applied on production before the 2b PR is merged.

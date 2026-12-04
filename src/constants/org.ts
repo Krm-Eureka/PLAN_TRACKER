@@ -48,6 +48,13 @@ export const ORG_RANK_LABEL_TH: Record<OrgRank, string> = {
 /** ป้ายสั้นบนการ์ดแผนก เช่น "Asst 1 · TL 3 · Member 12" */
 export const ORG_RANK_SHORT: Record<OrgRank, string> = { MANAGER: "Mgr", ASST_MANAGER: "Asst", TEAM_LEADER: "TL", MEMBER: "Member" };
 export const DEFAULT_ORG_RANK: OrgRank = "MEMBER";
+/** สีการ์ดแคปซูลตามระดับ (ผังบุคลากร) — Member ใช้พื้นขาว + สีของผู้ใช้ที่ Avatar */
+export const ORG_RANK_STYLE: Record<OrgRank, { bg: string; text: string; badge: string }> = {
+  MANAGER: { bg: "#1E3A8A", text: "#FFFFFF", badge: "MANAGER" },
+  ASST_MANAGER: { bg: "#5B5EA6", text: "#FFFFFF", badge: "ASST. MANAGER" },
+  TEAM_LEADER: { bg: "#3B6978", text: "#FFFFFF", badge: "TEAM LEADER" },
+  MEMBER: { bg: "#FFFFFF", text: "#0F172A", badge: "MEMBER" },
+};
 
 export function isOrgRank(v: unknown): v is OrgRank {
   return typeof v === "string" && (ORG_RANKS as readonly string[]).includes(v);

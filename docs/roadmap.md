@@ -9,7 +9,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 | 2b | Org people tree (ranks & supervisors, display only) | In review | — |
 | 3 | Saved views & URL filters | Done | #30, #31 |
 | 4 | Project templates | Done | #32, #33 |
-| 5 | Baseline | Designed, in progress | — |
+| 5 | Baseline | PR open — apply `9f_baseline` on production before merge | #38 |
 | 6 | Task dependencies | Not started | — |
 
 ## What was built vs. the original plan

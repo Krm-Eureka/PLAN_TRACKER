@@ -29,6 +29,7 @@ const CORE_FILES = [
   "src/lib/orgService.ts",
   "src/lib/savedViewService.ts",
   "src/lib/projectTemplateService.ts",
+  "src/lib/baselineService.ts",
 ];
 
 const TREE_ROOT = "src";

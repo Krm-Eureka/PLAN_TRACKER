@@ -18,6 +18,7 @@ import {
 import { TASK_TYPES } from "@/constants/taskTypes";
 import { sanitizePhaseTags } from "@/constants/phaseTags";
 import { SAVED_VIEW_NAME_MAX, SAVED_VIEW_PAGES, SAVED_VIEW_QUERY_MAX, SAVED_VIEW_VISIBILITIES } from "@/constants/savedViews";
+import { BASELINE_REASON_MAX } from "@/constants/baseline";
 
 /**
  * ตรวจ payload ขาเข้า (zod) — แปลงค่าให้อยู่รูปแบบเดียวกันก่อนถึง logic
@@ -490,6 +491,11 @@ export const templatePayload = z.object({
 });
 
 export const templateListQuery = z.object({ include_inactive: z.enum(["1", "0"]).optional() });
+
+// เฟส 5: บันทึก baseline — เหตุผลบังคับเฉพาะ re-baseline (ตรวจใน baselineService เพราะต้องรู้เวอร์ชันปัจจุบัน)
+export const baselinePayload = z.object({
+  reason: z.string().trim().max(BASELINE_REASON_MAX, `Keep the reason under ${BASELINE_REASON_MAX} characters`).nullish(),
+});
 
 export const applyTemplatePayload = z.object({
   template_id: z.string().trim().min(1, "Choose a template").max(100),

@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma"
 import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { isProjectOverdue } from '@/utils/status';
+import { isBehindBaseline } from '@/utils/baseline';
+import { BASELINE_FILTER_BEHIND, BASELINE_FILTER_PARAM } from '@/constants/baseline';
 import { Badge } from "@/components/ui/badge"
 import { FolderKanban, Calendar, Clock, AlertCircle, Lock } from "lucide-react"
 
@@ -52,6 +54,8 @@ export default async function ProjectsPage({
   // list = ตารางกระชับ (ค่าเริ่มต้น รองรับโปรเจกต์จำนวนมาก), cards = การ์ดแบบเดิม
   const view = params.view === "cards" ? "cards" : "list";
   const statusFilter = (params.status as string) || "";
+  // เฟส 5: เฉพาะโปรเจกต์ที่วันจบปัจจุบันเลยวันจบ baseline
+  const behindBaseline = params[BASELINE_FILTER_PARAM] === BASELINE_FILTER_BEHIND;
   const sort = (params.sort as string) || "code";
   const limit = view === "list" ? 100 : 30;
   let total = 0;
@@ -85,6 +89,8 @@ export default async function ProjectsPage({
           status: true,
           end_date: true,
           updated_at: true,
+          baseline_version: true,
+          baseline_end_date: true,
           department: true,
           departments: { select: { department_id: true } },
         },
@@ -103,6 +109,7 @@ export default async function ProjectsPage({
       name: p.project_name || "",
       status: isProjectOverdue(p.status, p.end_date) ? "OVER DUE" : String(p.status || ""),
       end: p.end_date || "",
+      behind: isBehindBaseline(p),
       updated: p.updated_at ? p.updated_at.toISOString() : "",
       depts: projectDepartmentCodes(p as any, fetchedDepts as any[]).map((c) => c.toLowerCase()),
     }));
@@ -112,6 +119,9 @@ export default async function ProjectsPage({
       const code = String(d?.department_id || filterDept).toLowerCase();
       rows = rows.filter((r) => r.depts.includes(code));
     }
+
+    // ดูได้เฉพาะโปรเจกต์ที่เห็นรายละเอียด (baseline เป็นข้อมูลแผนงาน ไม่ใช่ข้อมูลสรุป)
+    if (behindBaseline) rows = rows.filter((r) => r.behind && canSee(r.id));
 
     // สถานะ: active = ยังไม่จบ, overdue = เลยกำหนด, done, hold, cancel
     if (statusFilter) {
@@ -208,6 +218,7 @@ export default async function ProjectsPage({
       view: view === "cards" ? "cards" : undefined,
       status: statusFilter || undefined,
       sort: sort !== "code" ? sort : undefined,
+      [BASELINE_FILTER_PARAM]: behindBaseline ? BASELINE_FILTER_BEHIND : undefined,
       // คง view ที่เลือกไว้ (เมนู Views จะแสดงว่าตัวกรองถูกเปลี่ยน)
       [SAVED_VIEW_PARAM]: savedView,
       ...extra,
@@ -265,6 +276,7 @@ export default async function ProjectsPage({
           {view === "cards" && <input type="hidden" name="view" value="cards" />}
           {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
           {sort !== "code" && <input type="hidden" name="sort" value={sort} />}
+          {behindBaseline && <input type="hidden" name={BASELINE_FILTER_PARAM} value={BASELINE_FILTER_BEHIND} />}
           {savedView && <input type="hidden" name={SAVED_VIEW_PARAM} value={savedView} />}
         </form>
         <div className="flex flex-wrap items-center gap-1">
@@ -277,6 +289,13 @@ export default async function ProjectsPage({
               {label}
             </Link>
           ))}
+          <Link
+            href={qs({ [BASELINE_FILTER_PARAM]: behindBaseline ? undefined : BASELINE_FILTER_BEHIND, page: undefined })}
+            title="Projects whose current end date is later than their baseline"
+            className={`rounded-full border px-2.5 py-1 text-xs font-medium ${behindBaseline ? "border-rose-600 bg-rose-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+          >
+            Behind baseline
+          </Link>
         </div>
         <div className="flex items-center gap-1">
           {([["code", "Code"], ["due", "Due date"], ["updated", "Last updated"]] as const).map(([k, label]) => (

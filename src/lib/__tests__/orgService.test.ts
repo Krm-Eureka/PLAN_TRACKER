@@ -179,7 +179,7 @@ describe("POST /api/org/changes", () => {
     for (const body of [{ ops: [move] }, { reason: "   ", ops: [move] }]) {
       h.audit.mockClear();
       expect((await post(body)).status).toBe(200);
-      expect(h.audit.mock.calls[0][1]).toMatchObject({ reason: null });
+      expect((h.audit.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1]).toMatchObject({ reason: null });
     }
   });
 });

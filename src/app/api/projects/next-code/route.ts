@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionContext } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
 import { buildProjectCode, knownProjectTypes, nextProjectNumber } from "@/utils/projectCode";
+import { denyInactive } from "@/lib/adminGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
+    const denied = denyInactive(ctx);
+    if (denied) return denied;
     if (!ctx) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     }

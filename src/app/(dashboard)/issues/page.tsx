@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Pagination } from "@/components/ui/Pagination";
-import { getSessionContext, getProjectAccess, canEditProject } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, canEditProject, isActiveContext } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import {
   IssueListSection,
@@ -21,6 +21,8 @@ export default async function IssuesPage({
 }) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (!isActiveContext(ctx)) redirect("/");
   const sp = await searchParams;
   const page = Math.max(1, Number.parseInt(String(sp.page || "1"), 10) || 1);
 

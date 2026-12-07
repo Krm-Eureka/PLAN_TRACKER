@@ -15,6 +15,7 @@ import { RecipientInput } from "@/components/ui/RecipientInput";
 import { formatRecipients, mergeRecipients, parseRecipients } from "@/utils/recipients";
 import { RequiredHint } from "@/components/ui/RequiredMark";
 import { isBlank } from "@/utils/required";
+import { textToHtml } from "@/utils/html";
 interface EmailUpdateModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -146,7 +147,8 @@ export function EmailUpdateModal({ isOpen, onClose, project, tasks, ganttTasks }
         }
       }
 
-      const htmlMessage = message.replace(/\n/g, '<br/>');
+      // escape HTML ก่อน (ข้อความผู้ใช้ห้ามกลายเป็น tag/สคริปต์ในอีเมล) แล้วค่อยแปลงบรรทัดใหม่
+      const htmlMessage = textToHtml(message);
       const finalHtmlBody = `
         <div style="font-family: Arial, sans-serif; font-size: 14px; color: #333;">
           ${htmlMessage}

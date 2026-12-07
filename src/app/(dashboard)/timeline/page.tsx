@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { GanttChartSquare } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterProjectsByDepartment } from "@/lib/permissions";
+import { getSessionContext, filterProjectsByDepartment, isActiveContext } from "@/lib/permissions";
 import { calculateProjectProgress, isProjectOverdue } from "@/utils/status";
 import { ProjectTimeline, type TimelineProject } from "@/components/timeline/ProjectTimeline";
 import type { TaskData } from "@/interfaces";
@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function TimelinePage() {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (!isActiveContext(ctx)) redirect("/");
 
   const [projectsRaw, tasksRaw, users] = await Promise.all([
     prisma.project.findMany({

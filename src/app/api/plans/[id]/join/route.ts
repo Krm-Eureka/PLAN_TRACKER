@@ -7,6 +7,7 @@ import { addTaskAssignees, updatePlanCompanions } from "@/lib/assignmentSync";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { v7 as uuidv7 } from "uuid";
+import { denyInactive } from "@/lib/adminGuard";
 
 export async function POST(
   req: NextRequest,
@@ -14,6 +15,8 @@ export async function POST(
 ) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const user_id = session?.id;
     if (!user_id) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });

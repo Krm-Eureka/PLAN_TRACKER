@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
+import { audit } from "@/lib/logger";
 import { normalizeCustomerName } from "@/utils/customerName";
 
 /**
@@ -97,6 +98,13 @@ export async function POST(req: NextRequest) {
         linkedProjects += r.count;
       }
     }, { timeout: 60_000 });
+
+    await audit(ctx, {
+      action: "BACKFILL CUSTOMERS",
+      entity_type: "customer",
+      label: `Customer list from project names (${createdCustomers} new, ${linkedProjects} projects linked)`,
+      details: { v: 2, after: { created_customers: createdCustomers, linked_projects: linkedProjects }, meta: { groups: preview.length } },
+    });
 
     return NextResponse.json({ status: "success", data: { createdCustomers, linkedProjects } });
   } catch (error: unknown) {

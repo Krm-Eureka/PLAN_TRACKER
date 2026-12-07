@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Bell, History, LayoutTemplate, ShieldCheck, UserCircle2, Settings2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { canManageTemplates, canViewAuditTrail, getSessionContext, getRolePermissions, type RbacScope } from "@/lib/permissions";
+import { canManageTemplates, canViewAuditTrail, getSessionContext, getRolePermissions, type RbacScope, isActiveContext } from "@/lib/permissions";
 import { TemplateManager } from "@/components/templates/TemplateManager";
 import { getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
@@ -66,6 +66,8 @@ function ScopeBadge({ scope }: { scope: RbacScope }) {
 export default async function SettingsPage() {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (!isActiveContext(ctx)) redirect("/");
 
   const perms = await getRolePermissions(ctx);
   const isUserAdmin = perms.userManageScope === "GLOBAL";

@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { searchEmailThreads, getUserSignature } from "@/lib/googleMail";
+import { denyInactive } from "@/lib/adminGuard";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     
     if (!token) {

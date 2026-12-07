@@ -1,4 +1,5 @@
 import { google } from "@/lib/googleClient";
+import { buildMimeMessage } from "@/utils/mime";
 
 /**
  * Creates an authenticated Gmail API client using the user's OAuth access token.
@@ -111,46 +112,9 @@ export async function sendCleanReply(
   try {
     const gmail = getGmailClient(accessToken);
     
-    // Construct MIME message
-    const boundary = `----=_Part_${Date.now()}`;
-    const altBoundary = `----=_Alt_${Date.now()}`;
-    
-    let email = '';
-    email += `To: ${params.to}\r\n`;
-    if (params.cc) email += `Cc: ${params.cc}\r\n`;
-    email += `Subject: ${params.subject}\r\n`;
-    email += `MIME-Version: 1.0\r\n`;
-    
-    // Threading headers
-    if (params.inReplyTo) {
-      email += `In-Reply-To: ${params.inReplyTo}\r\n`;
-      let refs = params.references ? `${params.references} ${params.inReplyTo}` : params.inReplyTo;
-      email += `References: ${refs}\r\n`;
-    }
-
-    if (params.pdfBase64) {
-      email += `Content-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n`;
-      email += `--${boundary}\r\n`;
-    }
-
-    // HTML Body part
-    email += `Content-Type: multipart/alternative; boundary="${altBoundary}"\r\n\r\n`;
-    email += `--${altBoundary}\r\n`;
-    email += `Content-Type: text/html; charset="UTF-8"\r\n\r\n`;
-    email += `${params.htmlBody}\r\n\r\n`;
-    email += `--${altBoundary}--\r\n\r\n`;
-
-    // Attachment part
-    if (params.pdfBase64 && params.pdfFilename) {
-      email += `--${boundary}\r\n`;
-      email += `Content-Type: application/pdf; name="${params.pdfFilename}"\r\n`;
-      email += `Content-Disposition: attachment; filename="${params.pdfFilename}"\r\n`;
-      email += `Content-Transfer-Encoding: base64\r\n\r\n`;
-      // Clean up base64 string if it contains data uri prefix
-      const b64Data = params.pdfBase64.includes('base64,') ? params.pdfBase64.split('base64,')[1] : params.pdfBase64;
-      email += `${b64Data}\r\n\r\n`;
-      email += `--${boundary}--\r\n`;
-    }
+    // MIME ประกอบใน utils/mime.ts: Subject เข้ารหัส RFC 2047, PDF ตรวจ base64 + ชื่อไฟล์ทำความสะอาด
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const email = buildMimeMessage(params, { mixed: `----=_Part_${stamp}`, alt: `----=_Alt_${stamp}` });
 
     // Encode to base64url format required by Gmail API
     const encodedEmail = Buffer.from(email)

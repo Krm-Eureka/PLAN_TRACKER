@@ -6,6 +6,7 @@ import { getSessionContext } from "@/lib/permissions";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { api as axios } from '@/lib/axios';
+import { denyInactive } from "@/lib/adminGuard";
 
 const CHAT_API = "https://chat.googleapis.com/v1";
 // ชื่อ space ต้องอยู่ในรูป "spaces/<id>" เท่านั้น — กันการต่อ path ไป endpoint อื่นของ Google API
@@ -15,6 +16,8 @@ const MAX_MESSAGE_CHARS = 4000;
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     if (!token)
       return NextResponse.json(
@@ -94,9 +97,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         {
           status: "error",
-          message:
-            apiError.response?.data?.error?.message ||
-            "Failed to fetch messages",
+          // ไม่ส่งข้อความจาก Google กลับไปตรง ๆ
+          message: safeErrorMessage(apiError, "Failed to fetch messages"),
         },
         { status: apiError.response?.status || 500 },
       );
@@ -113,6 +115,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     if (!token)
       return NextResponse.json(
@@ -148,8 +152,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           status: "error",
-          message:
-            apiError.response?.data?.error?.message || "Failed to send message",
+          message: safeErrorMessage(apiError, "Failed to send message"),
         },
         { status: apiError.response?.status || 500 },
       );

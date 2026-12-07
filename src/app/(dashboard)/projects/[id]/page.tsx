@@ -1,9 +1,10 @@
+import { redirect } from "next/navigation";
 import { shortPersonName } from "@/utils/personName";
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, canViewProject, canEditProject, canManageTask, canManageTemplates } from "@/lib/permissions"
+import { getSessionContext, canViewProject, canEditProject, canManageTask, canManageTemplates, isActiveContext } from "@/lib/permissions"
 import { SaveAsTemplateButton } from "@/components/templates/SaveAsTemplateButton"
 import { AddTasksFromTemplateButton } from "@/components/templates/AddTasksFromTemplateButton"
 import { ProjectBaselineControl } from "@/components/baseline/ProjectBaselineControl"
@@ -36,8 +37,10 @@ export default async function ProjectDetailsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const resolvedParams = await params;
-  const session = await getSessionContext();
   const ctx = await getSessionContext();
+  const session = ctx;
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
   const projectId = decodeURIComponent(resolvedParams.id);
   // ปุ่ม "Save as template" เห็นเฉพาะผู้จัดการเทมเพลต (แอดมิน / role ที่เปิดสวิตช์)
   const canManageTemplatesHere = await canManageTemplates(ctx);

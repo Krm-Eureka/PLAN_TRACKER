@@ -13,6 +13,8 @@ import { prisma } from "@/lib/prisma";
 export async function POST(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const user_id = session?.id || "";
 
     if (!user_id) {
@@ -117,10 +119,13 @@ export async function POST(req: NextRequest) {
 }
 
 import { getMonthPrefixFilter, getPlanMonthWhereClause } from "@/utils/date";
+import { denyInactive } from "@/lib/adminGuard";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const user_id = session?.id || "";
 
     if (!user_id) {

@@ -1,5 +1,5 @@
 import { MainLayout } from "@/components/layout/MainLayout";
-import { getSessionContext, isActiveContext } from "@/lib/permissions";
+import { canViewReports, getSessionContext, isActiveContext } from "@/lib/permissions";
 import { UnregisteredUserPopup } from "@/components/ui/UnregisteredUserPopup";
 import { NavigationProgress } from "@/components/layout/NavigationProgress";
 
@@ -19,7 +19,7 @@ export default async function DashboardLayout({
   return (
     <>
       <NavigationProgress />
-      <MainLayout>{children}</MainLayout>
+      <MainLayout canViewReports={await canViewReports(ctx)}>{children}</MainLayout>
     </>
   );
 }

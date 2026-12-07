@@ -1,4 +1,4 @@
-import { getSessionContext, getProjectAccess, getRolePermissions, myDepartmentScope } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, getRolePermissions, myDepartmentScope, isActiveContext } from "@/lib/permissions";
 import dynamic from "next/dynamic"
 import { StatCards } from "@/components/dashboard/StatCards"
 
@@ -20,6 +20,8 @@ import { buildDashboardTaskStats, workloadKey, DashboardTaskStats } from "@/util
 
 export default async function Dashboard() {
   const session = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (session && !isActiveContext(session)) return null;
   const token = session?.token;
   const userEmail = session?.email;
 

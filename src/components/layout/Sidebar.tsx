@@ -1,5 +1,4 @@
 'use client';
-import { isAdminRole } from "@/lib/roles";
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -15,13 +14,14 @@ import {
   PieChart,
   Kanban,
   FolderKanban, CalendarRange, GanttChartSquare, AlertTriangle, Network } from 'lucide-react';
-import { useSession } from 'next-auth/react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 interface SidebarProps {
   isCollapsed?: boolean;
   toggleCollapse?: () => void;
+  /** เมนู Reports — มาจาก canViewReports() ฝั่ง server (ไม่เดาจากชื่อ role) */
+  canViewReports?: boolean;
 }
 
 const navigation = [
@@ -35,17 +35,10 @@ const navigation = [
   { name: 'Reports', href: '/reports', icon: PieChart, managerOnly: true },
 ];
 
-export function Sidebar({ isCollapsed = false, toggleCollapse }: SidebarProps) {
+export function Sidebar({ isCollapsed = false, toggleCollapse, canViewReports = false }: SidebarProps) {
   const pathname = usePathname();
-  const { data: session } = useSession();
   
-  const roleSystem = (session?.role_system || '').toLowerCase();
-  const isAdmin = isAdminRole(roleSystem);
-  const isManagerOrHigher = isAdmin || 
-    roleSystem.includes("manager") || 
-    roleSystem.includes("md") || 
-    roleSystem.includes("director") ||
-    roleSystem.includes("supervisor");
+  const isManagerOrHigher = canViewReports;
 
   return (
     <div className={cn(

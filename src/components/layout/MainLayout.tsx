@@ -13,9 +13,11 @@ import { showToast } from '@/utils';
 
 interface MainLayoutProps {
   children: ReactNode;
+  /** แสดงเมนู Reports (คำนวณจากสิทธิ์ใน DB ฝั่ง server — canViewReports) */
+  canViewReports?: boolean;
 }
 
-export function MainLayout({ children }: MainLayoutProps) {
+export function MainLayout({ children, canViewReports = false }: MainLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const pathname = usePathname();
@@ -88,7 +90,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         isMobileMenuOpen ? "translate-x-0 w-64" : "-translate-x-full lg:translate-x-0",
         isCollapsed ? "lg:w-20" : "lg:w-64"
       )}>
-        <Sidebar isCollapsed={isCollapsed} toggleCollapse={() => setIsMobileMenuOpen(false)} />
+        <Sidebar canViewReports={canViewReports} isCollapsed={isCollapsed} toggleCollapse={() => setIsMobileMenuOpen(false)} />
       </div>
 
       <div className="flex flex-col flex-1 min-w-0 transition-[width,margin] duration-200 ease-out relative print:block">

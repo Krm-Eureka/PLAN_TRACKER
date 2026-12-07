@@ -30,4 +30,3 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 
 ## Known gaps (separate tasks)
 - Rate limiting on risky endpoints (needs a shared store on Vercel: DB table or Upstash).
-- E2E mode mocks some Prisma reads (`src/lib/prisma.ts`).

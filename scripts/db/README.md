@@ -48,3 +48,16 @@ SUPABASE_POSTGRES_PRISMA_URL="<production direct url>" npx prisma migrate resolv
 5. Contract: ลบคอลัมน์เดิมใน migration ใหม่ **หลังจาก** production ใช้ตารางใหม่ครบ 1 สัปดาห์และมี backup
 
 ไม่มี `psql`? ใช้ Supabase → SQL Editor วางเนื้อหาไฟล์ .sql แทนได้
+
+## E2E บนเครื่องตัวเอง (Postgres ในเครื่องเท่านั้น)
+โหมดทดสอบ (`PLAYWRIGHT_TEST=1`) ข้ามการ login เป็น Super Admin จึง**ไม่ยอมเริ่ม**ถ้า `SUPABASE_POSTGRES_PRISMA_URL` ไม่ใช่ localhost (`src/lib/testMode.ts`) — `.env` ชี้ production จึงต้องตั้ง URL ในเครื่องทับใน shell ก่อนทุกครั้ง
+
+```powershell
+docker run -d --name it-tracker-e2e -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=it_tracker -p 5432:5432 postgres:16
+$env:SUPABASE_POSTGRES_PRISMA_URL = "postgresql://postgres:postgres@localhost:5432/it_tracker"
+npx prisma migrate deploy        # ปลอดภัยเฉพาะเมื่อตัวแปรด้านบนชี้ localhost แล้ว (prisma.config.ts อ่านตัวนี้)
+psql $env:SUPABASE_POSTGRES_PRISMA_URL -v ON_ERROR_STOP=1 -f scripts/db/seed-e2e.sql
+$env:CI = "1"                    # ให้ test ที่เขียนข้อมูลรันด้วย (ไม่ใส่ = เฉพาะ test อ่านอย่างเดียว)
+npm run test:e2e -- --project=chromium
+```
+ตรวจ `$env:SUPABASE_POSTGRES_PRISMA_URL` ก่อน `migrate deploy` ทุกครั้ง — ห้ามรันกับ production

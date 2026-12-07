@@ -1,5 +1,4 @@
 import { unstable_cache } from "next/cache";
-import { IS_TEST_MODE } from "@/lib/testMode";
 import { ProjectData, TaskData, UserData } from "@/interfaces";
 import { buildDashboardTaskStats, DashboardTaskStats, parseAssigneeIds, scopeTasksToDepartment } from "@/utils/dashboardStats";
 
@@ -39,10 +38,6 @@ const fetchDashboardTaskRowsFromDB = unstable_cache(
 /** task ทุกแถว (คอลัมน์เท่าที่ Dashboard ใช้) เรียงใหม่สุดก่อน — ไม่มี limit */
 export async function fetchDashboardTaskRows(): Promise<TaskData[]> {
   try {
-    if (IS_TEST_MODE) {
-      const { fetchRecentTasks } = await import("@/services/serverApi");
-      return fetchRecentTasks();
-    }
     return (await fetchDashboardTaskRowsFromDB()) as unknown as TaskData[];
   } catch (error) {
     console.error("DB Error (Dashboard tasks):", error);

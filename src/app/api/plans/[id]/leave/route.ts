@@ -6,6 +6,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { updatePlanCompanions } from "@/lib/assignmentSync";
 import { denyInactive } from "@/lib/adminGuard";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function POST(
   req: NextRequest,
@@ -47,6 +48,7 @@ export async function POST(
       details: { companions: { from: change.before.join(", "), to: change.after.join(", ") } },
     });
 
+    invalidateDataCache("plans");
     return NextResponse.json({ status: "success", message: "Left plan successfully" });
   } catch (error: unknown) {
     const err = error as Error;

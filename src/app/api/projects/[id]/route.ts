@@ -10,6 +10,7 @@ import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { isAdminRole } from "@/lib/roles";
 import { Prisma } from "@prisma/client";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -185,6 +186,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // กันฟอร์มที่เปิดค้างไว้ส่งสถานะเก่ามาทับ
     await updateProjectAndParentTasks(existingProject.id);
 
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/projects");
 
     const projectChanges = changedFields(existingProject as unknown as Record<string, unknown>, {
@@ -279,6 +281,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       },
     });
 
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/projects");
     revalidatePath("/tasks");
 

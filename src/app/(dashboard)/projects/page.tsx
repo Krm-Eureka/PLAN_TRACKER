@@ -28,6 +28,7 @@ import { defaultSavedView } from "@/lib/savedViewService"
 import { savedViewHref, shouldApplyDefault } from "@/utils/savedViews"
 import { SAVED_VIEW_PARAM } from "@/constants/savedViews"
 import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu"
+import { pageParam } from "@/lib/paging"
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,8 @@ export default async function ProjectsPage({
     if (def) redirect(savedViewHref("projects", def));
   }
   const savedView = typeof params[SAVED_VIEW_PARAM] === "string" ? (params[SAVED_VIEW_PARAM] as string) : undefined;
-  const page = parseInt(params.page as string || "1", 10);
+  // หน้าไม่ถูกต้อง (0, ติดลบ, ตัวอักษร) → หน้า 1 (เดิมได้ NaN/offset ติดลบ แล้ว Prisma error)
+  const page = pageParam(params.page);
   const search = (params.search as string || "").toLowerCase();
   const filterDept = params.dept_filter as string | undefined;
   // mine = โปรเจกต์ที่เกี่ยวข้อง/แผนกของฉัน, all = รายชื่อทุกแผนก (แผนกอื่นดูได้แค่ข้อมูลสรุป)

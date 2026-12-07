@@ -3,13 +3,17 @@ import { audit } from "@/lib/logger";
 import { parseJson, taskReorderPayload } from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getSessionContext, canEditTask } from "@/lib/permissions";
+import { getSessionContext, canManageTask } from "@/lib/permissions";
+import { denyInactive } from "@/lib/adminGuard";
 import { prisma } from "@/lib/prisma";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function PUT(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
-    if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
+    const denied = denyInactive(ctx);
+    // denyInactive คืนค่าเสมอเมื่อไม่มี session (401)
+    if (denied || !ctx) return denied as NextResponse;
 
     const parsed = await parseJson(req, taskReorderPayload);
     if (!parsed.ok) return parsed.response;
@@ -22,9 +26,17 @@ export async function PUT(req: NextRequest) {
 
     // Fetch tasks to check permissions
     const taskIds = updates.map(u => u.id);
+    const uniqueIds = new Set(taskIds);
+    if (uniqueIds.size !== taskIds.length) {
+      return NextResponse.json({ status: "error", message: "Duplicate task ids" }, { status: 400 });
+    }
     const tasks = await prisma.task.findMany({
       where: { id: { in: taskIds } }
     });
+    // ทุก id ต้องมีจริง — เดิม id ที่ไม่มีถูกข้ามการตรวจสิทธิ์ แล้วไปพังใน transaction (500)
+    if (tasks.length !== uniqueIds.size) {
+      return NextResponse.json({ status: "error", message: "One or more tasks were not found" }, { status: 404 });
+    }
 
     const projectIds = Array.from(new Set(tasks.map(t => t.project_id)));
     const projects = await prisma.project.findMany({
@@ -39,7 +51,8 @@ export async function PUT(req: NextRequest) {
     // Verify permissions for all updates
     for (const task of tasks) {
       const project = projects.find(p => p.id === task.project_id || p.project_code === task.project_id);
-      if (!(await canEditTask(ctx, task, project || undefined))) {
+      // จัดลำดับ = แก้โครงสร้างแผนงาน ใช้สิทธิ์ระดับ "จัดการ task" (ไม่ใช่แค่อัปเดตความคืบหน้า)
+      if (!(await canManageTask(ctx, task, project || undefined))) {
         return NextResponse.json({ status: "error", message: "Forbidden: You do not have permission to reorder one or more tasks." }, { status: 403 });
       }
     }
@@ -56,6 +69,7 @@ export async function PUT(req: NextRequest) {
       await prisma.$transaction(updatePromises);
     }
 
+    invalidateDataCache("tasks");
     revalidatePath("/", "layout");
 
     const changed = updates.filter((u) => {

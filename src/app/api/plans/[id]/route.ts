@@ -9,6 +9,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { v7 as uuidv7 } from "uuid";
 import { denyInactive } from "@/lib/adminGuard";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function DELETE(
   req: NextRequest,
@@ -48,6 +49,7 @@ export async function DELETE(
       details: { companions: foundPlan.companions, task_id: foundPlan.task_id, duration_days: foundPlan.duration_days },
     });
 
+    invalidateDataCache("plans");
     return NextResponse.json({ status: "success", message: "Plan deleted successfully" });
   } catch (error: unknown) {
     const err = error as Error;
@@ -165,10 +167,19 @@ export async function PUT(
     // ผู้ร่วมใหม่ของแผนที่ผูกงาน → เพิ่มเป็นผู้รับผิดชอบงาน (เพิ่มอย่างเดียว ไม่ถอดใครออก)
     let taskAssigneesAdded: string[] = [];
     const currentTaskId = body.task_id !== undefined ? body.task_id : (foundPlan.task_id || "");
-    if (currentTaskId && companionChange) {
-      const added = companionChange.after.filter((id) => !companionChange.before.includes(id));
+    const taskChanged = body.task_id !== undefined && (body.task_id || "") !== (foundPlan.task_id || "");
+    // ย้ายไปผูก task ใหม่ → เจ้าของ + ผู้ร่วมทั้งหมดเป็นผู้รับผิดชอบ task ใหม่ (เหมือนตอนสร้างแผน)
+    // ไม่เปลี่ยน task → เพิ่มเฉพาะผู้ร่วมที่เพิ่งเพิ่ม
+    const toAdd = currentTaskId
+      ? taskChanged
+        ? [foundPlan.user_id || user_id, ...(companionChange ? companionChange.after : splitIds(foundPlan.companions))]
+        : companionChange
+          ? companionChange.after.filter((id) => !companionChange.before.includes(id))
+          : []
+      : [];
+    if (currentTaskId && toAdd.length) {
       try {
-        taskAssigneesAdded = await addTaskAssignees(currentTaskId, added);
+        taskAssigneesAdded = await addTaskAssignees(currentTaskId, toAdd);
       } catch (e) {
         console.error("Failed to add task assignees on plan update:", e);
       }
@@ -198,6 +209,7 @@ export async function PUT(
       });
     }
 
+    invalidateDataCache("plans", "tasks");
     return NextResponse.json({ status: "success", message: "Plan updated successfully" });
   } catch (error: unknown) {
     const err = error as Error;

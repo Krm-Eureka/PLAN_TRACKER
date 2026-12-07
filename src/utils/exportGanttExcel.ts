@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { ProjectData, TaskData } from '@/interfaces';
 import { getEffectiveStartDate, getEffectiveEndDate } from '@/utils/date';
+import { spreadsheetText } from '@/utils/csvSafe';
 
 export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]) => {
   const workbook = new ExcelJS.Workbook();
@@ -71,7 +72,7 @@ export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]
 
   sheet.getCell('B4').value = 'PROJECT TITLE';
   sheet.getCell('B4').font = { bold: true, size: 9 };
-  sheet.getCell('C4').value = project.project_name || '';
+  sheet.getCell('C4').value = spreadsheetText(project.project_name);
   sheet.getCell('C4').border = { bottom: { style: 'thin', color: { argb: 'FFDDDDDD' } } };
   sheet.mergeCells('C4:E4');
 
@@ -199,15 +200,16 @@ export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]
     const row = sheet.getRow(currentRow);
     row.height = 18;
 
-    row.getCell(1).value = t.task_order || '';
+    row.getCell(1).value = spreadsheetText(t.task_order);
     row.getCell(1).font = { bold: isMainTask, size: 10 };
 
     // Indent subtasks slightly
     const indent = isMainTask ? '' : '   ';
-    row.getCell(2).value = indent + (t.task_name || '');
+    // ค่าจากผู้ใช้ทุกช่องผ่าน spreadsheetText (กันชื่องานขึ้นต้นด้วย = + - @ กลายเป็นสูตร)
+    row.getCell(2).value = indent + spreadsheetText(t.task_name);
     row.getCell(2).font = { bold: isMainTask, size: 10 };
 
-    row.getCell(3).value = t.assignee_name || '';
+    row.getCell(3).value = spreadsheetText(t.assignee_name);
     row.getCell(3).font = { size: 10 };
 
     const startDate = getEffectiveStartDate(t);

@@ -26,6 +26,7 @@ import { TimelineActions } from "@/components/projects/TimelineActions"
 import { calculateProjectProgress } from "@/utils/status"
 import { formatDateDDMMYYYY } from "@/utils/date"
 import { listAssignableDepartments } from "@/lib/departmentService"
+import { pageParam } from "@/lib/paging"
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,8 @@ export default async function ProjectDetailsPage({
   let canEditHere = false;
 
   const sp = await searchParams;
-  const page = parseInt(sp.page as string || "1", 10);
+  // หน้าไม่ถูกต้อง (0, ติดลบ, ตัวอักษร) → หน้า 1
+  const page = pageParam(sp.page);
   const initialTab = sp.tab === "issues" ? "issues" : "tasks";
   const limit = 100; // Limit tasks to 100 per page to keep Gantt Chart performant
 

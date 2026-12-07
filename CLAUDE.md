@@ -95,13 +95,15 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Audit: `logger.ts` (`audit`, `logActivity`, `changedFields`), `auditLogService.ts` (list/tail/export/entity history)
 - Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `baselineService.ts` (only writer of `baseline_*`), `taskDependencyService.ts` (links, cascade preview/apply under a per-project advisory lock, Tasks page flags; audits as entity `task`), `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
 - Limits: `limitService.ts` (`getQuota`, `getRateRule`, `checkRateLimit` fail-open, admin-only `listLimits`/`setLimit`/`resetLimit` → audit `UPDATE LIMIT`, `purgeRateLimitHits`), `rateLimitGuard.ts` (`enforceRateLimit` → 429 + `Retry-After`, `clientIp`). Never hardcode a quota: add it to `constants/limits.ts` and read it with `getQuota`
-- Infra: `prisma.ts`, `dbTls.ts` (`dbSsl`, `dbConnectionString`), `googleClient.ts` (googleapis with timeout), `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts`, `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
+- Cache: `dataCache.ts` (`invalidateDataCache(...tags)` after writing projects/tasks/plans/users/departments — the dashboard's `unstable_cache` tags)
+- Search: `searchService.ts` (`searchScope` = RBAC in the DB `where` before `take`, `searchVisible`)
+- Infra: `prisma.ts`, `dbTls.ts` (`dbSsl`, `dbConnectionString`), `googleClient.ts` (googleapis with timeout), `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts` (`parsePaging`, `pageParam`), `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
 - LINE / mail / Google: `line.ts`, `lineCommands.ts`, `lineAccess.ts`, `lineOAuth.ts`, `lineQuota.ts`, `issueDigest.ts`, `issueNotifyJob.ts`, `issueRecipients.ts`, `systemMail.ts`, `googleMail.ts`, `googleCredential.ts`, `mailHeaders.ts`, `notifyFlags.ts`
 
 **Pure utils & constants**
 - Dates: `utils/date.ts`, `utils/week.ts` (`isValidDateStr`, `todayStr`, ISO weeks)
 - Status/progress: `constants/status.ts`, `utils/status.ts` (progress, overdue, `deriveProjectStatus`)
-- Audit/export: `utils/auditDiff.ts`, `utils/auditExport.ts`, `utils/csvSafe.ts`, `utils/sensitive.ts`, `utils/cursor.ts`, `utils/export.ts`, `utils/exportGanttExcel.ts`, `utils/exportGanttPDF.ts`
+- Audit/export: `utils/auditDiff.ts`, `utils/auditExport.ts`, `utils/csvSafe.ts`, `utils/sensitive.ts`, `utils/cursor.ts`, `utils/export.ts` (`excelTaskRows`), `utils/exportGanttExcel.ts`, `utils/exportGanttPDF.ts`
 - Graph/tree: `utils/graph.ts` (`wouldCreateCycle`, `findCycle`, `findCycleInEdges`, `descendantsOf`), `utils/taskTree.ts`, `utils/taskOrder.ts`, `utils/reorder.ts`
 - Org: `utils/orgChanges.ts` (incl. `set_rank`/`set_supervisor` ops), `utils/orgLayout.ts`, `utils/orgPeople.ts` (department scope, supervisor rules, people tree, rank counts), `utils/orgPeopleLayout.ts` (people layout + bus line), `constants/org.ts` (ranks, `ORG_RANK_STYLE`). `org_rank`/`supervisor_id` are display-only — never use them for access
 - Filters/views: `utils/urlFilters.ts`, `utils/savedViews.ts`, `constants/savedViews.ts`
@@ -109,6 +111,7 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Limits: `constants/limits.ts` (registry `RATE_LIMITS`, `QUOTAS`, `QUOTA_HARD_MAX` for Zod), `utils/limits.ts` (`effectiveLimit`, `limitInputProblem`, `windowStart`, `retryAfterSec`, `formatWindow`)
 - Dependencies: `utils/taskDependencies.ts` (`earliestStart`, `dependencyProblem`, `findConflicts`, `cascadeDates`), `utils/ganttDependencies.ts` (`withDependencyLinks`), `constants/taskDependencies.ts` (types, lag range, DTOs)
 - Baseline: `utils/baseline.ts` (`taskVariance`, `isBehindBaseline`, `formatVarianceDays`), `utils/ganttBaseline.ts` (Gantt baseline rows, `isBaselineRowId`), `constants/baseline.ts`
+- Notifications: `utils/nearOverdue.ts` (`buildNearOverdueNotifications`)
 - Mail/HTML: `utils/mime.ts` (`encodeMimeHeader`, `normalizePdfBase64`, `sanitizePdfFilename`, `buildMimeMessage`), `utils/html.ts` (`escapeHtml`, `textToHtml`)
 - HTTP/TLS: `constants/http.ts` (`OUTBOUND_TIMEOUT_MS`), `constants/supabaseCa.ts` (`SUPABASE_ROOT_CA_2021`, expires 2031-04-26)
 - Other: `utils/projectCode.ts`, `utils/gantt.ts`, `utils/weeklyBoard.ts`, `utils/dashboardStats.ts`, `utils/calendarLayers.ts`, `utils/customerName.ts`, `utils/personName.ts`, `utils/recipients.ts`, `utils/mentions.ts`, `utils/sheetImport.ts`, `utils/apiErrorMessage.ts`, `utils/toast.ts`, `constants/{taskTypes,phaseTags,issues,issueTypes,audit}.ts`

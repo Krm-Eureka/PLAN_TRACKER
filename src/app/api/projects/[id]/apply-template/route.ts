@@ -4,6 +4,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { getSessionContext } from "@/lib/permissions";
 import { applyTemplatePayload, parseJson } from "@/lib/validation";
 import { applyTemplateToProject } from "@/lib/projectTemplateService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * เพิ่มงานจากเทมเพลตให้โปรเจกต์ที่มีอยู่
@@ -20,6 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const r = await applyTemplateToProject(ctx, decodeURIComponent(id), parsed.data);
     if (!r.ok) return NextResponse.json({ status: "error", message: r.message }, { status: r.status });
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", ...r.data });
   } catch (error: unknown) {

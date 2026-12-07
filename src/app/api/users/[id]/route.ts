@@ -7,6 +7,7 @@ import { parseJson, userProfilePayload } from "@/lib/validation";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -51,6 +52,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     });
     
+    invalidateDataCache("users");
     revalidatePath("/(dashboard)");
     revalidatePath("/projects");
     revalidatePath("/tasks");

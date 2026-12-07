@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { invalidateDataCache } from "@/lib/dataCache";
 import { calculateProjectProgress, deriveProjectStatus } from "@/utils/status";
 import { isServiceTask } from "@/constants/taskTypes";
 import { todayBangkok } from "@/utils/date";
@@ -6,6 +7,8 @@ import type { TaskData } from "@/interfaces";
 
 export async function updateProjectAndParentTasks(projectId: string) {
   if (!projectId) return;
+  // ทุกทางที่แก้งาน (เว็บ, LINE, cron) ผ่านฟังก์ชันนี้ — ล้าง cache ของ Dashboard ด้วย
+  invalidateDataCache("tasks", "projects");
 
   try {
     const projectTasks = await prisma.task.findMany({

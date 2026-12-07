@@ -6,6 +6,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { parseJson, zIdList } from "@/lib/validation";
 import { canEditProject, getRolePermissions, getSessionContext, invalidateProjectAccessCache, projectManagerIds } from "@/lib/permissions";
 import { audit } from "@/lib/logger";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 const payload = z.object({
   projectIds: z.preprocess(
@@ -81,6 +82,7 @@ export async function POST(req: NextRequest) {
     const missing = projectIds.length - projects.length;
 
     invalidateProjectAccessCache();
+    invalidateDataCache("projects");
     revalidatePath("/projects");
     return NextResponse.json({
       status: "success",

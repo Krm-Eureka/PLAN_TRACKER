@@ -6,6 +6,7 @@ import { requireUserAdmin } from "@/lib/adminGuard";
 import { invalidateProjectAccessCache } from "@/lib/permissions";
 import { audit } from "@/lib/logger";
 import { findAssignableDepartment } from "@/lib/departmentService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * กำหนด role / แผนกของผู้ใช้ (แอดมิน) — มีผลภายใน 5 นาที (รอบ refresh ของ session)
@@ -65,6 +66,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
         ...(data.department_id !== undefined ? { department_id: { from: user.department_id ?? null, to: updated.department_id } } : {}),
       },
     });
+    invalidateDataCache("users");
     return NextResponse.json({ status: "success", data: updated });
   } catch (error: unknown) {
     console.error("PATCH /api/users/[id]/access error:", error);

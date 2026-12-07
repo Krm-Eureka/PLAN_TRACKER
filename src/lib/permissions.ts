@@ -357,10 +357,6 @@ async function scopeForDept(raw: string): Promise<Set<string>> {
 }
 
 /**
- * ขอบเขตแผนกของผู้ใช้ (ใช้กับ scope DEPT): แผนกของตัวเอง + หน่วยย่อยทุกชั้นใต้แผนก
- * เช่น หัวหน้าแผนกเห็น/แก้งานของทีมย่อยใต้แผนกได้
- */
-/**
  * ดูหน้า Reports ได้: เห็นทั้งองค์กร (view_scope GLOBAL) หรือแก้โปรเจกต์ระดับแผนกขึ้นไป (project_edit_scope DEPT/GLOBAL)
  * — แทนการเดาจากชื่อ role ("manager", "md", ...) ซึ่งเปลี่ยนชื่อ role แล้วสิทธิ์เพี้ยน
  */
@@ -370,6 +366,10 @@ export async function canViewReports(ctx: SessionContext | null | undefined): Pr
   return perms.viewScope === "GLOBAL" || perms.projectEditScope === "GLOBAL" || perms.projectEditScope === "DEPT";
 }
 
+/**
+ * ขอบเขตแผนกของผู้ใช้ (ใช้กับ scope DEPT): แผนกของตัวเอง + หน่วยย่อยทุกชั้นใต้แผนก
+ * เช่น หัวหน้าแผนกเห็น/แก้งานของทีมย่อยใต้แผนกได้
+ */
 export async function myDepartmentScope(ctx: SessionContext): Promise<Set<string>> {
   return scopeForDept(await resolveMyDeptCode(ctx));
 }

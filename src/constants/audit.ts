@@ -18,5 +18,3 @@ export type HistoryEntityType = (typeof HISTORY_ENTITY_TYPES)[number];
 /** Live tail ดึงข้อมูลใหม่ทุกกี่ ms (Vercel Hobby: ประหยัดโควตา invocation) */
 export const LIVE_TAIL_INTERVAL_MS = 10_000;
 
-/** export ได้สูงสุดกี่แถวต่อครั้ง */
-export const AUDIT_EXPORT_MAX_ROWS = 10_000;

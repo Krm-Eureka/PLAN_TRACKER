@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, isActiveContext } from "@/lib/permissions";
+import { checkRateLimit } from "@/lib/limitService";
 import {
   LINE_OAUTH_COOKIE_NAME,
   LINE_OAUTH_TTL_SECONDS,
@@ -18,6 +19,11 @@ export async function GET(req: NextRequest) {
   // บัญชีรออนุมัติ / ถูกลดสิทธิ์ เชื่อม LINE ไม่ได้
   if (!isActiveContext(ctx)) {
     return NextResponse.redirect(new URL("/settings?lineError=no_access", req.url));
+  }
+
+  // เพดานเดียวกับการขอรหัส LINK- (กดเชื่อม LINE ถี่ ๆ)
+  if (!(await checkRateLimit("line_link", ctx.id)).ok) {
+    return NextResponse.redirect(new URL("/settings?lineError=rate_limited", req.url));
   }
 
   if (!isLineLoginConfigured()) {

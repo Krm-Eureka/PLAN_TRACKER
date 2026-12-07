@@ -7,6 +7,7 @@ import { digestScope, digestTestEmails, digestTestOnly, headsOfProject, notifiab
 import { sendSystemMail } from "@/lib/systemMail";
 import { pushLineMessage } from "@/lib/line";
 import { canSpendQuota, getLineQuota } from "@/lib/lineQuota";
+import { getQuota } from "@/lib/limitService";
 import { notifyFlags } from "@/lib/notifyFlags";
 
 function appUrl(): string {
@@ -146,7 +147,7 @@ export async function runDailyIssueDigest(opts: { now?: Date; dryRun?: boolean }
   if (opts.dryRun || (!emailOn && !lineOn)) return summary;
 
   const quota = lineTargets.length ? await getLineQuota().catch(() => null) : null;
-  const lineAllowed = canSpendQuota(quota, lineTargets.length, false);
+  const lineAllowed = canSpendQuota(quota, lineTargets.length, false, (await getQuota("line_urgent_reserve_pct")) / 100);
 
   for (const p of plans) {
     if (emailOn && !done.has(`${p.userId}|email`)) {

@@ -1,3 +1,4 @@
+import { LIMIT_REASON_MAX, QUOTA_HARD_MAX } from "@/constants/limits";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { formatDateYYYYMMDD } from "@/utils/date";
@@ -12,7 +13,6 @@ import {
   TEMPLATE_PRIORITIES,
   TEMPLATE_PROJECT_TYPE_RE,
   TEMPLATE_TASK_DESCRIPTION_MAX,
-  TEMPLATE_TASK_LIMIT,
   TEMPLATE_TASK_NAME_MAX,
 } from "@/constants/projectTemplates";
 import { TASK_TYPES } from "@/constants/taskTypes";
@@ -332,7 +332,8 @@ export const importPayload = z.object({
       })
     )
     .min(1, "No rows")
-    .max(500, "Up to 500 rows at a time"),
+    // เพดานจริงแอดมินตั้งได้ (quota.project_import_rows) — route ตรวจอีกชั้น
+    .max(QUOTA_HARD_MAX.project_import_rows, `Up to ${QUOTA_HARD_MAX.project_import_rows} rows at a time`),
 });
 
 // ---------------------------------------------------------------------------
@@ -488,7 +489,8 @@ export const templatePayload = z.object({
   is_active: z.boolean().default(true),
   tasks: z
     .array(templateTaskPayload)
-    .max(TEMPLATE_TASK_LIMIT, `A template can have up to ${TEMPLATE_TASK_LIMIT} tasks (main tasks and subtasks together)`),
+    // เพดานสูงสุดของระบบ — ค่าที่แอดมินตั้ง (quota.template_tasks) ตรวจใน projectTemplateService
+    .max(QUOTA_HARD_MAX.template_tasks, `A template can have up to ${QUOTA_HARD_MAX.template_tasks} tasks (main tasks and subtasks together)`),
 });
 
 export const templateListQuery = z.object({ include_inactive: z.enum(["1", "0"]).optional() });
@@ -529,4 +531,16 @@ export const cascadeApplyPayload = z.object({
   only: z.array(zId).min(1, "Choose at least one task to shift").max(DEPENDENCY_CASCADE_MAX),
   signature: z.string().max(40_000),
   reason: z.string().trim().max(DEPENDENCY_REASON_MAX, `Keep the reason under ${DEPENDENCY_REASON_MAX} characters`).nullish(),
+});
+
+// ---------------------------------------------------------------------------
+// Settings › Limits (Admin / Super Admin) — ช่วงค่าต่อกฎตรวจใน limitService (limitInputProblem)
+// ---------------------------------------------------------------------------
+export const limitUpdatePayload = z.object({
+  value: z.coerce.number().int("Enter a whole number").min(0).max(1_000_000),
+  window_sec: z.coerce.number().int().min(1).max(86_400).nullish(),
+  reason: z.string().trim().max(LIMIT_REASON_MAX, `Keep the reason under ${LIMIT_REASON_MAX} characters`).nullish(),
+});
+export const limitResetPayload = z.object({
+  reason: z.string().trim().max(LIMIT_REASON_MAX, `Keep the reason under ${LIMIT_REASON_MAX} characters`).nullish(),
 });

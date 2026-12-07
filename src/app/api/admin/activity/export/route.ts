@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { safeErrorMessage } from "@/lib/apiError";
 import { requireAuditViewer } from "@/lib/adminGuard";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
+import { getQuota } from "@/lib/limitService";
 import { auditExportQuery, parseQuery } from "@/lib/validation";
 import { exportAuditLogs } from "@/lib/auditLogService";
 import { audit } from "@/lib/logger";
@@ -12,7 +14,7 @@ import { todayBangkok } from "@/utils/date";
 export const runtime = "nodejs";
 
 /**
- * ดาวน์โหลด Audit Trail ตามตัวกรอง (สูงสุด AUDIT_EXPORT_MAX_ROWS แถว ใหม่ → เก่า)
+ * ดาวน์โหลด Audit Trail ตามตัวกรอง (สูงสุด quota.activity_export_rows แถว ใหม่ → เก่า — แอดมินตั้งได้)
  * GET /api/admin/activity/export?format=csv|xlsx&<ตัวกรอง>
  * การ export ถูกบันทึกเป็น "EXPORT AUDIT LOG" ด้วย
  */
@@ -25,7 +27,10 @@ export async function GET(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const { format, ...filters } = parsed.data;
 
-    const { rows, truncated } = await exportAuditLogs(filters);
+    const limited = await enforceRateLimit("activity_export", auth.ctx.id);
+    if (limited) return limited;
+
+    const { rows, truncated } = await exportAuditLogs(filters, await getQuota("activity_export_rows"));
     await audit(auth.ctx, {
       action: "EXPORT AUDIT LOG",
       entity_type: "system",

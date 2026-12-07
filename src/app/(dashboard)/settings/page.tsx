@@ -8,6 +8,7 @@ import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineConnectCard, type LineLinkStatus } from "@/components/settings/LineConnectCard";
 import { AdminPanel } from "@/components/settings/AdminPanel";
+import { canManageLimits } from "@/lib/limitService";
 import { NotificationPrefs } from "@/components/settings/NotificationPrefs";
 import { ActivityLog } from "@/components/settings/ActivityLog";
 import { departmentLabel, listAllDepartments, listAssignableDepartments } from "@/lib/departmentService";
@@ -200,6 +201,7 @@ export default async function SettingsPage() {
           <AdminPanel
             myUserId={ctx.id}
             canViewAudit={canViewAudit}
+            canManageLimits={canManageLimits(ctx)}
             users={adminUsers.map(({ line_account, ...u }) => ({
               ...u,
               line: line_account ? { display_name: line_account.display_name, suspended: Boolean(line_account.suspended_at) } : null,

@@ -13,7 +13,9 @@ import {
   tasksFromTemplate,
 } from "@/utils/projectTemplates";
 import { templatePayload } from "@/lib/validation";
-import { TEMPLATE_TASK_LIMIT } from "@/constants/projectTemplates";
+import { QUOTAS, QUOTA_HARD_MAX } from "@/constants/limits";
+
+const LIMIT = QUOTAS.template_tasks.default;
 
 const r = (key: string, parent_key: string | null = null) => ({ key, parent_key });
 const keys = (xs: { key: string; parent_key: string | null }[]) => xs.map((x) => (x.parent_key ? `  ${x.key}` : x.key));
@@ -45,7 +47,7 @@ describe("templateTasksFromProject", () => {
     expect(out[3]).toMatchObject({ start_offset_days: 0, duration_days: 5, priority: "High" });
     // ไม่มีวัน → เริ่มวันตั้งต้น ยาว 1 วัน; parent ที่ไม่ได้เลือก → เป็นงานหลัก
     expect(out[4]).toMatchObject({ parent_key: null, start_offset_days: 0, duration_days: 1 });
-    expect(templateTaskIssues(out)).toEqual([]);
+    expect(templateTaskIssues(out, LIMIT)).toEqual([]);
   });
   it("falls back to the earliest task start and never goes negative", () => {
     const out = templateTasksFromProject(tasks, "");
@@ -56,15 +58,18 @@ describe("templateTasksFromProject", () => {
 
 describe("templateTaskIssues", () => {
   it("accepts a valid list and reports bad structure", () => {
-    expect(templateTaskIssues([r("a"), r("a1", "a"), r("b")])).toEqual([]);
-    expect(templateTaskIssues([r("a1", "a"), r("a")])[0].message).toMatch(/after its main task/);
-    expect(templateTaskIssues([r("a"), r("a1", "a"), r("a2", "a1")])[0].message).toMatch(/one level/);
-    expect(templateTaskIssues([r("a"), r("a")])[0].message).toMatch(/twice/);
-    expect(templateTaskIssues([r("a", "a")])[0].message).toMatch(/own parent/);
+    expect(templateTaskIssues([r("a"), r("a1", "a"), r("b")], LIMIT)).toEqual([]);
+    expect(templateTaskIssues([r("a1", "a"), r("a")], LIMIT)[0].message).toMatch(/after its main task/);
+    expect(templateTaskIssues([r("a"), r("a1", "a"), r("a2", "a1")], LIMIT)[0].message).toMatch(/one level/);
+    expect(templateTaskIssues([r("a"), r("a")], LIMIT)[0].message).toMatch(/twice/);
+    expect(templateTaskIssues([r("a", "a")], LIMIT)[0].message).toMatch(/own parent/);
   });
   it("tells the user the limit", () => {
-    const many = Array.from({ length: TEMPLATE_TASK_LIMIT + 1 }, (_, i) => r(`t${i}`));
-    expect(templateTaskIssues(many)[0].message).toContain(`up to ${TEMPLATE_TASK_LIMIT} tasks`);
+    const many = Array.from({ length: LIMIT + 1 }, (_, i) => r(`t${i}`));
+    expect(templateTaskIssues(many, LIMIT)[0].message).toContain(`up to ${LIMIT} tasks`);
+    // แอดมินลดเพดาน → เทมเพลตเดิมที่เกินต้องตัดก่อนบันทึก
+    expect(templateTaskIssues(many.slice(0, 11), 10)[0].message).toContain("up to 10 tasks");
+    expect(templateTaskIssues(many.slice(0, 10), 10)).toEqual([]);
   });
 });
 
@@ -90,7 +95,7 @@ describe("editing helpers", () => {
     expect(keys(removeTemplateTask(list, 0))).toEqual(["B", "C", "  c1"]);
     expect(keys(removeTemplateTask(list, 5))).toEqual(["A", "  a1", "  a2", "B", "C"]);
     expect(keys(insertSubtask(list, 0, r("a3")))).toEqual(["A", "  a1", "  a2", "  a3", "B", "C", "  c1"]);
-    for (const op of [moveTemplateTask(list, 3, -1), indentTemplateTask(list, 3), outdentTemplateTask(list, 1)]) expect(templateTaskIssues(op)).toEqual([]);
+    for (const op of [moveTemplateTask(list, 3, -1), indentTemplateTask(list, 3), outdentTemplateTask(list, 1)]) expect(templateTaskIssues(op, LIMIT)).toEqual([]);
   });
 });
 
@@ -112,7 +117,7 @@ describe("templatePayload", () => {
     expect(bad({ tasks: [{ ...base.tasks[0], start_offset_days: 1.5 }] })).toBe(false);
     expect(bad({ tasks: [{ ...base.tasks[0], task_name: "" }] })).toBe(false);
     expect(bad({ tasks: [{ ...base.tasks[0], priority: "Urgent" }] })).toBe(false);
-    expect(bad({ tasks: Array.from({ length: TEMPLATE_TASK_LIMIT + 1 }, (_, i) => ({ ...base.tasks[0], key: `k${i}` })) })).toBe(false);
+    expect(bad({ tasks: Array.from({ length: QUOTA_HARD_MAX.template_tasks + 1 }, (_, i) => ({ ...base.tasks[0], key: `k${i}` })) })).toBe(false);
   });
 });
 

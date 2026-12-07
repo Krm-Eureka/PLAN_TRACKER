@@ -21,6 +21,8 @@ const h = vi.hoisted(() => {
       deleteMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
     },
     role: { findMany: vi.fn(async () => [] as unknown[]) },
+    // ค่าที่แอดมินแก้ใน Settings › Limits (ว่าง = ค่าเริ่มต้น)
+    appLimit: { findMany: vi.fn(async () => [] as unknown[]) },
     $transaction: vi.fn(),
   };
   return { db, ctx: { current: null as null | Record<string, unknown> }, audit: vi.fn(async () => {}) };
@@ -36,6 +38,7 @@ vi.mock("@/lib/permissions", async (orig) => {
 
 import { NextRequest } from "next/server";
 import { invalidateProjectAccessCache } from "@/lib/permissions";
+import { invalidateLimitCache } from "@/lib/limitService";
 import { GET as listRoute, POST as createRoute } from "@/app/api/project-templates/route";
 import { DELETE as deleteRoute, GET as getRoute, PUT as putRoute } from "@/app/api/project-templates/[id]/route";
 
@@ -65,6 +68,8 @@ const setRole = (can_manage_templates: boolean) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  invalidateLimitCache();
+  h.db.appLimit.findMany.mockResolvedValue([]);
   h.ctx.current = member;
   setRole(false);
   h.db.projectTemplate.findFirst.mockResolvedValue(null);
@@ -119,15 +124,33 @@ describe("create / update", () => {
     expect(h.audit).toHaveBeenCalledWith(member, expect.objectContaining({ action: "CREATE TEMPLATE", entity_type: "template" }));
   });
 
-  it("422 with a clear message for bad structure; 400 when over the limit", async () => {
+  it("422 with a clear message for bad structure or over the admin-set task limit; 400 over the system maximum", async () => {
     const bad = await createRoute(req("/api/project-templates", "POST", body({ tasks: [task("a1", "a"), task("a")] })));
     expect(bad.status).toBe(422);
     expect((await bad.json()).message).toMatch(/after its main task/);
+    // ค่าเริ่มต้น 400
     const many = Array.from({ length: 401 }, (_, i) => task(`k${i}`));
     const over = await createRoute(req("/api/project-templates", "POST", body({ tasks: many })));
-    expect(over.status).toBe(400);
+    expect(over.status).toBe(422);
     expect((await over.json()).message).toContain("up to 400 tasks");
+    // เพดานระบบ (Zod) 1000
+    const huge = Array.from({ length: 1001 }, (_, i) => task(`k${i}`));
+    expect((await createRoute(req("/api/project-templates", "POST", body({ tasks: huge })))).status).toBe(400);
     expect(h.db.projectTemplate.create).not.toHaveBeenCalled();
+  });
+
+  it("uses the task limit an admin set (list shows it; saving over it is refused)", async () => {
+    setRole(true);
+    h.db.appLimit.findMany.mockResolvedValue([{ key: "quota.template_tasks", value: 10, window_sec: null }]);
+    h.db.projectTemplate.findMany.mockResolvedValueOnce([]);
+    const list = await (await listRoute(req("/api/project-templates"))).json();
+    expect(list.task_limit).toBe(10);
+    const eleven = Array.from({ length: 11 }, (_, i) => task(`k${i}`));
+    const r = await createRoute(req("/api/project-templates", "POST", body({ tasks: eleven })));
+    expect(r.status).toBe(422);
+    expect((await r.json()).message).toContain("up to 10 tasks");
+    const ten = Array.from({ length: 10 }, (_, i) => task(`k${i}`));
+    expect((await createRoute(req("/api/project-templates", "POST", body({ tasks: ten })))).status).toBe(201);
   });
 
   it("409 for a duplicate name (any case), including the DB unique index", async () => {

@@ -4,6 +4,7 @@ import { v7 as uuidv7 } from "uuid";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, isActiveContext } from "@/lib/permissions";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { generateLinkCode, getLineOaBasicId } from "@/lib/line";
 import { isLineLoginConfigured } from "@/lib/lineOAuth";
 import { safeErrorMessage } from "@/lib/apiError";
@@ -94,6 +95,8 @@ export async function POST() {
         { status: 403 }
       );
     }
+    const limited = await enforceRateLimit("line_link", ctx.id);
+    if (limited) return limited;
 
     const code = generateLinkCode();
     const expiresAt = new Date(Date.now() + LINK_TOKEN_TTL_MS);

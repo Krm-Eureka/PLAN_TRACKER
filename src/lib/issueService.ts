@@ -11,6 +11,7 @@ import { canEditProject, type SessionContext } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import { isActiveAccount } from "@/lib/roles";
 import { uniqueViolationField } from "@/lib/apiError";
+import { checkRateLimit } from "@/lib/limitService";
 import {
   ISSUE_STATUSES,
   MAX_ISSUE_DESCRIPTION_LENGTH,
@@ -113,6 +114,12 @@ export type CreateIssueResult =
       ok: false;
       status: 400 | 403 | 404;
       message: string;
+    }
+  | {
+      ok: false;
+      status: 429;
+      message: string;
+      retry_after_sec: number;
     };
 
 /**
@@ -146,6 +153,12 @@ export async function createProjectIssue(params: {
   if (params.lineMessageId) {
     const existing = await findIssueByLineMessage(params.lineMessageId);
     if (existing) return existing;
+  }
+
+  // เพดานการแจ้งปัญหา (เว็บ + LINE รวมกัน, ต่อคน) — LINE ส่งซ้ำ (messageId เดิม) ไม่นับ เพราะคืนผลเดิมไปแล้วด้านบน
+  const rl = await checkRateLimit("issue_create", params.ctx.id);
+  if (!rl.ok) {
+    return { ok: false, status: 429, message: "Too many issues reported. Please try again later.", retry_after_sec: rl.retry_after_sec };
   }
 
   const key = params.projectIdOrCode.trim();

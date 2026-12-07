@@ -8,6 +8,10 @@ import { taskTypeOf } from "@/constants/taskTypes";
 import { templateTasksFromProject } from "@/utils/projectTemplates";
 import { TEMPLATE_PRIORITIES } from "@/constants/projectTemplates";
 import { TemplateEditor, type TemplateDraft } from "@/components/templates/TemplateEditor";
+import { api } from "@/lib/axios";
+import { showToast } from "@/utils/toast";
+import { apiErrorMessage } from "@/utils/apiErrorMessage";
+import type { TemplateList } from "@/constants/projectTemplates";
 import { projectTypeOf } from "@/components/templates/TemplatePicker";
 
 type ProjectTask = {
@@ -33,8 +37,22 @@ export function SaveAsTemplateButton({
   tasks: ProjectTask[];
 }) {
   const [draft, setDraft] = useState<TemplateDraft | null>(null);
+  const [taskLimit, setTaskLimit] = useState<number | null>(null);
+  const [opening, setOpening] = useState(false);
 
-  const openEditor = () => {
+  const openEditor = async () => {
+    if (opening) return;
+    // เพดานงานต่อเทมเพลตที่แอดมินตั้งไว้ (ดึงทุกครั้ง เผื่อเพิ่งเปลี่ยน)
+    setOpening(true);
+    try {
+      const res = await api.get<TemplateList>("/api/project-templates");
+      setTaskLimit(res.data.task_limit);
+    } catch (e) {
+      showToast.error(apiErrorMessage(e, "Could not open the template editor"));
+      return;
+    } finally {
+      setOpening(false);
+    }
     const ordered = [...tasks].filter((t) => String(t.task_name || "").trim());
     const converted = templateTasksFromProject(
       ordered.map((t) => ({
@@ -69,15 +87,18 @@ export function SaveAsTemplateButton({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          openEditor();
+          void openEditor();
         }}
+        disabled={opening}
         title="Save this project's tasks as a reusable template"
         className="gap-1.5"
       >
         <LayoutTemplate className="h-4 w-4" />
         <span className="hidden sm:inline">Save as template</span>
       </Button>
-      {draft && <TemplateEditor initial={draft} onClose={() => setDraft(null)} onSaved={() => setDraft(null)} />}
+      {draft && taskLimit !== null && (
+        <TemplateEditor initial={draft} taskLimit={taskLimit} onClose={() => setDraft(null)} onSaved={() => setDraft(null)} />
+      )}
     </>
   );
 }

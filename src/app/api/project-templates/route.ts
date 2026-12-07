@@ -6,7 +6,7 @@ import { createTemplate, listTemplates } from "@/lib/projectTemplateService";
 
 /**
  * Project Templates
- * GET  /api/project-templates[?include_inactive=1] → { templates, can_manage }
+ * GET  /api/project-templates[?include_inactive=1] → { templates, can_manage, task_limit }
  * POST /api/project-templates { name, description, project_type, is_active, tasks[] } → { template }
  *  403 ไม่มีสิทธิ์จัดการเทมเพลต · 409 ชื่อซ้ำ · 422 โครงสร้างงานผิด / เกินจำนวน
  */

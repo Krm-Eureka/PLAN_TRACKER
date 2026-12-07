@@ -2,6 +2,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import { filterProjectsByDepartment, filterByDepartment, getSessionContext } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
     if (!query) {
       return NextResponse.json({ status: "success", data: { projects: [], tasks: [] } });
     }
+    const limited = await enforceRateLimit("search", ctx.id);
+    if (limited) return limited;
 
     // ค้นในฐานข้อมูลโดยตรง ดึงมาแค่ไม่กี่แถว (ไม่โหลดทุกโปรเจกต์/ทุก task ทุกครั้งที่พิมพ์)
     const like = { contains: query, mode: "insensitive" as const };

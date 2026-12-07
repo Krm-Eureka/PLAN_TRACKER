@@ -2,6 +2,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getDaysAgo } from "@/utils/date";
+import { purgeRateLimitHits } from "@/lib/limitService";
 
 export async function GET(req: Request) {
   // Vercel Cron ส่ง header "Authorization: Bearer <CRON_SECRET>" มาให้อัตโนมัติ
@@ -34,9 +35,11 @@ export async function GET(req: Request) {
     // Activity log and LINE contact messages: keep 1 year (ACTIVITY_LOG_RETENTION_DAYS to change)
     const retentionDays = Math.max(30, Number(process.env.ACTIVITY_LOG_RETENTION_DAYS) || 365);
     const logCutoff = getDaysAgo(retentionDays);
-    const [logsDeleted, contactsDeleted] = await Promise.all([
+    const [logsDeleted, contactsDeleted, rateHitsDeleted] = await Promise.all([
       prisma.log.deleteMany({ where: { created_at: { lt: logCutoff } } }),
       prisma.lineContact.deleteMany({ where: { created_at: { lt: logCutoff } } }),
+      // ตัวนับ rate limit ที่เก่ากว่า 1 วัน (window ยาวสุด 24 ชม.)
+      purgeRateLimitHits(),
     ]);
 
     return NextResponse.json({
@@ -45,6 +48,7 @@ export async function GET(req: Request) {
       deleted_unread: unreadDeleted.count,
       deleted_logs: logsDeleted.count,
       deleted_line_contacts: contactsDeleted.count,
+      deleted_rate_limit_hits: rateHitsDeleted,
     });
   } catch (error: unknown) {
     const err = error as Error;

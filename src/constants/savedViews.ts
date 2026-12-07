@@ -24,9 +24,7 @@ export const SAVED_VIEW_NONE = "none";
 export const SAVED_VIEW_NAME_MAX = 60;
 export const SAVED_VIEW_QUERY_MAX = 2000;
 export const SAVED_VIEW_VALUE_MAX = 200;
-/** view ส่วนตัวต่อคนต่อหน้า / view ที่แชร์ต่อหน้า */
-export const SAVED_VIEW_PRIVATE_LIMIT = 30;
-export const SAVED_VIEW_ORG_LIMIT = 50;
+/** จำนวน view ส่วนตัวต่อคนต่อหน้า / view ที่แชร์ต่อหน้า: แอดมินตั้งได้ (quota.saved_views_private / quota.saved_views_org) */
 
 export const isSavedViewPage = (v: unknown): v is SavedViewPage => typeof v === "string" && (SAVED_VIEW_PAGES as readonly string[]).includes(v);
 

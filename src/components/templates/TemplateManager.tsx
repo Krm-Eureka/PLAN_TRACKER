@@ -13,6 +13,7 @@ const EMPTY: TemplateDraft = { name: "", description: null, project_type: null, 
 /** รายการเทมเพลต (Settings) — สำหรับผู้มีสิทธิ์จัดการเทมเพลต */
 export function TemplateManager() {
   const [list, setList] = useState<TemplateSummary[] | null>(null);
+  const [taskLimit, setTaskLimit] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<TemplateDraft | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -21,6 +22,7 @@ export function TemplateManager() {
     try {
       const res = await api.get<TemplateList>("/api/project-templates", { params: { include_inactive: "1" } });
       setList(res.data.templates);
+      setTaskLimit(res.data.task_limit);
       setError("");
     } catch (e) {
       setError(apiErrorMessage(e, "Could not load templates"));
@@ -137,9 +139,10 @@ export function TemplateManager() {
         </div>
       )}
 
-      {editing && (
+      {editing && taskLimit !== null && (
         <TemplateEditor
           initial={editing}
+          taskLimit={taskLimit}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

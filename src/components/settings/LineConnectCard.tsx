@@ -87,6 +87,7 @@ export function LineConnectCard({
       suspended: "Your LINE access is suspended. Please contact the system administrator.",
         no_access: "Your account has no access yet. Please contact the system administrator.",
         oauth_failed: "Could not connect with LINE Login. Try again or use a LINK- code",
+        rate_limited: "Too many attempts. Please wait a few minutes and try again.",
       };
       showToast.error(msgMap[errFlag] || "Something went wrong connecting LINE");
       router.replace("/settings");

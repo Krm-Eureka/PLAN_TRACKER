@@ -1,5 +1,5 @@
 import { addDays, isValidDateStr } from "@/utils/week";
-import { TEMPLATE_DAYS_MAX, TEMPLATE_TASK_LIMIT, type TemplateTaskInput } from "@/constants/projectTemplates";
+import { TEMPLATE_DAYS_MAX, type TemplateTaskInput } from "@/constants/projectTemplates";
 
 /**
  * Project Templates — คำนวณวัน / แปลงงานจริงเป็นเทมเพลต / ตรวจโครงสร้าง (pure)
@@ -86,11 +86,14 @@ export function templateTasksFromProject(tasks: readonly SourceTask[], projectSt
 
 export type TemplateIssue = { index: number; message: string };
 
-/** ตรวจโครงสร้างงานในเทมเพลต: จำนวน, parent มีจริงและมาก่อน, งานย่อยได้ 1 ชั้น, key ไม่ซ้ำ */
-export function templateTaskIssues(tasks: readonly Pick<TemplateTaskInput, "key" | "parent_key">[]): TemplateIssue[] {
+/**
+ * ตรวจโครงสร้างงานในเทมเพลต: จำนวน (ไม่เกิน taskLimit), parent มีจริงและมาก่อน, งานย่อยได้ 1 ชั้น, key ไม่ซ้ำ
+ * taskLimit มาจาก quota.template_tasks (แอดมินตั้งได้)
+ */
+export function templateTaskIssues(tasks: readonly Pick<TemplateTaskInput, "key" | "parent_key">[], taskLimit: number): TemplateIssue[] {
   const issues: TemplateIssue[] = [];
-  if (tasks.length > TEMPLATE_TASK_LIMIT) {
-    issues.push({ index: TEMPLATE_TASK_LIMIT, message: `A template can have up to ${TEMPLATE_TASK_LIMIT} tasks (main tasks and subtasks together). This one has ${tasks.length}.` });
+  if (tasks.length > taskLimit) {
+    issues.push({ index: taskLimit, message: `A template can have up to ${taskLimit} tasks (main tasks and subtasks together). This one has ${tasks.length}.` });
   }
   const seen = new Map<string, string | null>();
   tasks.forEach((t, i) => {

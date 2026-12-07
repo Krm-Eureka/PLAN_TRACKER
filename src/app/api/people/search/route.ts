@@ -1,6 +1,7 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { google } from "googleapis";
 
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
     if (!query) {
       return NextResponse.json({ status: "success", data: [] });
     }
+    const limited = await enforceRateLimit("search", session?.id);
+    if (limited) return limited;
 
     const auth = new google.auth.OAuth2();
     auth.setCredentials({ access_token: token });

@@ -2,11 +2,10 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/logger";
 import { uniqueViolationField } from "@/lib/apiError";
+import { getQuota } from "@/lib/limitService";
 import { canShareSavedViews, isActiveContext, type SessionContext } from "@/lib/permissions";
 import {
   SAVED_VIEW_CONFIG,
-  SAVED_VIEW_ORG_LIMIT,
-  SAVED_VIEW_PRIVATE_LIMIT,
   type SavedViewDto,
   type SavedViewList,
   type SavedViewPage,
@@ -101,9 +100,10 @@ async function underLimit(ownerId: string, page: SavedViewPage, visibility: Save
     visibility === "ORG"
       ? { page, visibility: "ORG", ...(exceptId ? { id: { not: exceptId } } : {}) }
       : { page, owner_id: ownerId, visibility: "PRIVATE", ...(exceptId ? { id: { not: exceptId } } : {}) };
-  const limit = visibility === "ORG" ? SAVED_VIEW_ORG_LIMIT : SAVED_VIEW_PRIVATE_LIMIT;
-  return (await prisma.savedView.count({ where })) < limit;
+  return (await prisma.savedView.count({ where })) < (await viewLimit(visibility));
 }
+
+const viewLimit = (v: SavedViewVisibility) => getQuota(v === "ORG" ? "saved_views_org" : "saved_views_private");
 
 /** ชื่อซ้ำ (ไม่สนตัวพิมพ์) ของเจ้าของเดียวกันในหน้าเดียวกัน */
 async function nameTaken(ownerId: string, page: SavedViewPage, name: string, exceptId?: string) {
@@ -114,8 +114,10 @@ async function nameTaken(ownerId: string, page: SavedViewPage, name: string, exc
   return !!hit;
 }
 
-const limitMessage = (v: SavedViewVisibility) =>
-  v === "ORG" ? `Up to ${SAVED_VIEW_ORG_LIMIT} shared views per page` : `Up to ${SAVED_VIEW_PRIVATE_LIMIT} views per page — delete one first`;
+const limitMessage = async (v: SavedViewVisibility) => {
+  const n = await viewLimit(v);
+  return v === "ORG" ? `Up to ${n} shared views per page` : `Up to ${n} views per page — delete one first`;
+};
 
 const auditView = (ctx: SessionContext, action: string, v: { id: string; page: string; name: string }, details?: Record<string, unknown>) =>
   audit(ctx, {
@@ -135,7 +137,7 @@ export async function createSavedView(
   const name = input.name.trim();
   const query = canonicalViewQuery(input.page, input.query);
   if (await nameTaken(ctx.id, input.page, name)) return fail(409, `You already have a view named "${name}"`);
-  if (!(await underLimit(ctx.id, input.page, input.visibility))) return fail(422, limitMessage(input.visibility));
+  if (!(await underLimit(ctx.id, input.page, input.visibility))) return fail(422, await limitMessage(input.visibility));
 
   try {
     const row = await prisma.$transaction(async (tx) => {
@@ -181,7 +183,7 @@ export async function updateSavedView(
   if (name.toLowerCase() !== cur.name.toLowerCase() && (await nameTaken(cur.owner_id, page, name, id))) {
     return fail(409, `A view named "${name}" already exists`);
   }
-  if (visibility !== cur.visibility && !(await underLimit(cur.owner_id, page, visibility, id))) return fail(422, limitMessage(visibility));
+  if (visibility !== cur.visibility && !(await underLimit(cur.owner_id, page, visibility, id))) return fail(422, await limitMessage(visibility));
 
   try {
     const row = await prisma.$transaction(async (tx) => {

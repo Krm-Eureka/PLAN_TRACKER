@@ -6,6 +6,7 @@
   - `RateLimitHit`: ตัวนับ fixed window (`bucket` = `<key>:<sha256(subject)[0..32]>`, `window_start`, `count`) · unique (bucket, window_start) · CHECK `count >= 1`
   - เปิด RLS ทั้งสองตาราง · UUIDv7
   - Rollback: `DROP TABLE "RateLimitHit"; DROP TABLE "AppLimit";` (โค้ดกลับไปใช้ค่าเริ่มต้นเองถ้าอ่านตารางไม่ได้)
+  - **Production: applied 2026-12-07** (snapshot `db-backups/before_9i_20261207_150844.json` → single-statement apply → verify `1 | t | t | 0 | 0 | 2 | 1`, users/tasks ไม่เปลี่ยน)
 - **ทะเบียน** `src/constants/limits.ts` (ค่าเริ่มต้น + min/max ทุกตัว) · **Pure** `src/utils/limits.ts`
 - **Service** `src/lib/limitService.ts`
   - `getQuota`, `getRateRule` — cache 60 วินาทีต่อ instance, DB ล่ม = ค่าเริ่มต้น

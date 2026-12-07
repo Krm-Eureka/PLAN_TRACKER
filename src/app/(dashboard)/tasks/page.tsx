@@ -1,8 +1,9 @@
+import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next"
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, getRolePermissions, getProjectAccess, canManageTask } from "@/lib/permissions"
+import { getSessionContext, getRolePermissions, getProjectAccess, canManageTask, isActiveContext } from "@/lib/permissions"
 import { dependencyFlags } from "@/lib/taskDependencyService"
 import { AlertCircle, ListTodo } from "lucide-react"
 
@@ -17,6 +18,8 @@ export default async function TasksPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const ctx = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
   const session = ctx;
   const sp = await searchParams;
   // ค่าเริ่มต้น: งานที่ยังเปิดอยู่ + งานที่ปิดใน 60 วันล่าสุด (ไม่ลากงานเก่าทั้งหมดมาทุกครั้ง)

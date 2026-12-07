@@ -9,6 +9,7 @@ import { todayBangkok, toYMD } from "@/utils/date";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function PUT(req: NextRequest) {
   try {
@@ -94,6 +95,7 @@ export async function PUT(req: NextRequest) {
       if (task.project_id) await updateProjectAndParentTasks(task.project_id);
     }
 
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/tasks");
 
     const changes = changedFields(task as unknown as Record<string, unknown>, dataToUpdate as Record<string, unknown>, [

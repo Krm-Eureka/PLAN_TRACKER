@@ -25,3 +25,9 @@ export function pageMeta(total: number, p: Paging) {
     totalPages: Math.max(1, Math.ceil(total / p.limit)),
   };
 }
+
+/** เลขหน้าจาก query (?page=) ของหน้าเว็บ — ค่าว่าง/0/ติดลบ/ตัวอักษร → 1 (เดิมได้ NaN หรือ offset ติดลบ) */
+export function pageParam(v: unknown): number {
+  const raw = Array.isArray(v) ? v[0] : v;
+  return Math.max(1, Number.parseInt(String(raw ?? "1"), 10) || 1);
+}

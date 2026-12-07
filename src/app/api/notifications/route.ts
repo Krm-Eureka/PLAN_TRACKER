@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { notificationReadPayload, parseJson } from "@/lib/validation";
 
 // Fetch notifications for the current user
 export async function GET(req: NextRequest) {
@@ -57,8 +58,9 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { notification_id, mark_all } = body;
+    const parsed = await parseJson(req, notificationReadPayload);
+    if (!parsed.ok) return parsed.response;
+    const { notification_id, mark_all } = parsed.data;
 
     if (mark_all) {
       // Mark all as read for this user

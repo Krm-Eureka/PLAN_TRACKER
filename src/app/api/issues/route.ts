@@ -7,12 +7,15 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getProjectAccess } from "@/lib/permissions";
 import { createProjectIssue, normalizeIssueSeverity } from "@/lib/issueService";
+import { denyInactive } from "@/lib/adminGuard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
+    const denied = denyInactive(ctx);
+    if (denied) return denied;
     if (!ctx) {
       return NextResponse.json(
         { status: "error", message: "Unauthorized" },
@@ -92,6 +95,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
+    const denied = denyInactive(ctx);
+    if (denied) return denied;
     if (!ctx) {
       return NextResponse.json(
         { status: "error", message: "Unauthorized" },

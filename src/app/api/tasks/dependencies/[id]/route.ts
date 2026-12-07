@@ -4,6 +4,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { getSessionContext } from "@/lib/permissions";
 import { dependencyUpdatePayload, parseJson } from "@/lib/validation";
 import { deleteDependency, updateDependency } from "@/lib/taskDependencyService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * PATCH  /api/tasks/dependencies/:id { type?, lag_days?, expected_updated_at? } → { dependency } · 409 มีคนแก้ก่อน
@@ -18,6 +19,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const r = await updateDependency(ctx, decodeURIComponent(id), parsed.data);
     if (!r.ok) return NextResponse.json({ status: "error", message: r.message }, { status: r.status });
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", dependency: r.data });
   } catch (error: unknown) {
@@ -33,6 +35,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const r = await deleteDependency(ctx, decodeURIComponent(id));
     if (!r.ok) return NextResponse.json({ status: "error", message: r.message }, { status: r.status });
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", ...r.data });
   } catch (error: unknown) {

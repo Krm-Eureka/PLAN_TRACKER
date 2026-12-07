@@ -14,6 +14,7 @@ import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { createTasksFromTemplateTx, loadTemplateForUse, type TemplateForUse } from "@/lib/projectTemplateService";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { isValidDateStr } from "@/utils/week";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 const normalizeProjectCode = (code: string) => {
   return (code || "").toUpperCase().replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -140,6 +141,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", message: "Project created successfully", data: newProject });
   } catch (error: unknown) {

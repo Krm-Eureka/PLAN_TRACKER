@@ -67,7 +67,9 @@ import {
   canEditTask,
   canManageOrg,
   canManageTask,
+  canViewReports,
   getProjectAccess,
+  isProjectManager,
   getSessionContext,
   invalidateProjectAccessCache,
   isActiveContext,
@@ -153,6 +155,52 @@ describe("getSessionContext (อ่านสิทธิ์สดจาก DB)",
     const c = await getSessionContext();
     expect(c).toMatchObject({ id: "u-mem-it", role_system: "member", department: "IT" });
     expect(isActiveContext(c)).toBe(true);
+  });
+  // Google access token ส่งต่อเฉพาะบัญชีที่ active — กัน route ที่เช็คแค่ token แล้วเรียก Google แทนผู้ใช้
+  const withToken = (email: string, role_system: string, id = "") =>
+    vi.mocked(getServerSession).mockResolvedValue({ user: { email }, id, role_system, accessToken: "g-token", expires: "" } as never);
+
+  it("passes the Google token only to active accounts", async () => {
+    withToken("mem@co.th", "member", "u-mem-it");
+    expect((await getSessionContext())?.token).toBe("g-token");
+  });
+
+  it("strips the Google token when the DB says pending (stale JWT)", async () => {
+    withToken("demoted@co.th", "admin", "u-demoted");
+    expect((await getSessionContext())?.token).toBe("");
+  });
+
+  it("strips the Google token when there is no User row", async () => {
+    withToken("stranger@co.th", "member", "stale-id");
+    expect((await getSessionContext())?.token).toBe("");
+  });
+});
+
+describe("isProjectManager", () => {
+  const managed = { id: "p1", manager_id: "u-mgr-it", managers: [{ user_id: "u-mgr-it" }] };
+
+  it("the project manager is recognised while active", async () => {
+    expect(await isProjectManager(mgrIT, managed)).toBe(true);
+  });
+
+  it("a pending or unregistered account is never a manager, even if listed", async () => {
+    expect(await isProjectManager({ ...mgrIT, role_system: "pending", isAdmin: false }, managed)).toBe(false);
+    expect(await isProjectManager({ ...mgrIT, id: "" }, { ...managed, managers: [{ user_id: "" }], manager_id: "" })).toBe(false);
+  });
+});
+
+describe("canViewReports (RBAC instead of role names)", () => {
+  it("GLOBAL view or DEPT/GLOBAL project edit can see Reports", async () => {
+    expect(await canViewReports(admin)).toBe(true);
+    expect(await canViewReports(mgrIT)).toBe(true);
+  });
+
+  it("OWNED-only roles, pending, unknown roles and no session cannot", async () => {
+    expect(await canViewReports(memIT)).toBe(false);
+    expect(await canViewReports({ ...memIT, role_system: "pending", isAdmin: false })).toBe(false);
+    // ชื่อ role มีคำว่า manager แต่ไม่มีแถวใน Role → ไม่มีสิทธิ์ (เดิมเช็ค .includes("manager"))
+    expect(await canViewReports({ ...memIT, role_system: "project manager", isAdmin: false })).toBe(false);
+    expect(await canViewReports(null)).toBe(false);
   });
 });
 

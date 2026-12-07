@@ -4,6 +4,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { getSessionContext } from "@/lib/permissions";
 import { dependencyCreatePayload, parseJson } from "@/lib/validation";
 import { createDependency } from "@/lib/taskDependencyService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * POST /api/tasks/dependencies { predecessor_id, successor_id, type?, lag_days? } → { dependency }
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const r = await createDependency(ctx, parsed.data);
     if (!r.ok) return NextResponse.json({ status: "error", message: r.message }, { status: r.status });
+    invalidateDataCache("tasks");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", dependency: r.data }, { status: 201 });
   } catch (error: unknown) {

@@ -4,20 +4,23 @@ import { getSessionContext } from "@/lib/permissions";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { google } from "@/lib/googleClient";
+import { denyInactive } from "@/lib/adminGuard";
+import { chatSpaceCreatePayload, parseJson } from "@/lib/validation";
 
 export async function POST(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     
     if (!token) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     }
 
-    const { targetUser } = await req.json();
-    if (!targetUser) {
-      return NextResponse.json({ status: "error", message: "Missing targetUser" }, { status: 400 });
-    }
+    const parsed = await parseJson(req, chatSpaceCreatePayload);
+    if (!parsed.ok) return parsed.response;
+    const { targetUser } = parsed.data;
     const limited = await enforceRateLimit("chat_send", session?.id);
     if (limited) return limited;
 

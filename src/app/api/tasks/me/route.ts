@@ -5,12 +5,15 @@ import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { assignedToUserWhere } from "@/lib/taskAssignees";
+import { denyInactive } from "@/lib/adminGuard";
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const user_id = session?.id;
     if (!user_id) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });

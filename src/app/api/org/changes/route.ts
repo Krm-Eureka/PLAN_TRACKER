@@ -4,6 +4,7 @@ import { getSessionContext } from "@/lib/permissions";
 import { orgChangeSetPayload, parseJson } from "@/lib/validation";
 import { applyOrgChanges } from "@/lib/orgService";
 import type { OrgOp } from "@/utils/orgChanges";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * บันทึกการแก้ผังองค์กรทั้งชุด (แอดมิน / user_manage_scope GLOBAL)
@@ -19,7 +20,10 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
 
     const result = await applyOrgChanges(ctx, { ops: parsed.data.ops as OrgOp[], reason: parsed.data.reason });
-    if (result.ok) return NextResponse.json({ status: "success", changes: result.changes, created: result.created });
+    if (result.ok) {
+      invalidateDataCache("departments", "users");
+      return NextResponse.json({ status: "success", changes: result.changes, created: result.created });
+    }
 
     switch (result.reason) {
       case "forbidden":

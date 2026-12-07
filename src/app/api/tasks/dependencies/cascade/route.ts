@@ -4,6 +4,7 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { getSessionContext } from "@/lib/permissions";
 import { cascadeApplyPayload, parseJson } from "@/lib/validation";
 import { applyCascade } from "@/lib/taskDependencyService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /**
  * POST /api/tasks/dependencies/cascade { task_id, signature, reason? } → { moved }
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const r = await applyCascade(ctx, parsed.data);
     if (!r.ok) return NextResponse.json({ status: "error", message: r.message }, { status: r.status });
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "success", ...r.data });
   } catch (error: unknown) {

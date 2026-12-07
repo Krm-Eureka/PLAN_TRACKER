@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canViewAuditTrail, getSessionContext, getRolePermissions, type SessionContext } from "@/lib/permissions";
+import { canViewAuditTrail, getSessionContext, getRolePermissions, isActiveContext, type SessionContext } from "@/lib/permissions";
 
 export const SCOPES = ["GLOBAL", "DEPT", "OWNED", "NONE"] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -28,4 +28,14 @@ export async function requireAuditViewer(): Promise<{ ctx: SessionContext } | { 
     return { error: NextResponse.json({ status: "error", message: "Forbidden" }, { status: 403 }) };
   }
   return { ctx };
+}
+
+/**
+ * ใช้ต่อจาก getSessionContext() ใน route: ไม่มี session → 401, บัญชีไม่ active (pending / ไม่มีในระบบ / role ถูกลด) → 403
+ * proxy กันบัญชี pending ไว้ชั้นหนึ่งแล้วแต่ข้อมูลใน JWT อาจช้าได้ถึง 5 นาที — ชั้นนี้อ่านจาก DB
+ */
+export function denyInactive(ctx: SessionContext | null | undefined): NextResponse | null {
+  if (!ctx) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
+  if (!isActiveContext(ctx)) return NextResponse.json({ status: "error", message: "Forbidden" }, { status: 403 });
+  return null;
 }

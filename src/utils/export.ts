@@ -7,12 +7,14 @@ import { calculateTaskProgress, calculateProjectProgress } from '@/utils/status'
 import { isTaskOverdue, isProjectOverdue } from '@/utils/status';
 import { getStatusPdfTextColorArray } from '@/utils/pdf/pdfColors';
 import { PDF_LAYOUT, getProjectDurationStrings, drawHeaderFooter } from '@/utils/pdf/pdfLayout';
+import { spreadsheetText } from '@/utils/csvSafe';
 import { isDoneStatus, isCancelStatus, isProgressStatus, isReviewStatus, isHoldStatus, isTodoStatus } from '@/constants/status';
 
-export const exportToExcel = async (tasks: Task[], project: ProjectData) => {
-  const exportData = tasks.filter(t => !t.id.includes('dummy-padding')).map(t => {
+/** แถวของไฟล์ Excel (pure, ทดสอบได้) — ทุกเซลล์ผ่าน spreadsheetText กันสูตร (=, +, -, @) จากชื่องาน/ผู้รับผิดชอบ */
+export const excelTaskRows = (tasks: Task[]): Record<string, string>[] =>
+  tasks.filter(t => !t.id.includes('dummy-padding')).map(t => {
     const dur = (t as any).duration || (t as any).plannedDuration;
-    return {
+    const row: Record<string, unknown> = {
       'Task Order': (t as any).task_order,
       'Task Name': t.name.replace(/^\d+\.\s/, ''),
       'Assignee': (t as any).assignee || '',
@@ -23,7 +25,11 @@ export const exportToExcel = async (tasks: Task[], project: ProjectData) => {
       'Status': (t as any).originalStatus,
       'Progress (%)': `${Math.round((t as any).realProgress)}%`
     };
+    return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, spreadsheetText(v)]));
   });
+
+export const exportToExcel = async (tasks: Task[], project: ProjectData) => {
+  const exportData = excelTaskRows(tasks);
 
   // ใช้ exceljs แทน xlsx (SheetJS บน npm มีช่องโหว่ที่ไม่มีเวอร์ชันแก้)
   const [{ default: ExcelJS }, { saveAs }] = await Promise.all([

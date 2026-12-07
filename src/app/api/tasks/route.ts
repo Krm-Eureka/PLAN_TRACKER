@@ -18,6 +18,7 @@ import { nextTaskOrder } from "@/utils/taskOrder";
 
 import { sanitizeCustomData } from "@/constants/taskTypes";
 import type { Prisma } from "@prisma/client";
+import { invalidateDataCache } from "@/lib/dataCache";
 export async function GET(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
@@ -239,6 +240,7 @@ export async function POST(req: NextRequest) {
       await updateProjectAndParentTasks(safeProjectId);
     }
 
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/", "layout");
 
     return NextResponse.json({ status: "success", message: "Task created successfully", data: { id: newTaskId } });

@@ -12,6 +12,7 @@ import { audit } from "@/lib/logger";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { classifyRows } from "@/utils/sheetImport";
 import { customerDisplayName, normalizeCustomerName } from "@/utils/customerName";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 const isoDate = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 
@@ -130,6 +131,7 @@ export async function POST(req: NextRequest) {
       label: `Imported ${result.createdProjects} project(s) (${result.createdCustomers} new customer(s))`,
       details: { created_projects: result.createdProjects, created_customers: result.createdCustomers },
     });
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/projects");
     return NextResponse.json({ status: "success", data: result });
   } catch (error: unknown) {

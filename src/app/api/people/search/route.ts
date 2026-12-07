@@ -4,10 +4,13 @@ import { getSessionContext } from "@/lib/permissions";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { google } from "@/lib/googleClient";
+import { denyInactive } from "@/lib/adminGuard";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     
     if (!token) {

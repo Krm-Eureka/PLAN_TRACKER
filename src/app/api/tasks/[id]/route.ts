@@ -17,6 +17,7 @@ import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 
 import { sanitizeCustomData } from "@/constants/taskTypes";
 import type { Prisma } from "@prisma/client";
+import { invalidateDataCache } from "@/lib/dataCache";
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await getSessionContext();
@@ -176,6 +177,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       await updateProjectAndParentTasks(existingTask.project_id);
     }
 
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/projects");
     revalidatePath(`/projects/${encodeURIComponent(existingTask.project_id || "")}`);
 
@@ -266,6 +268,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       });
     }
 
+    invalidateDataCache("tasks", "projects");
     revalidatePath("/projects");
     revalidatePath(`/projects/${encodeURIComponent(existingTask.project_id || "")}`);
     revalidatePath("/", "layout");

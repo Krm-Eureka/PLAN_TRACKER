@@ -11,6 +11,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { addDaysYMD, diffDaysYMD } from "@/utils/date";
 import { isCancelStatus, isDoneStatus } from "@/constants/status";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 /** เลื่อนวันที่แบบนับเป็นวัน (อ่าน DD/MM/YYYY เดิมถูก, ไม่เพี้ยนตาม timezone); อ่านไม่ได้ = คงค่าเดิม */
 function shiftDate(dateStr: string | null, deltaDays: number): string | null {
@@ -162,6 +163,7 @@ export async function PUT(req: NextRequest) {
       });
     }
 
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/projects");
     revalidatePath(`/projects/${actualProject.id}`);
 

@@ -5,6 +5,8 @@ import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { updatePlanCompanions } from "@/lib/assignmentSync";
+import { denyInactive } from "@/lib/adminGuard";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function POST(
   req: NextRequest,
@@ -12,6 +14,8 @@ export async function POST(
 ) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const user_id = session?.id;
     if (!user_id) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
@@ -44,6 +48,7 @@ export async function POST(
       details: { companions: { from: change.before.join(", "), to: change.after.join(", ") } },
     });
 
+    invalidateDataCache("plans");
     return NextResponse.json({ status: "success", message: "Left plan successfully" });
   } catch (error: unknown) {
     const err = error as Error;

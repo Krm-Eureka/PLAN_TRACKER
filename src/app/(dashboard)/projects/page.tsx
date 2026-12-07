@@ -4,7 +4,7 @@ import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
+import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds, isActiveContext } from "@/lib/permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { isProjectOverdue } from '@/utils/status';
 import { isBehindBaseline } from '@/utils/baseline';
@@ -28,6 +28,7 @@ import { defaultSavedView } from "@/lib/savedViewService"
 import { savedViewHref, shouldApplyDefault } from "@/utils/savedViews"
 import { SAVED_VIEW_PARAM } from "@/constants/savedViews"
 import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu"
+import { pageParam } from "@/lib/paging"
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,8 @@ export default async function ProjectsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const ctx = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
 
   const params = await searchParams;
 
@@ -46,7 +49,8 @@ export default async function ProjectsPage({
     if (def) redirect(savedViewHref("projects", def));
   }
   const savedView = typeof params[SAVED_VIEW_PARAM] === "string" ? (params[SAVED_VIEW_PARAM] as string) : undefined;
-  const page = parseInt(params.page as string || "1", 10);
+  // หน้าไม่ถูกต้อง (0, ติดลบ, ตัวอักษร) → หน้า 1 (เดิมได้ NaN/offset ติดลบ แล้ว Prisma error)
+  const page = pageParam(params.page);
   const search = (params.search as string || "").toLowerCase();
   const filterDept = params.dept_filter as string | undefined;
   // mine = โปรเจกต์ที่เกี่ยวข้อง/แผนกของฉัน, all = รายชื่อทุกแผนก (แผนกอื่นดูได้แค่ข้อมูลสรุป)

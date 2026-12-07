@@ -7,7 +7,7 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { audit, type LogSource } from "@/lib/logger";
 import { notifyNewIssue } from "@/lib/issueNotifyJob";
-import { canEditProject, type SessionContext } from "@/lib/permissions";
+import { canEditProject, isActiveContext, type SessionContext } from "@/lib/permissions";
 import { isCancelStatus } from "@/constants/status";
 import { isActiveAccount } from "@/lib/roles";
 import { uniqueViolationField } from "@/lib/apiError";
@@ -138,6 +138,8 @@ export async function createProjectIssue(params: {
   estimatedDelayDays?: number | null;
   taskId?: string | null;
 }): Promise<CreateIssueResult> {
+  // บัญชี pending / ไม่มีในระบบ / role ถูกลด แจ้งปัญหาไม่ได้ (ทั้งเว็บและ LINE)
+  if (!isActiveContext(params.ctx)) return { ok: false, status: 403, message: "Forbidden" };
   const cleanDescription = params.description.trim();
   if (!cleanDescription) {
     return { ok: false, status: 400, message: "Issue description is required" };

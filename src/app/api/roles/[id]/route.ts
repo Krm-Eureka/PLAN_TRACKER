@@ -73,6 +73,8 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ id:
       );
     }
     await prisma.role.delete({ where: { id } });
+    // scope ของ role นี้ถูกลบ — ล้าง cache สิทธิ์
+    invalidateProjectAccessCache();
     await audit(auth.ctx, { action: "DELETE ROLE", entity_type: "role", entity_id: id, label: role.role_name });
     return NextResponse.json({ status: "success" });
   } catch (error: unknown) {

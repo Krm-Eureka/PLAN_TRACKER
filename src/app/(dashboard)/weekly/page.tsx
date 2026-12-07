@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { CalendarRange } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterByDepartment, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
+import { getSessionContext, filterByDepartment, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes, isActiveContext, myDepartmentScope } from "@/lib/permissions";
 import { WeeklyBoard } from "@/components/weekly/WeeklyBoard";
 import type { BoardTask } from "@/utils/weeklyBoard";
 import { taskTypeOf } from "@/constants/taskTypes";
@@ -15,6 +15,8 @@ export default async function WeeklyPage({
 }) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/auth/signin");
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (!isActiveContext(ctx)) redirect("/");
   const sp = await searchParams;
   // Team Calendar = แผนกของฉันเป็นค่าเริ่มต้น; ผู้มีสิทธิ์ทั้งองค์กรสลับดูทุกแผนกได้
   const canSeeAll = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
@@ -62,10 +64,9 @@ export default async function WeeklyPage({
   );
 
   const projectById = new Map(projectsRaw.map((p) => [p.id, p]));
-  // แผนกของฉัน: คนในแผนก + task ที่ยังไม่มีผู้รับของโปรเจกต์แผนกนี้ + งานของตัวเอง
-  const me = usersRaw.find((u) => u.id === ctx.id);
-  const myDept = (me?.department_id || ctx.department || "").toLowerCase();
-  const deptUserIds = new Set(usersRaw.filter((u) => myDept && (u.department_id || "").toLowerCase() === myDept).map((u) => u.id));
+  // แผนกของฉัน (รวมหน่วยย่อยใต้แผนก — กฎเดียวกับสิทธิ์ DEPT): คนในขอบเขต + task ที่ยังไม่มีผู้รับของโปรเจกต์ในขอบเขต + งานของตัวเอง
+  const myScope = await myDepartmentScope(ctx);
+  const deptUserIds = new Set(usersRaw.filter((u) => myScope.has((u.department_id || "").toLowerCase())).map((u) => u.id));
   if (ctx.id) deptUserIds.add(ctx.id);
   const projectDepts = new Map(
     projectsRaw.map((p) => [p.id, projectDepartmentCodes(p, departments).map((d) => d.toLowerCase())])
@@ -73,7 +74,7 @@ export default async function WeeklyPage({
   const inMyTeam = (t: (typeof tasksRaw)[number]) => {
     const ids = String(t.assignee_id || "").split(",").map((x) => x.trim()).filter(Boolean);
     if (ids.length) return ids.some((id) => deptUserIds.has(id));
-    return !!myDept && (projectDepts.get(t.project_id) || []).includes(myDept);
+    return (projectDepts.get(t.project_id) || []).some((d) => myScope.has(d));
   };
 
   const tasks: BoardTask[] = tasksRaw

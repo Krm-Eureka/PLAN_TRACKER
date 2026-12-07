@@ -1,8 +1,9 @@
+import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
+import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes, isActiveContext, canViewReports, myDepartmentScope } from "@/lib/permissions";
 import { ReportDeptSelect } from "@/components/reports/ReportDeptSelect";
 import Link from "next/link";
 import { ExportDepartmentPDFButton } from "@/components/projects/ExportDepartmentPDFButton";
@@ -22,9 +23,9 @@ export const dynamic = 'force-dynamic';
  * Owner departments such as Project Control track everything; other departments
  * see their share through task assignments.
  */
-function scopeForDept(code: string, projects: any[], allTasks: any[], users: any[]) {
-  const members = new Set(users.filter((u: any) => String(u.department_id || "").toLowerCase() === code).map((u: any) => String(u.id)));
-  const owned = new Set(projects.filter((p: any) => (p._deptCodes as string[]).includes(code)).map((p: any) => String(p.id)));
+function scopeForDept(codes: Set<string>, projects: any[], allTasks: any[], users: any[]) {
+  const members = new Set(users.filter((u: any) => codes.has(String(u.department_id || "").toLowerCase())).map((u: any) => String(u.id)));
+  const owned = new Set(projects.filter((p: any) => (p._deptCodes as string[]).some((c) => codes.has(c))).map((p: any) => String(p.id)));
   const visible = new Set(projects.map((p: any) => String(p.id)));
   const isMine = (t: any) => String(t.assignee_id || "").split(",").some((id: string) => members.has(id.trim()));
   const tasks = allTasks.filter((t: any) => t.project_id && visible.has(t.project_id) && (owned.has(t.project_id) || isMine(t)));
@@ -38,6 +39,8 @@ export default async function ReportsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const ctx = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
   const sp = await searchParams;
 
   if (!ctx?.email) {
@@ -48,11 +51,8 @@ export default async function ReportsPage({
     );
   }
 
-  const isManagerOrHigher = ctx.isAdmin ||
-    (ctx.role_system || "").toLowerCase().includes("manager") ||
-    (ctx.role_system || "").toLowerCase().includes("md") ||
-    (ctx.role_system || "").toLowerCase().includes("director") ||
-    (ctx.role_system || "").toLowerCase().includes("supervisor");
+  // สิทธิ์จากตาราง Role (ไม่เดาจากชื่อ role)
+  const isManagerOrHigher = await canViewReports(ctx);
 
   if (!isManagerOrHigher) {
     return (
@@ -61,7 +61,7 @@ export default async function ReportsPage({
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
             <h2 className="text-xl font-bold text-slate-800 mb-2">Access Denied</h2>
-            <p className="text-slate-600">The Reports dashboard is restricted to Managers, Supervisors, and Directors.</p>
+            <p className="text-slate-600">The Reports dashboard is for roles that can see the whole organization or edit department projects.</p>
           </CardContent>
         </Card>
       </div>
@@ -129,7 +129,10 @@ export default async function ReportsPage({
       const ids = new Set(accessible.map((p: any) => String(p.id)));
       tasks = allTasks.filter((t: any) => t.project_id && ids.has(t.project_id));
     } else {
-      const scoped = scopeForDept(selected, accessible, allTasks, rawUsers);
+      // แผนกของตัวเอง = แผนก + หน่วยย่อยใต้แผนก (myDepartmentScope) · แผนกที่เลือกดู = แผนกนั้น
+      const codes = selected === myDept ? await myDepartmentScope(ctx) : new Set([selected]);
+      if (codes.size === 0 && selected) codes.add(selected);
+      const scoped = scopeForDept(codes, accessible, allTasks, rawUsers);
       filteredProjects = scoped.projects;
       tasks = scoped.tasks;
     }
@@ -147,7 +150,7 @@ export default async function ReportsPage({
     ? departments
         .map(d => {
           const code = String(d.department_id).toLowerCase();
-          const { projects: ps, tasks: ts } = scopeForDept(code, accessible, allTasks, rawUsers);
+          const { projects: ps, tasks: ts } = scopeForDept(new Set([code]), accessible, allTasks, rawUsers);
           let open = 0, overdue = 0;
           for (const t of ts) {
             const cat = getTaskReportCategory(t as any);

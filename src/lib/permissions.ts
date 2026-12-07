@@ -63,10 +63,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   }
 
   if (fresh === null) {
-    // ไม่มีบัญชีในระบบ (ยังไม่ลงทะเบียน หรือถูกลบ) → ไม่มีสิทธิ์
+    // ไม่มีบัญชีในระบบ (ยังไม่ลงทะเบียน หรือถูกลบ) → ไม่มีสิทธิ์ และไม่ส่ง Google token ต่อ
     return {
       id: "",
-      token,
+      token: "",
       email: session.user.email,
       name_en: session.user.name || "",
       name_th: "",
@@ -77,9 +77,11 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   }
 
   const role = fresh ? fresh.role_system || "member" : session.role_system || PENDING_ROLE;
+  const id = fresh?.id || session.id || "";
   return {
-    id: fresh?.id || session.id || "",
-    token,
+    id,
+    // บัญชีที่ยังไม่ active ไม่ได้ Google token (กันเรียก Gmail/Chat/Calendar แทนผู้ใช้)
+    token: isActiveAccount(id, role) ? token : "",
     email: session.user.email,
     name_en: fresh?.name_en || session.name_en || session.user.name || "",
     name_th: fresh?.name_th || session.name_th || "",
@@ -355,6 +357,16 @@ async function scopeForDept(raw: string): Promise<Set<string>> {
 }
 
 /**
+ * ดูหน้า Reports ได้: เห็นทั้งองค์กร (view_scope GLOBAL) หรือแก้โปรเจกต์ระดับแผนกขึ้นไป (project_edit_scope DEPT/GLOBAL)
+ * — แทนการเดาจากชื่อ role ("manager", "md", ...) ซึ่งเปลี่ยนชื่อ role แล้วสิทธิ์เพี้ยน
+ */
+export async function canViewReports(ctx: SessionContext | null | undefined): Promise<boolean> {
+  if (!isActiveContext(ctx)) return false;
+  const perms = await getRolePermissions(ctx);
+  return perms.viewScope === "GLOBAL" || perms.projectEditScope === "GLOBAL" || perms.projectEditScope === "DEPT";
+}
+
+/**
  * ขอบเขตแผนกของผู้ใช้ (ใช้กับ scope DEPT): แผนกของตัวเอง + หน่วยย่อยทุกชั้นใต้แผนก
  * เช่น หัวหน้าแผนกเห็น/แก้งานของทีมย่อยใต้แผนกได้
  */
@@ -531,7 +543,7 @@ export async function canEditProject(ctx: SessionContext, project: ProjectPermis
  * (ตาราง ProjectManager + manager_id เดิม ซึ่งข้อมูลเก่าบางแถวเก็บเป็นอีเมล)
  */
 export async function isProjectManager(ctx: SessionContext, project: ProjectPermissionInput | null | undefined): Promise<boolean> {
-  if (!project) return false;
+  if (!project || !isActiveAccount(ctx.id, ctx.role_system)) return false;
   let row = project;
   if (project.id && !Array.isArray(project.managers)) {
     row =

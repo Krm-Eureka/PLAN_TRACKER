@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions } from "@/lib/permissions";
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { safeErrorMessage } from "@/lib/apiError";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 // คำนวณสถานะ/progress ของทุกโปรเจกต์ใหม่จาก task (ใช้แก้ข้อมูลเก่าที่ไม่ตรง)
 // เฉพาะผู้มีสิทธิ์แก้โปรเจกต์ระดับ GLOBAL
@@ -30,6 +31,7 @@ export async function POST() {
       .filter((p) => (prev.get(p.id) || "") !== (p.status || ""))
       .map((p) => ({ project_code: p.project_code, from: prev.get(p.id) || "", to: p.status || "" }));
 
+    invalidateDataCache("projects", "tasks");
     revalidatePath("/projects");
     revalidatePath("/");
     return NextResponse.json({ status: "success", data: { checked: before.length, changed } });

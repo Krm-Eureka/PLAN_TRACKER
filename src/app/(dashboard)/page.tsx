@@ -1,4 +1,4 @@
-import { getSessionContext, getProjectAccess, getRolePermissions, myDepartmentScope } from "@/lib/permissions";
+import { getSessionContext, getProjectAccess, getRolePermissions, myDepartmentScope, isActiveContext } from "@/lib/permissions";
 import dynamic from "next/dynamic"
 import { StatCards } from "@/components/dashboard/StatCards"
 
@@ -20,6 +20,8 @@ import { buildDashboardTaskStats, workloadKey, DashboardTaskStats } from "@/util
 
 export default async function Dashboard() {
   const session = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (session && !isActiveContext(session)) return null;
   const token = session?.token;
   const userEmail = session?.email;
 
@@ -37,7 +39,8 @@ export default async function Dashboard() {
   let logs: any[] = [];
 
   try {
-    if (token) {
+    // ดึงข้อมูลเฉพาะบัญชีที่ active (เดิมเช็คแค่มี Google token)
+    if (isActiveContext(session)) {
       // task: ดึงทุกแถว (คอลัมน์เท่าที่ใช้) เพื่อให้ตัวเลขทุกกล่องนับครบ — ไม่ใช้ fetchRecentTasks (take: 100) แล้ว
       const [taskRows, projectsRes, usersRes, plansRes, logsRes, departments] = await Promise.all([
         fetchDashboardTaskRows(),
@@ -88,8 +91,11 @@ export default async function Dashboard() {
 
       // Resolve department names
       const deptMap: Record<string, string> = {};
-      (departments || []).forEach((d: { id: string; name?: string | null }) => {
-        if (d.id && d.name) deptMap[d.id] = d.name;
+      // ผู้ใช้อ้างแผนกได้ทั้ง id (uuid) และรหัสแผนก (department_id เช่น "IT") — map ทั้งสองแบบ
+      (departments || []).forEach((d: { id: string; name?: string | null; department_id?: string | null }) => {
+        if (!d.name) return;
+        if (d.id) deptMap[d.id] = d.name;
+        if (d.department_id) deptMap[d.department_id] = d.name;
       });
 
       if (userEmail) {

@@ -52,6 +52,8 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 vi.mock("@/lib/permissions", () => ({
+  // บัญชีในเทสต์นี้ active เสมอ
+  isActiveContext: vi.fn((c: unknown) => Boolean(c)),
   filterProjectsByDepartment: vi.fn(async (ctx: any, projects: any[]) =>
     ctx.department === "AS" || ctx.isAdmin ? projects : []
   ),
@@ -416,5 +418,20 @@ describe("activity log (phase 8)", () => {
         details: expect.objectContaining({ status: { from: "Open", to: "In Progress" } }),
       })
     );
+  });
+});
+
+describe("createProjectIssue rejects inactive accounts", () => {
+  it("pending / unregistered accounts get 403 before any lookup or write", async () => {
+    const { isActiveContext } = await import("@/lib/permissions");
+    vi.mocked(isActiveContext).mockReturnValueOnce(false);
+    const res = await createProjectIssue({
+      ctx: { ...asUserCtx, role_system: "pending" },
+      projectIdOrCode: "26M018",
+      description: "x",
+      source: "WEB",
+    });
+    expect(res).toMatchObject({ ok: false, status: 403 });
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });

@@ -1,16 +1,16 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
-import { filterProjectsByDepartment, filterByDepartment, getSessionContext } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { getSessionContext } from "@/lib/permissions";
+import { denyInactive } from "@/lib/adminGuard";
+import { searchVisible } from "@/lib/searchService";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await getSessionContext();
-    
-    if (!ctx) {
-      return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
-    }
+    const denied = denyInactive(ctx);
+    // denyInactive คืนค่าเสมอเมื่อไม่มี session (401)
+    if (denied || !ctx) return denied as NextResponse;
 
     const { searchParams } = new URL(req.url);
     const query = (searchParams.get("q") || "").toLowerCase().trim();
@@ -21,31 +21,15 @@ export async function GET(req: NextRequest) {
     const limited = await enforceRateLimit("search", ctx.id);
     if (limited) return limited;
 
-    // ค้นในฐานข้อมูลโดยตรง ดึงมาแค่ไม่กี่แถว (ไม่โหลดทุกโปรเจกต์/ทุก task ทุกครั้งที่พิมพ์)
-    const like = { contains: query, mode: "insensitive" as const };
-    const [projectsData, tasksData] = await Promise.all([
-      prisma.project.findMany({
-        where: { OR: [{ project_name: like }, { project_code: like }, { client_name: like }, { status: like }] },
-        orderBy: { created_at: "desc" },
-        take: 30,
-      }),
-      prisma.task.findMany({
-        where: { OR: [{ task_name: like }, { description: like }, { status: like }] },
-        orderBy: { created_at: "desc" },
-        take: 60,
-      }),
-    ]);
+    // สิทธิ์อยู่ใน where ก่อน take แล้วตรวจซ้ำด้วยกฎเดิม (lib/searchService.ts)
+    const { projects, tasks } = await searchVisible(ctx, query);
 
-    // Apply permissions แล้วตัดเหลือ 5 รายการ
-    const matchedProjects = (await filterProjectsByDepartment(ctx, projectsData)).slice(0, 5);
-    const matchedTasks = (await filterByDepartment(ctx, tasksData, (t: any) => t.assignee_id || t.assignee_name || "")).slice(0, 5);
-
-    return NextResponse.json({ 
-      status: "success", 
-      data: { 
-        projects: matchedProjects,
-        tasks: matchedTasks
-      } 
+    return NextResponse.json({
+      status: "success",
+      data: {
+        projects,
+        tasks,
+      },
     });
   } catch (error: unknown) {
     const err = error as Error;

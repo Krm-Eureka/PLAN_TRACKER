@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/permissions";
 import { updateTaskStatusCore } from "@/lib/taskStatusService";
+import { invalidateDataCache } from "@/lib/dataCache";
 
 export async function PUT(req: NextRequest) {
   try {
@@ -32,6 +33,7 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    invalidateDataCache("tasks", "projects");
     revalidatePath('/tasks');
     revalidatePath('/projects');
     revalidatePath('/weekly');

@@ -10,7 +10,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 | 3 | Saved views & URL filters | Done | #30, #31 |
 | 4 | Project templates | Done | #32, #33 |
 | 5 | Baseline | Done | #38 |
-| 6 | Task dependencies | PR open — apply `9h_task_dependencies` on production before merge | — |
+| 6 | Task dependencies | Done | #40 |
 
 ## What was built vs. the original plan
 - **Phase 3:** private and organization-wide saved views on Projects, Tasks, Issue Log, Timeline, Calendar and Activity log. No system preset views.
@@ -32,4 +32,3 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 - Rate limiting on risky endpoints (needs a shared store on Vercel: DB table or Upstash).
 - E2E mode mocks some Prisma reads (`src/lib/prisma.ts`).
 - Migration `9b_drop_legacy_org_columns` is pending on production.
-- Migration `9h_task_dependencies` must be applied on production before the Phase 6 PR is merged.

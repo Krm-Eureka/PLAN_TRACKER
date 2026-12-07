@@ -69,7 +69,8 @@ test.describe('Org Chart UI', () => {
 
     const review = page.getByRole('dialog', { name: /Review 1 change/ });
     await expect(review.getByText(name)).toBeVisible();
-    await expect(review.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    // เหตุผลไม่บังคับ — กดบันทึกได้ทันที (ใส่ไว้เพื่อให้ตรวจใน log ได้)
+    await expect(review.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     await review.getByLabel(/Reason/).fill('e2e: add a team');
     await review.getByRole('button', { name: 'Save changes' }).click();
 
@@ -118,5 +119,68 @@ test.describe('Org Chart UI', () => {
     const it = nodes.find((n: { name: string }) => n.name === 'IT');
     expect(typeof it.layout_x).toBe('number');
     expect(typeof it.layout_y).toBe('number');
+  });
+
+  test('people view: capsules, list layout and the detail drawer', async ({ page }) => {
+    await page.goto('/org?view=people&dept=dept-1');
+    await expect(page.getByTestId('org-people-canvas')).toBeVisible();
+    await expect(page.getByTestId('org-personcard-test-admin-id')).toBeVisible();
+    await page.getByTestId('org-personcard-test-admin-id').click();
+    const drawer = page.getByTestId('org-person-drawer');
+    await expect(drawer.getByText('admin@test.com')).toBeVisible();
+    await expect(drawer.getByTestId('org-person-edit')).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(page.getByTestId('org-personrow-test-admin-id')).toBeVisible();
+  });
+
+  test('people view: set a rank and a supervisor, review and save', async ({ page }) => {
+    test.skip(!process.env.CI, 'writes to the database — CI only');
+    await page.goto('/org?view=people&dept=dept-1');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByTestId('org-unassigned')).toBeVisible();
+
+    await page.getByTestId('org-personcard-test-admin-id').click();
+    const drawer = page.getByTestId('org-person-drawer');
+    await drawer.getByLabel('Rank').selectOption('MANAGER');
+    await drawer.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByTestId('org-personcard-e2e-member-1').click();
+    await drawer.getByLabel('Supervisor').selectOption('test-admin-id');
+    await drawer.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByRole('button', { name: /Review & save \(2\)/ }).click();
+    const review = page.getByRole('dialog', { name: /Review 2 changes/ });
+    await expect(review.getByTestId('org-change-counts')).toBeVisible();
+    await review.getByRole('button', { name: 'Save changes' }).click();
+    await expect(review).toHaveCount(0);
+
+    const { people } = await (await page.request.get('/api/org')).json();
+    const byId = new Map(people.map((p: { id: string }) => [p.id, p]));
+    expect(byId.get('test-admin-id')).toMatchObject({ org_rank: 'MANAGER' });
+    expect(byId.get('e2e-member-1')).toMatchObject({ supervisor_id: 'test-admin-id' });
+
+    // คืนค่าเดิม
+    const restore = await page.request.post('/api/org/changes', {
+      data: {
+        reason: 'e2e: restore',
+        ops: [
+          { op: 'set_supervisor', user_id: 'e2e-member-1', supervisor_id: null },
+          { op: 'set_rank', user_id: 'test-admin-id', org_rank: 'MEMBER' },
+        ],
+      },
+    });
+    expect(restore.status()).toBe(200);
+  });
+
+  test('chart boxes link to the people view', async ({ page }) => {
+    await page.goto('/org?view=chart');
+    // มีกล่องเดียวบนผัง → fitView ซูมจน MiniMap ทับปุ่ม; กดด้วยคีย์บอร์ดแทนการคลิก
+    const link = page.getByRole('button', { name: 'View people in IT' });
+    await link.focus();
+    await link.press('Enter');
+    await expect(page).toHaveURL(/view=people/);
+    await expect(page.getByTestId('org-people-canvas')).toBeVisible();
   });
 });

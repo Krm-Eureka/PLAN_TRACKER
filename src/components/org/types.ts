@@ -1,4 +1,4 @@
-import type { OrgNodeType } from "@/constants/org";
+import type { OrgNodeType, OrgRank } from "@/constants/org";
 import type { OrgState } from "@/utils/orgChanges";
 
 /** ผังจาก GET /api/org (ตรงกับ OrgView ใน src/lib/orgService.ts) */
@@ -15,7 +15,7 @@ export type OrgViewNode = {
   layout_x: number | null;
   layout_y: number | null;
   division_name: string | null;
-  stats: { people: number; active_projects: number };
+  stats: { people: number; active_projects: number; ranks: Record<OrgRank, number> };
 };
 
 export type OrgViewPerson = {
@@ -27,6 +27,9 @@ export type OrgViewPerson = {
   department_id: string | null;
   color: string | null;
   active: boolean;
+  /** ผังบุคลากร (แสดงผลเท่านั้น) */
+  org_rank: OrgRank;
+  supervisor_id: string | null;
   updated_at: string;
 };
 
@@ -61,6 +64,8 @@ export function toOrgState(view: OrgViewData): OrgState {
       name: personDisplayName(p),
       department_id: p.department_id,
       active: p.active,
+      org_rank: p.org_rank,
+      supervisor_id: p.supervisor_id,
       updated_at: p.updated_at,
     })),
     projectLinks: view.projectLinks,

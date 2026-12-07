@@ -33,6 +33,8 @@ const person = (id: string, dept: string | null, over: Partial<OrgPerson> = {}):
   name: `Person ${id}`,
   department_id: dept,
   active: true,
+  org_rank: "MEMBER",
+  supervisor_id: null,
   updated_at: T0,
   ...over,
 });

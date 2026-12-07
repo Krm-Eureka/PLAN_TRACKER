@@ -20,7 +20,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { FolderKanban, Pencil, Users } from "lucide-react";
-import { ASSIGNABLE_NODE_TYPES, ORG_NODE_LABEL } from "@/constants/org";
+import { ASSIGNABLE_NODE_TYPES, ORG_NODE_LABEL, ORG_RANKS, ORG_RANK_SHORT, type OrgRank } from "@/constants/org";
 import { showToast } from "@/utils/toast";
 import { ORG_BOX, connectionProblem, resolveLayout } from "@/utils/orgLayout";
 import type { OrgNode, OrgPosition, OrgState } from "@/utils/orgChanges";
@@ -47,7 +47,7 @@ type OrgFlowData = {
   node: OrgNode;
   headName: string | null;
   members: OrgViewPerson[];
-  stats: { people: number; active_projects: number } | undefined;
+  stats: OrgBoxStats | undefined;
   editing: boolean;
   highlighted: boolean;
   dimmed: boolean;
@@ -55,11 +55,19 @@ type OrgFlowData = {
   expanded: boolean;
   onToggle: (id: string) => void;
   onEdit: (id: string) => void;
+  onOpenPeople?: (id: string) => void;
 };
+type OrgBoxStats = { people: number; active_projects: number; ranks?: Record<OrgRank, number> };
 type OrgFlowNode = Node<OrgFlowData, "org">;
 
 const OrgBox = memo(function OrgBox({ data }: NodeProps<OrgFlowNode>) {
-  const { node: n, headName, members, stats, editing, highlighted, dimmed, hasIssue, expanded, onToggle, onEdit } = data;
+  const { node: n, headName, members, stats, editing, highlighted, dimmed, hasIssue, expanded, onToggle, onEdit, onOpenPeople } = data;
+  // จำนวนคนแต่ละระดับ (ไม่นับ Manager ซึ่งแสดงเป็นหัวหน้าแล้ว) เช่น "Asst 1 · TL 3 · Member 12"
+  const rankLine = stats?.ranks
+    ? ORG_RANKS.filter((r) => r !== "MANAGER" && stats.ranks![r] > 0)
+        .map((r) => `${ORG_RANK_SHORT[r]} ${stats.ranks![r]}`)
+        .join(" · ")
+    : "";
   const dnd = useContext(PeopleDragContext);
   const assignable = ASSIGNABLE_NODE_TYPES.includes(n.node_type);
   const isDropTarget = !!dnd.drag && dnd.drag.over === n.department_id;
@@ -105,6 +113,21 @@ const OrgBox = memo(function OrgBox({ data }: NodeProps<OrgFlowNode>) {
             </button>
           )}
         </div>
+        {assignable && (rankLine || onOpenPeople) && (
+          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            {rankLine && <span className="truncate" data-testid={`org-ranks-${n.name}`}>{rankLine}</span>}
+            {onOpenPeople && (
+              <button
+                type="button"
+                className="nodrag ml-auto shrink-0 font-medium text-emerald-700 hover:underline"
+                onClick={() => onOpenPeople(n.department_id)}
+                aria-label={`View people in ${n.name}`}
+              >
+                View people →
+              </button>
+            )}
+          </div>
+        )}
         {assignable && expanded && (
           <ul className="nodrag nowheel max-h-48 space-y-1 overflow-y-auto pt-1">
             {members.map((p) => (
@@ -135,7 +158,7 @@ const nodeTypes = { org: OrgBox };
 export type OrgCanvasProps = {
   state: OrgState;
   people: OrgViewPerson[];
-  stats: Record<string, { people: number; active_projects: number }>;
+  stats: Record<string, OrgBoxStats>;
   editing: boolean;
   query: string;
   highlight: Set<string>;
@@ -143,9 +166,11 @@ export type OrgCanvasProps = {
   onSetParent: (childId: string, parentId: string | null) => void;
   onMoveNodes: (positions: OrgPosition[]) => void;
   onMovePerson: (userId: string, toDepartmentId: string) => void;
+  /** เปิดผังบุคลากรของแผนกนี้ */
+  onOpenPeople?: (departmentId: string) => void;
 };
 
-function OrgCanvasInner({ state, people, stats, editing, query, highlight, onEditNode, onSetParent, onMoveNodes, onMovePerson }: OrgCanvasProps) {
+function OrgCanvasInner({ state, people, stats, editing, query, highlight, onEditNode, onSetParent, onMoveNodes, onMovePerson, onOpenPeople }: OrgCanvasProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<PersonDrag | null>(null);
   const dragRef = useRef<PersonDrag | null>(null);
@@ -206,9 +231,10 @@ function OrgCanvasInner({ state, people, stats, editing, query, highlight, onEdi
         expanded: expanded.has(n.department_id),
         onToggle: toggle,
         onEdit: onEditNode,
+        onOpenPeople,
       },
     }));
-  }, [state.nodes, editing, personById, membersOf, stats, matches, highlight, expanded, toggle, onEditNode]);
+  }, [state.nodes, editing, personById, membersOf, stats, matches, highlight, expanded, toggle, onEditNode, onOpenPeople]);
 
   // ตำแหน่งระหว่างลาก เก็บไว้ในเครื่องก่อน แล้วค่อยส่งเข้า draft ตอนปล่อย
   const [nodes, setNodes] = useState<OrgFlowNode[]>(computed);

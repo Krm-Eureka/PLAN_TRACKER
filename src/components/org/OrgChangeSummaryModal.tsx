@@ -7,9 +7,16 @@ import { useEscapeToClose } from "@/hooks/useEscapeToClose";
 import { formatAuditValue } from "@/components/shared/DiffViewer";
 import { ORG_REASON_MAX } from "@/constants/org";
 import type { OrgChange } from "@/utils/orgChanges";
-import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 
-/** สรุปการเปลี่ยนแปลงก่อนบันทึก + บังคับกรอกเหตุผล (เก็บใน Audit Trail) */
+/** กลุ่มสรุปด้านบน (ผังบุคลากร) */
+const SUMMARY: { kind: OrgChange["kind"]; label: (n: number) => string }[] = [
+  { kind: "rank_changed", label: (n) => `${n} rank change${n === 1 ? "" : "s"}` },
+  { kind: "supervisor_changed", label: (n) => `${n} reporting line change${n === 1 ? "" : "s"}` },
+  { kind: "supervisor_cleared", label: (n) => `${n} supervisor${n === 1 ? "" : "s"} cleared by a department move` },
+  { kind: "person_moved", label: (n) => `${n} ${n === 1 ? "person" : "people"} moved to another unit` },
+];
+
+/** สรุปการเปลี่ยนแปลงก่อนบันทึก + เหตุผล (ไม่บังคับ เก็บใน Audit Trail) */
 export function OrgChangeSummaryModal({
   changes,
   saving,
@@ -25,7 +32,8 @@ export function OrgChangeSummaryModal({
 }) {
   useEscapeToClose(!saving, onClose);
   const [reason, setReason] = useState("");
-  const ok = reason.trim().length >= 3 && !saving;
+  const ok = !saving;
+  const counts = SUMMARY.map((s) => ({ ...s, n: changes.filter((c) => c.kind === s.kind).length })).filter((s) => s.n > 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="org-summary-title">
@@ -39,6 +47,18 @@ export function OrgChangeSummaryModal({
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-3">
+          {counts.length > 0 && (
+            <ul className="mb-3 flex flex-wrap gap-1.5" data-testid="org-change-counts">
+              {counts.map((s) => (
+                <li
+                  key={s.kind}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.kind === "supervisor_cleared" ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-slate-100 text-slate-700"}`}
+                >
+                  {s.label(s.n)}
+                </li>
+              ))}
+            </ul>
+          )}
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-slate-500">
               <tr>
@@ -49,7 +69,7 @@ export function OrgChangeSummaryModal({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {changes.map((c, i) => (
-                <tr key={`${c.id}-${c.field}-${i}`} className="align-top">
+                <tr key={`${c.id}-${c.field}-${i}`} className={`align-top ${c.kind === "supervisor_cleared" ? "bg-amber-50/60" : ""}`}>
                   <td className="py-1.5 pr-2">
                     <div className="font-medium text-slate-800">{c.subject}</div>
                     <div className="text-[11px] text-slate-400">{c.kind === "node_created" ? "new unit" : c.field}</div>
@@ -63,7 +83,7 @@ export function OrgChangeSummaryModal({
         </div>
         <div className="space-y-2 border-t border-slate-100 px-5 py-3">
           <label className="block space-y-1 text-xs text-slate-500">
-            <span>Reason <RequiredMark /> (saved in the activity log, at least 3 characters)</span>
+            <span>Reason (optional, saved in the activity log)</span>
             <textarea
               rows={2}
               value={reason}
@@ -75,7 +95,6 @@ export function OrgChangeSummaryModal({
           </label>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2">
-            <RequiredHint show={reason.trim().length < 3} className="mr-auto self-center" />
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Back</Button>
             <Button type="button" onClick={() => onConfirm(reason.trim())} disabled={!ok} className="bg-emerald-600 text-white hover:bg-emerald-700">
               {saving ? "Saving…" : "Save changes"}

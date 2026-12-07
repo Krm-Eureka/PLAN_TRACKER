@@ -69,6 +69,15 @@ describe("cascadeDates", () => {
     ]);
   });
 
+  it("only moves the tasks the user picked; later tasks follow the unpicked task's old dates", () => {
+    const tasks = [task("a", "2027-01-01", "2027-01-05"), task("b", "2027-01-06", "2027-01-08"), task("c", "2027-01-09", "2027-01-09")];
+    const deps = [dep("1", "a", "b"), dep("2", "b", "c")];
+    const next = { start_date: "2027-01-03", due_date: "2027-01-07" };
+    expect(cascadeDates(tasks, deps, "a", next, undefined, new Set()).moves).toEqual([]);
+    expect(cascadeDates(tasks, deps, "a", next, undefined, new Set(["c"])).moves).toEqual([]);
+    expect(cascadeDates(tasks, deps, "a", next, undefined, new Set(["b"])).moves.map((m) => m.task_id)).toEqual(["b"]);
+  });
+
   it("never pulls tasks earlier", () => {
     const tasks = [task("a", "2027-01-01", "2027-01-05"), task("b", "2027-01-10", "2027-01-12")];
     expect(cascadeDates(tasks, [dep("1", "a", "b")], "a", { start_date: "2027-01-01", due_date: "2027-01-02" }).moves).toEqual([]);

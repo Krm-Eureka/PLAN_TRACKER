@@ -210,11 +210,11 @@ export async function deleteDependency(ctx: SessionContext, id: string): Promise
   return { ok: true, data: { id } };
 }
 
-type Proposal = { task_id: string; start_date: string; due_date: string };
+type Proposal = { task_id: string; start_date: string; due_date: string; only?: readonly string[] };
 
 async function computeCascade(db: Db, ctx: SessionContext, task: TaskRow, project: ProjectRow, next: Proposal) {
   const { tasks, deps } = await loadGraph(db, task.project_id);
-  const r = cascadeDates(tasks.map(toDepTask), deps.map(toEdge), task.id, next);
+  const r = cascadeDates(tasks.map(toDepTask), deps.map(toEdge), task.id, next, undefined, next.only ? new Set(next.only) : undefined);
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const forbidden: CascadePreviewDto["forbidden"] = [];
   for (const mv of r.moves) {
@@ -224,7 +224,7 @@ async function computeCascade(db: Db, ctx: SessionContext, task: TaskRow, projec
   return { ...r, forbidden };
 }
 
-/** dry-run: ถ้างานนี้ได้วันใหม่ งานไหนต้องเลื่อนตาม (ยังไม่บันทึก) */
+/** dry-run: ถ้างานนี้ได้วันใหม่ งานไหนต้องเลื่อนตาม (ยังไม่บันทึก) · only = เฉพาะงานที่ผู้ใช้ติ๊กเลือก (ไม่ส่ง = รายชื่อทั้งหมดที่เลื่อนได้) */
 export async function previewCascade(ctx: SessionContext, input: Proposal): Promise<DepResult<CascadePreviewDto & { signature: string }>> {
   if (!isActiveContext(ctx)) return fail(403, "Forbidden");
   const m = await managedTask(ctx, input.task_id);
@@ -237,17 +237,17 @@ export async function previewCascade(ctx: SessionContext, input: Proposal): Prom
 
 /**
  * เลื่อนงานที่รองานนี้ตามวันที่ "บันทึกแล้ว" ของงานนี้ (หน้าเว็บบันทึกวันของงานนี้ผ่านช่องทางเดิมก่อน)
- * signature ต้องตรงกับผล preview ไม่งั้น 409
+ * เลื่อนเฉพาะงานที่ผู้ใช้เลือก (only) · signature ต้องตรงกับผล preview ที่ใช้ only ชุดเดียวกัน ไม่งั้น 409
  */
 export async function applyCascade(
   ctx: SessionContext,
-  input: { task_id: string; signature: string; reason?: string | null }
+  input: { task_id: string; only: readonly string[]; signature: string; reason?: string | null }
 ): Promise<DepResult<{ moved: number }>> {
   if (!isActiveContext(ctx)) return fail(403, "Forbidden");
   const m = await managedTask(ctx, input.task_id);
   if (!m.ok) return m;
   const { task, project } = m.data;
-  const next = { task_id: task.id, start_date: toYMD(task.start_date), due_date: toYMD(task.due_date) };
+  const next = { task_id: task.id, start_date: toYMD(task.start_date), due_date: toYMD(task.due_date), only: input.only };
   if (!next.start_date || !next.due_date) return fail(400, "This task has no dates to follow");
 
   const r = await prisma.$transaction(async (tx) => {
@@ -275,7 +275,7 @@ export async function applyCascade(
       before: Object.fromEntries(r.data.moves.map((mv) => [mv.task_name, `${mv.from_start} → ${mv.from_due}`])),
       after: Object.fromEntries(r.data.moves.map((mv) => [mv.task_name, `${mv.to_start} → ${mv.to_due}`])),
       changed_fields: r.data.moves.map((mv) => mv.task_name),
-      meta: { moved: r.data.moves.length, blocked_finished: r.data.blocked_finished.length, task_ids: r.data.moves.map((mv) => mv.task_id) },
+      meta: { moved: r.data.moves.length, selected: input.only.length, blocked_finished: r.data.blocked_finished.length, task_ids: r.data.moves.map((mv) => mv.task_id) },
     },
   });
   return { ok: true, data: { moved: r.data.moves.length } };

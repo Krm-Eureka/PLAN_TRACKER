@@ -101,13 +101,15 @@ export type CascadeResult = {
  * - คงความยาวงานเดิม · งานที่ต้องรอหลายทางใช้ค่าที่ช้าที่สุด
  * - งานที่จบแล้วไม่เลื่อน (รายงานใน blocked_finished) · งานไม่มีวันที่ข้าม
  * - ไม่แตะ baseline · moves ไม่รวมงาน changedId เอง
+ * - only: เลื่อนเฉพาะงานที่ผู้ใช้เลือก งานอื่นอยู่ที่เดิม
  */
 export function cascadeDates(
   tasks: readonly DepTask[],
   deps: readonly DepEdge[],
   changedId: string,
   next: { start_date: string; due_date: string },
-  max = DEPENDENCY_CASCADE_MAX
+  max = DEPENDENCY_CASCADE_MAX,
+  only?: ReadonlySet<string>
 ): CascadeResult {
   const dates = new Map(tasks.map((t) => [t.id, { start: toYMD(t.start_date), due: toYMD(t.due_date) }]));
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -167,6 +169,8 @@ export function cascadeDates(
       blocked.push({ task_id: id, task_name: t.task_name });
       continue;
     }
+    // ผู้ใช้เลือกเองว่าจะเลื่อนงานไหน: งานที่ไม่ได้เลือกอยู่ที่เดิม (งานถัดไปคำนวณจากวันเดิมของมัน)
+    if (only && !only.has(id)) continue;
     if (moves.length >= max) {
       truncated = true;
       break;

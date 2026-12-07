@@ -24,7 +24,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 ## Phase 6 — Task dependencies (built)
 - Table `TaskDependency` (`FS | SS`, `lag_days` −30…365 calendar days), same project only, no self link, unique pair. A DB trigger blocks cycles and cross-project links; CHECK covers type/lag; RLS on.
 - Links are edited in the task form ("Depends on"). Parent tasks can be linked except to their own subtasks. Templates do not store links.
-- After saving new dates (task form or Gantt drag) a preview offers "Shift N task(s)" (forward only; Done/Cancel tasks, undated tasks and baselines never move; max 400 moves). The server recomputes under a per-project advisory lock and returns 409 if the plan changed. One audit row `SHIFT FOLLOWING TASKS` on the changed task.
+- After saving new dates (task form or Gantt drag) a dialog lists the linked tasks that now start too early. Nothing moves on its own: the user ticks the tasks to shift (forward only; Done/Cancel tasks, undated tasks and baselines never move; max 400 moves). The server recomputes under a per-project advisory lock and returns 409 if the plan changed. One audit row `SHIFT FOLLOWING TASKS` on the changed task.
 - Gantt arrows (toggle "Links"), conflict bars in rose, tooltip "Waits on" / "Starts too early". Tasks page badges "Waiting on N" / "Date conflict".
 - Project reschedule shifts every task by the same number of days, so it cannot create new conflicts — no extra warning.
 

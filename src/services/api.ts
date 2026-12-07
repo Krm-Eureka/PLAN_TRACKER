@@ -112,11 +112,11 @@ export const deleteDependency = async (id: string) => {
   const res = await api.delete(`/api/tasks/dependencies/${encodeURIComponent(id)}`);
   return res.data;
 };
-export const previewCascade = async (payload: { task_id: string; start_date: string; due_date: string }) => {
+export const previewCascade = async (payload: { task_id: string; start_date: string; due_date: string; only?: string[] }) => {
   const res = await api.post('/api/tasks/dependencies/preview', payload);
   return res.data as import("@/constants/taskDependencies").CascadePreviewDto & { signature: string };
 };
-export const applyCascade = async (payload: { task_id: string; signature: string; reason?: string | null }) => {
+export const applyCascade = async (payload: { task_id: string; only: string[]; signature: string; reason?: string | null }) => {
   const res = await api.post('/api/tasks/dependencies/cascade', payload);
   return res.data as { moved: number };
 };

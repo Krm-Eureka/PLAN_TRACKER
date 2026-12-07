@@ -16,7 +16,7 @@ import {
   TEMPLATE_TASK_NAME_MAX,
 } from "@/constants/projectTemplates";
 import { TASK_TYPES } from "@/constants/taskTypes";
-import { DEPENDENCY_LAG_MAX, DEPENDENCY_LAG_MIN, DEPENDENCY_REASON_MAX, DEPENDENCY_TYPES } from "@/constants/taskDependencies";
+import { DEPENDENCY_CASCADE_MAX, DEPENDENCY_LAG_MAX, DEPENDENCY_LAG_MIN, DEPENDENCY_REASON_MAX, DEPENDENCY_TYPES } from "@/constants/taskDependencies";
 import { sanitizePhaseTags } from "@/constants/phaseTags";
 import { SAVED_VIEW_NAME_MAX, SAVED_VIEW_PAGES, SAVED_VIEW_QUERY_MAX, SAVED_VIEW_VISIBILITIES } from "@/constants/savedViews";
 import { BASELINE_REASON_MAX } from "@/constants/baseline";
@@ -522,9 +522,11 @@ export const cascadePreviewPayload = z.object({
   task_id: zId,
   start_date: zDate.refine((s) => s !== "", "Start date is required"),
   due_date: zDate.refine((s) => s !== "", "Due date is required"),
+  only: z.array(zId).max(DEPENDENCY_CASCADE_MAX).optional(),
 });
 export const cascadeApplyPayload = z.object({
   task_id: zId,
+  only: z.array(zId).min(1, "Choose at least one task to shift").max(DEPENDENCY_CASCADE_MAX),
   signature: z.string().max(40_000),
   reason: z.string().trim().max(DEPENDENCY_REASON_MAX, `Keep the reason under ${DEPENDENCY_REASON_MAX} characters`).nullish(),
 });

@@ -211,7 +211,7 @@ describe("preview and cascade", () => {
 
   it("cascade follows the saved dates, moves in one transaction, audits once, never touches baseline", async () => {
     tasks[0] = t("a", "2027-01-03", "2027-01-07");
-    const res = await cascadeRoute(json("/x", "POST", { task_id: "a", signature: "b:2027-01-08:2027-01-10", reason: "vendor late" }));
+    const res = await cascadeRoute(json("/x", "POST", { task_id: "a", only: ["b"], signature: "b:2027-01-08:2027-01-10", reason: "vendor late" }));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ moved: 1 });
     expect(h.db.task.update).toHaveBeenCalledTimes(1);
@@ -223,17 +223,36 @@ describe("preview and cascade", () => {
 
   it("cascade: 409 when the result differs from the preview, 403 when a task cannot be moved", async () => {
     tasks[0] = t("a", "2027-01-03", "2027-01-07");
-    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", signature: "b:2027-01-09:2027-01-11" }))).status).toBe(409);
+    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", only: ["b"], signature: "b:2027-01-09:2027-01-11" }))).status).toBe(409);
     h.canManage.mockImplementation(async (...a: unknown[]) => (a[1] as { id: string }).id !== "b");
-    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", signature: "b:2027-01-08:2027-01-10" }))).status).toBe(403);
+    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", only: ["b"], signature: "b:2027-01-08:2027-01-10" }))).status).toBe(403);
     expect(h.db.task.update).not.toHaveBeenCalled();
     expect(h.audit).not.toHaveBeenCalled();
   });
 
   it("cascade with nothing to move is a no-op", async () => {
-    const res = await cascadeRoute(json("/x", "POST", { task_id: "a", signature: "" }));
+    const res = await cascadeRoute(json("/x", "POST", { task_id: "a", only: ["b"], signature: "" }));
     expect(await res.json()).toMatchObject({ moved: 0 });
     expect(h.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("user picks which tasks shift", () => {
+  it("cascade requires at least one chosen task", async () => {
+    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", only: [], signature: "" }))).status).toBe(400);
+    expect((await cascadeRoute(json("/x", "POST", { task_id: "a", signature: "" }))).status).toBe(400);
+    expect(h.db.task.update).not.toHaveBeenCalled();
+  });
+
+  it("unchosen linked tasks stay; only the chosen one moves", async () => {
+    tasks = [t("a", "2027-01-03", "2027-01-07"), t("b", "2027-01-06", "2027-01-08"), t("c", "2027-01-06", "2027-01-06")];
+    deps = [d("d1", "a", "b"), d("d2", "a", "c")];
+    const preview = await (await previewRoute(json("/x", "POST", { task_id: "a", start_date: "2027-01-03", due_date: "2027-01-07", only: ["c"] }))).json();
+    expect(preview.moves.map((m: { task_id: string }) => m.task_id)).toEqual(["c"]);
+    const res = await cascadeRoute(json("/x", "POST", { task_id: "a", only: ["c"], signature: preview.signature }));
+    expect(await res.json()).toMatchObject({ moved: 1 });
+    expect(h.db.task.update).toHaveBeenCalledTimes(1);
+    expect(h.db.task.update).toHaveBeenCalledWith({ where: { id: "c" }, data: { start_date: "2027-01-08", due_date: "2027-01-08" } });
   });
 });
 

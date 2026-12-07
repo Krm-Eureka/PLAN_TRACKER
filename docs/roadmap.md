@@ -6,11 +6,11 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 |---|---|---|---|
 | 1 | Audit trail & live log tail | Done | #22, #24 |
 | 2 | Company & department organization (org chart) | Done | #23, #26, #27, #29, #37 (DEPT scope covers sub-units) |
-| 2b | Org people tree (ranks & supervisors, display only) | In review | — |
+| 2b | Org people tree (ranks & supervisors, display only) | Done | #39 |
 | 3 | Saved views & URL filters | Done | #30, #31 |
 | 4 | Project templates | Done | #32, #33 |
-| 5 | Baseline | PR open — apply `9f_baseline` on production before merge | #38 |
-| 6 | Task dependencies | Not started | — |
+| 5 | Baseline | Done | #38 |
+| 6 | Task dependencies | PR open — apply `9h_task_dependencies` on production before merge | — |
 
 ## What was built vs. the original plan
 - **Phase 3:** private and organization-wide saved views on Projects, Tasks, Issue Log, Timeline, Calendar and Activity log. No system preset views.
@@ -21,12 +21,15 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 - Save baseline / re-baseline (reason required) in one transaction; audited. Editing tasks, Gantt drag, reschedule and templates never change baseline values.
 - Variance in calendar days (`src/utils/baseline.ts`); project header, Gantt baseline rows (toggle), tooltip, task variance; Projects filter "Behind baseline".
 
-## Phase 6 — Task dependencies (plan)
-`TaskDependency` (`FS | SS`, `lag_days`), same-project only, cycle check (`src/utils/graph.ts`), cascade with dry-run preview and confirm (never moves Done/Cancel tasks or baselines), conflicts highlighted on Gantt/Tasks, works with reschedule.
+## Phase 6 — Task dependencies (built)
+- Table `TaskDependency` (`FS | SS`, `lag_days` −30…365 calendar days), same project only, no self link, unique pair. A DB trigger blocks cycles and cross-project links; CHECK covers type/lag; RLS on.
+- Links are edited in the task form ("Depends on"). Parent tasks can be linked except to their own subtasks. Templates do not store links.
+- After saving new dates (task form or Gantt drag) a dialog lists the linked tasks that now start too early. Nothing moves on its own: the user ticks the tasks to shift (forward only; Done/Cancel tasks, undated tasks and baselines never move; max 400 moves). The server recomputes under a per-project advisory lock and returns 409 if the plan changed. One audit row `SHIFT FOLLOWING TASKS` on the changed task.
+- Gantt arrows (toggle "Links"), conflict bars in rose, tooltip "Waits on" / "Starts too early". Tasks page badges "Waiting on N" / "Date conflict".
+- Project reschedule shifts every task by the same number of days, so it cannot create new conflicts — no extra warning.
 
 ## Known gaps (separate tasks)
 - Rate limiting on risky endpoints (needs a shared store on Vercel: DB table or Upstash).
 - E2E mode mocks some Prisma reads (`src/lib/prisma.ts`).
 - Migration `9b_drop_legacy_org_columns` is pending on production.
-- Migration `9g_org_people` must be applied on production before the Phase 2b PR is merged.
-- Migration `9g_org_people` must be applied on production before the 2b PR is merged.
+- Migration `9h_task_dependencies` must be applied on production before the Phase 6 PR is merged.

@@ -19,6 +19,7 @@ import { formatAssigneeName } from "@/utils/string"
 import { useUrlFilters } from "@/hooks/useUrlFilters"
 import { useDebouncedText } from "@/hooks/useDebouncedText"
 import { parseChoice } from "@/utils/urlFilters"
+import { DependencyBadges } from "@/components/dependencies/DependencyBadges"
 
 interface TasksTableProps {
   tasks: TaskData[]
@@ -305,6 +306,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                               <span className="font-medium text-slate-900 group-hover:text-emerald-600 transition-colors block w-full max-w-xs truncate" title={task.task_name}>
                                 {task.task_name || "Untitled Task"}
                               </span>
+                              <DependencyBadges waitingOn={task.waiting_on} dateConflict={task.date_conflict} />
                               <span className="flex items-center gap-1.5">
                                 <PhaseTagList tags={phaseTagsOf((task as { custom_data?: unknown }).custom_data)} size="xs" />
                                 {task.task_order && (
@@ -401,6 +403,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                         <span className="font-medium text-slate-900 group-hover:text-emerald-600 transition-colors block w-full max-w-xs truncate" title={task.task_name}>
                           {task.task_name || "Untitled Task"}
                         </span>
+                        <DependencyBadges waitingOn={task.waiting_on} dateConflict={task.date_conflict} />
                         <PhaseTagList tags={phaseTagsOf((task as { custom_data?: unknown }).custom_data)} size="xs" />
                         {task.task_order && (
                           <span className="text-[10px] text-slate-400 font-mono">#{task.task_order}</span>
@@ -542,6 +545,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                                 <span className="font-medium text-slate-900 line-clamp-2 leading-tight">
                                   {task.task_name || "Untitled Task"}
                                 </span>
+                                <DependencyBadges waitingOn={task.waiting_on} dateConflict={task.date_conflict} />
                                 {task.task_order && <span className="text-[10px] text-slate-400 font-mono mt-0.5">#{task.task_order}</span>}
                               </div>
                               <div className="flex flex-col items-end gap-1 shrink-0">
@@ -591,6 +595,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                       <span className="font-medium text-slate-900 line-clamp-2 leading-tight">
                         {task.task_name || "Untitled Task"}
                       </span>
+                      <DependencyBadges waitingOn={task.waiting_on} dateConflict={task.date_conflict} />
                       {task.task_order && <span className="text-[10px] text-slate-400 font-mono mt-0.5">#{task.task_order}</span>}
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">

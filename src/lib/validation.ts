@@ -16,6 +16,7 @@ import {
   TEMPLATE_TASK_NAME_MAX,
 } from "@/constants/projectTemplates";
 import { TASK_TYPES } from "@/constants/taskTypes";
+import { DEPENDENCY_CASCADE_MAX, DEPENDENCY_LAG_MAX, DEPENDENCY_LAG_MIN, DEPENDENCY_REASON_MAX, DEPENDENCY_TYPES } from "@/constants/taskDependencies";
 import { sanitizePhaseTags } from "@/constants/phaseTags";
 import { SAVED_VIEW_NAME_MAX, SAVED_VIEW_PAGES, SAVED_VIEW_QUERY_MAX, SAVED_VIEW_VISIBILITIES } from "@/constants/savedViews";
 import { BASELINE_REASON_MAX } from "@/constants/baseline";
@@ -500,4 +501,32 @@ export const baselinePayload = z.object({
 export const applyTemplatePayload = z.object({
   template_id: z.string().trim().min(1, "Choose a template").max(100),
   anchor_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullish(),
+});
+
+/** เฟส 6: ความสัมพันธ์ระหว่างงาน */
+const zLag = z.number().int("Lag must be whole days").min(DEPENDENCY_LAG_MIN, `Lag must be at least ${DEPENDENCY_LAG_MIN} days`).max(DEPENDENCY_LAG_MAX, `Lag must be at most ${DEPENDENCY_LAG_MAX} days`);
+export const dependencyCreatePayload = z.object({
+  predecessor_id: zId,
+  successor_id: zId,
+  type: z.enum(DEPENDENCY_TYPES).default("FS"),
+  lag_days: zLag.default(0),
+});
+export const dependencyUpdatePayload = z
+  .object({
+    type: z.enum(DEPENDENCY_TYPES).optional(),
+    lag_days: zLag.optional(),
+    expected_updated_at: z.string().max(40).nullish(),
+  })
+  .refine((v) => v.type !== undefined || v.lag_days !== undefined, "Nothing to change");
+export const cascadePreviewPayload = z.object({
+  task_id: zId,
+  start_date: zDate.refine((s) => s !== "", "Start date is required"),
+  due_date: zDate.refine((s) => s !== "", "Due date is required"),
+  only: z.array(zId).max(DEPENDENCY_CASCADE_MAX).optional(),
+});
+export const cascadeApplyPayload = z.object({
+  task_id: zId,
+  only: z.array(zId).min(1, "Choose at least one task to shift").max(DEPENDENCY_CASCADE_MAX),
+  signature: z.string().max(40_000),
+  reason: z.string().trim().max(DEPENDENCY_REASON_MAX, `Keep the reason under ${DEPENDENCY_REASON_MAX} characters`).nullish(),
 });

@@ -92,7 +92,7 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 **Services (`src/lib/`)**
 - Access: `permissions.ts` (`myDepartmentScope`, `getSessionContext`, `isActiveContext`, `getRolePermissions`, `canViewProject`, `canEditProject`, `canEditTask`, `canManageTask`, `isTaskAssignee`, `filterByDepartment`, `filterProjectsByDepartment`, `getProjectAccess`, `canManageTemplates`, `canShareSavedViews`, `invalidateProjectAccessCache`), `projectAccessCore.ts` (pure scope rules, `resolveDepartmentCodes`), `roles.ts` (`isAdminRole`, `isPendingRole`, `isActiveAccount`), `adminGuard.ts` (`requireUserAdmin`, `requireAuditViewer`), `planAccess.ts`, `taskEditRules.ts`
 - Audit: `logger.ts` (`audit`, `logActivity`, `changedFields`), `auditLogService.ts` (list/tail/export/entity history)
-- Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `baselineService.ts` (only writer of `baseline_*`), `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
+- Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `baselineService.ts` (only writer of `baseline_*`), `taskDependencyService.ts` (links, cascade preview/apply under a per-project advisory lock, Tasks page flags; audits as entity `task`), `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
 - Infra: `prisma.ts`, `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts`, `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
 - LINE / mail / Google: `line.ts`, `lineCommands.ts`, `lineAccess.ts`, `lineOAuth.ts`, `lineQuota.ts`, `issueDigest.ts`, `issueNotifyJob.ts`, `issueRecipients.ts`, `systemMail.ts`, `googleMail.ts`, `googleCredential.ts`, `mailHeaders.ts`, `notifyFlags.ts`
 
@@ -104,12 +104,14 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Org: `utils/orgChanges.ts` (incl. `set_rank`/`set_supervisor` ops), `utils/orgLayout.ts`, `utils/orgPeople.ts` (department scope, supervisor rules, people tree, rank counts), `utils/orgPeopleLayout.ts` (people layout + bus line), `constants/org.ts` (ranks, `ORG_RANK_STYLE`). `org_rank`/`supervisor_id` are display-only — never use them for access
 - Filters/views: `utils/urlFilters.ts`, `utils/savedViews.ts`, `constants/savedViews.ts`
 - Templates: `utils/projectTemplates.ts`, `constants/projectTemplates.ts`
+- Dependencies: `utils/taskDependencies.ts` (`earliestStart`, `dependencyProblem`, `findConflicts`, `cascadeDates`), `utils/ganttDependencies.ts` (`withDependencyLinks`), `constants/taskDependencies.ts` (types, lag range, DTOs)
 - Baseline: `utils/baseline.ts` (`taskVariance`, `isBehindBaseline`, `formatVarianceDays`), `utils/ganttBaseline.ts` (Gantt baseline rows, `isBaselineRowId`), `constants/baseline.ts`
 - Other: `utils/projectCode.ts`, `utils/gantt.ts`, `utils/weeklyBoard.ts`, `utils/dashboardStats.ts`, `utils/calendarLayers.ts`, `utils/customerName.ts`, `utils/personName.ts`, `utils/recipients.ts`, `utils/mentions.ts`, `utils/sheetImport.ts`, `utils/apiErrorMessage.ts`, `utils/toast.ts`, `constants/{taskTypes,phaseTags,issues,issueTypes,audit}.ts`
 
 **Hooks & shared UI**
-- Hooks: `useUrlFilters`, `useDebouncedText`, `useSavedViews`, `useLiveTail`, `useOrgDraft`, `useProjectTemplates`, `useBaselineHistory`, `useEscapeToClose`, `useGanttScrollSync`
+- Hooks: `useUrlFilters`, `useDebouncedText`, `useSavedViews`, `useLiveTail`, `useOrgDraft`, `useProjectTemplates`, `useBaselineHistory`, `useEscapeToClose`, `useGanttScrollSync`, `useTaskDependencies`
 - Org people UI: `components/org/people/{PeopleCanvas,PersonCapsule,PersonAvatar,BusEdge,PersonDrawer,PeopleList,UnassignedPanel}.tsx`; initials via `personInitials` (`utils/personName.ts`)
+- Dependencies UI: `components/dependencies/{DependencyEditor,DependencyBadges}.tsx`, `useCascadePrompt.tsx` (shift-following-tasks modal after a date save)
 - Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu}.tsx`, `components/baseline/ProjectBaselineControl.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
 - Modals inside the `MoreActions` menu must use `createPortal(…, document.body)`.
 

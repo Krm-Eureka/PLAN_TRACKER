@@ -26,5 +26,8 @@ export interface TaskData {
   /** Baseline (เฟส 5): วันตามแผนที่ตกลงไว้ — null/ไม่มี = งานใหม่หลังตั้ง baseline */
   baseline_start_date?: string | null;
   baseline_due_date?: string | null;
+  /** Dependency (เฟส 6, หน้า Tasks): จำนวนงานที่ต้องรอ / วันเริ่มเร็วกว่าที่ dependency อนุญาต */
+  waiting_on?: number;
+  date_conflict?: boolean;
   [key: string]: unknown;
 }

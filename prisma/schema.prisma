@@ -33,24 +33,25 @@ model User {
   updated_at    DateTime    @updatedAt
 
   // Reverse relations
-  subordinates        User[]             @relation("Supervisor")
-  managed_projects    Project[]          @relation("ProjectManager")
-  plans               Plan[]             @relation("PlanOwner")
-  notifications       Notification[]
-  task_comments       TaskComment[]
-  task_assignments    TaskAssignee[]
-  plan_memberships    PlanMember[]
-  line_account        LineAccount?
-  line_link_tokens    LineLinkToken[]
-  reported_issues     ProjectIssue[]     @relation("IssueReporter")
-  project_managers    ProjectManager[]
-  digest_logs         DigestLog[]
-  headed_departments  Department[]       @relation("DepartmentHead")
-  saved_views         SavedView[]
-  saved_view_defaults SavedViewDefault[]
-  created_templates   ProjectTemplate[]  @relation("TemplateCreator")
-  baselines_set       ProjectBaseline[]  @relation("BaselineSetter")
-  projects_baselined  Project[]          @relation("ProjectBaselineSetter")
+  subordinates         User[]             @relation("Supervisor")
+  managed_projects     Project[]          @relation("ProjectManager")
+  plans                Plan[]             @relation("PlanOwner")
+  notifications        Notification[]
+  task_comments        TaskComment[]
+  task_assignments     TaskAssignee[]
+  plan_memberships     PlanMember[]
+  line_account         LineAccount?
+  line_link_tokens     LineLinkToken[]
+  reported_issues      ProjectIssue[]     @relation("IssueReporter")
+  project_managers     ProjectManager[]
+  digest_logs          DigestLog[]
+  headed_departments   Department[]       @relation("DepartmentHead")
+  saved_views          SavedView[]
+  saved_view_defaults  SavedViewDefault[]
+  created_templates    ProjectTemplate[]  @relation("TemplateCreator")
+  baselines_set        ProjectBaseline[]  @relation("BaselineSetter")
+  projects_baselined   Project[]          @relation("ProjectBaselineSetter")
+  dependencies_created TaskDependency[]   @relation("DependencyCreator")
 
   @@index([supervisor_id])
 }
@@ -118,6 +119,7 @@ model Project {
   // Reverse relations
   tasks          Task[]
   baselines      ProjectBaseline[]
+  dependencies   TaskDependency[]
   plans          Plan[]
   departments    ProjectDepartment[]
   issues         ProjectIssue[]
@@ -201,7 +203,10 @@ model Task {
   plans     Plan[]
   comments  TaskComment[]
   assignees TaskAssignee[]
-  issues    ProjectIssue[] @relation("IssueTask")
+  issues    ProjectIssue[]   @relation("IssueTask")
+  // เฟส 6: งานนี้ต้องรอ (successor) / งานที่รองานนี้ (predecessor)
+  waits_on  TaskDependency[] @relation("DependencySuccessor")
+  blocks    TaskDependency[] @relation("DependencyPredecessor")
 
   @@index([project_id])
   @@index([parent_task_id])
@@ -510,4 +515,27 @@ model ProjectBaseline {
 
   @@unique([project_id, version])
   @@index([set_by])
+}
+
+/// เฟส 6: ความสัมพันธ์ระหว่างงานในโปรเจกต์เดียวกัน (FS = เริ่มหลังงานก่อนเสร็จ, SS = เริ่มหลังงานก่อนเริ่ม)
+/// ห้ามวน/ข้ามโปรเจกต์ (trigger ใน DB) — กติกาวันที่อยู่ใน src/utils/taskDependencies.ts
+model TaskDependency {
+  id             String   @id // UUIDv7 generated in app
+  project_id     String
+  project        Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  predecessor_id String
+  predecessor    Task     @relation("DependencyPredecessor", fields: [predecessor_id], references: [id], onDelete: Cascade)
+  successor_id   String
+  successor      Task     @relation("DependencySuccessor", fields: [successor_id], references: [id], onDelete: Cascade)
+  type           String   @default("FS") // FS | SS
+  lag_days       Int      @default(0) // วันปฏิทิน -30..365
+  created_by     String?
+  creator        User?    @relation("DependencyCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  @@unique([predecessor_id, successor_id])
+  @@index([successor_id])
+  @@index([project_id])
+  @@index([created_by])
 }

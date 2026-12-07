@@ -1,4 +1,3 @@
-import { IS_TEST_MODE } from "@/lib/testMode";
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { UserData, TaskData, ProjectData } from '@/interfaces';
 import { unstable_cache } from 'next/cache';
@@ -60,12 +59,6 @@ const fetchTasksFromDB = unstable_cache(
 
 export async function fetchRecentTasks(_accessToken?: string): Promise<TaskData[]> {
   try {
-    if (IS_TEST_MODE) {
-      return [
-        { id: 'min-task-1', project_id: 'min-proj-1', task_name: 'Minimal Task 1', status: 'Pending' },
-        { id: 'task-min-88', project_id: 'proj-min-99', task_name: 'Very Minimal Task Display', status: 'In Progress' }
-      ] as any;
-    }
     const tasks = await fetchTasksFromDB();
     return tasks as unknown as TaskData[];
   } catch (error) {
@@ -86,12 +79,6 @@ const fetchProjectsFromDB = unstable_cache(
 
 export async function fetchProjects(_accessToken?: string): Promise<ProjectData[]> {
   try {
-    if (IS_TEST_MODE) {
-      return [
-        { id: 'min-proj-1', project_code: 'MP-01', project_name: 'Minimal Project A', status: 'In Progress', department: 'dept-1' },
-        { id: 'proj-min-99', project_code: 'MP-99', project_name: 'Super Minimal Project', status: 'In Progress', department: 'dept-1' }
-      ] as any;
-    }
     const projects = await fetchProjectsFromDB();
     return projects as unknown as ProjectData[];
   } catch (error) {

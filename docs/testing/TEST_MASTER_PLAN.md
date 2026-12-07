@@ -10,7 +10,7 @@
 ## Environment
 - CI (`.github/workflows/ci.yml`): `postgres:16` service → `prisma migrate deploy` → `scripts/db/test_log_append_only.sql`, `scripts/db/test_department_tree.sql` → `scripts/db/seed-e2e.sql` → build → Playwright (chromium).
 - Seed: user `test-admin-id` (Super Admin, dept `dept-1`), projects `min-proj-1` (`MP-01`), `proj-min-99` (`MP-99`), tasks `min-task-1`, `task-min-88`.
-- Test mode (`src/lib/testMode.ts`) signs every request in as `test-admin-id`. It also mocks `prisma.project.findMany` and `prisma.task.findMany/findUnique/findFirst/update/updateMany` (`src/lib/prisma.ts`), so E2E cannot read tasks back — check API responses and the UI, and test data details in Vitest.
+- Test mode (`src/lib/testMode.ts`) signs every request in as `test-admin-id` and only starts against a localhost database. E2E reads and writes the seeded database (`scripts/db/seed-e2e.sql`) with no Prisma mocks, so specs can read data back through the API.
 - Never point tests at production. `.env` is production.
 
 ## Roles to cover

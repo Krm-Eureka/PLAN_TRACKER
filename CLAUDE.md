@@ -32,7 +32,7 @@ npm run build        # prisma generate && next build
 npm run test:e2e     # playwright (CI: ephemeral postgres:16 + migrate deploy + scripts/db/seed-e2e.sql)
 npm run docs:core    # regenerate docs/it-tracker-core-files.md (never edit that file by hand); CI fails if it is stale (--check)
 ```
-E2E that writes data runs **only in CI** (`test.skip(!process.env.CI, …)`) and must clean up after itself. Test session = Super Admin `test-admin-id` (`src/lib/testMode.ts`). **In E2E mode `src/lib/prisma.ts` mocks `project.findMany` and `task.findMany/findUnique/findFirst/update/updateMany`** — E2E cannot read tasks back; assert through API responses/UI and cover data details in Vitest. Transactions (`tx.*`) are not mocked.
+E2E that writes data runs **only in CI** (`test.skip(!process.env.CI, …)`) and must clean up after itself. Test session = Super Admin `test-admin-id` (`src/lib/testMode.ts`). E2E reads and writes the real (seeded) database — no Prisma mocks. **Test mode refuses to start unless `SUPABASE_POSTGRES_PRISMA_URL` points to localhost** (it bypasses login), so local E2E needs a local Postgres (`scripts/db/README.md`). Seed rows used by specs live in `scripts/db/seed-e2e.sql`.
 
 ## 5. Database & production safety
 - `.env` points to **production**. Never run `prisma migrate dev`, `db push`, `migrate reset` or `migrate deploy` from this machine.

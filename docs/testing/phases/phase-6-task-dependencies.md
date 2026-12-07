@@ -37,7 +37,7 @@
 | Unit | `src/utils/__tests__/ganttDependencies.test.ts` | ลูกศรเฉพาะงานที่เห็น, ปิดลูกศร, สี conflict |
 | Service/route | `src/lib/__tests__/taskDependencyService.test.ts` | 401/403/404/400/409/422, สิทธิ์ PM vs ผู้รับงาน, IDOR, lock + transaction, audit ครั้งเดียว, เลื่อนเฉพาะงานที่เลือก, ป้าย Tasks |
 | DB (CI) | `scripts/db/test_task_dependency.sql` | default, วนจาก insert/update, ข้ามโปรเจกต์, ตัวเอง, type/lag ผิด, ซ้ำ, ลบงาน cascade, RLS |
-| E2E | `tests/task-dependencies.spec.ts` | สัญญา API (400/422/404) — โหมด E2E mock การอ่าน Task จึงไม่ทดสอบ flow cascade จริง |
+| E2E | `tests/task-dependencies.spec.ts` | สัญญา API (400/422/404) + flow จริงใน CI: ลิงก์ → วน 422 → ไม่เลือก = ไม่ขยับ → เลือก C อย่างเดียว → อ่านวันกลับ → signature เก่า 409 → ป้าย Date conflict หน้า Tasks |
 
 ## ทดสอบมือบน preview/production หลัง deploy
 1. เปิดงาน B → Depends on → เลือกงาน A (FS) → Add link → ลูกศรขึ้นบน Gantt

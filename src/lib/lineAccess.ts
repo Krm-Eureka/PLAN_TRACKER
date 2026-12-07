@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { pushLineMessage } from "@/lib/line";
 import { canSpendQuota, getLineQuota } from "@/lib/lineQuota";
 import { getQuota } from "@/lib/limitService";
+import { OUTBOUND_TIMEOUT_MS } from "@/constants/http";
 import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 
 const API = "https://api.line.me/v2/bot";
@@ -29,6 +30,7 @@ export async function linkMainRichMenu(lineUserId: string): Promise<boolean> {
     const res = await fetch(`${API}/user/${encodeURIComponent(lineUserId)}/richmenu/${encodeURIComponent(menuId)}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${t}` },
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     if (!res.ok) console.error("LINE link rich menu failed:", res.status);
     return res.ok;
@@ -46,6 +48,7 @@ export async function unlinkRichMenu(lineUserId: string): Promise<boolean> {
     const res = await fetch(`${API}/user/${encodeURIComponent(lineUserId)}/richmenu`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${t}` },
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     // 404 = no per-user menu linked, which is the state we want
     if (!res.ok && res.status !== 404) console.error("LINE unlink rich menu failed:", res.status);

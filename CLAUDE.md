@@ -67,6 +67,7 @@ Before creating anything, search the registry (§10) and `src/lib`, `src/utils`,
 4. RLS deny-by-default on every table (anon key exists for Realtime). The admin live log tail uses authenticated polling (`/api/admin/activity`, `useLiveTail`) — never Supabase Realtime on `Log`.
 5. Zod on every input (no mass assignment). Errors to clients via `safeErrorMessage()` (`src/lib/apiError.ts`) — no Prisma errors or table names. CSV/Excel export through `src/utils/csvSafe.ts`. Links via `src/lib/safeLink.ts`. Mail headers via `validateHeaderFields`. LINE webhook signature: `verifyLineSignature` (timing-safe). Cron: `CRON_SECRET`. No secrets in `NEXT_PUBLIC_*`.
 6. Secrets: never print or copy values from `.env*` or `VERCEL_RECOVERY.MD`.
+7. Transport: the app verifies the Supabase DB certificate (`src/lib/dbTls.ts`, Supabase Root CA in `constants/supabaseCa.ts`; Supabase "Enforce SSL" is on) — never set `rejectUnauthorized: false` or `NODE_TLS_REJECT_UNAUTHORIZED`. Every outbound call has a timeout: Google APIs via `google` from `@/lib/googleClient`, axios/fetch with `OUTBOUND_TIMEOUT_MS` (`constants/http.ts`).
 
 ## 8. Audit trail
 - `Log` is append-only (DB trigger, checked in CI). Only the retention cron deletes (`ACTIVITY_LOG_RETENTION_DAYS`, default 365).
@@ -94,7 +95,7 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Audit: `logger.ts` (`audit`, `logActivity`, `changedFields`), `auditLogService.ts` (list/tail/export/entity history)
 - Domain: `taskStatusService.ts`, `taskUpdater.ts` (`updateProjectAndParentTasks`), `issueService.ts`, `orgService.ts`, `departmentService.ts`, `savedViewService.ts`, `projectTemplateService.ts`, `baselineService.ts` (only writer of `baseline_*`), `taskDependencyService.ts` (links, cascade preview/apply under a per-project advisory lock, Tasks page flags; audits as entity `task`), `dashboardService.ts`, `projectRelations.ts`, `assignmentSync.ts`, `taskAssignees.ts`, `projectSummary.ts`
 - Limits: `limitService.ts` (`getQuota`, `getRateRule`, `checkRateLimit` fail-open, admin-only `listLimits`/`setLimit`/`resetLimit` → audit `UPDATE LIMIT`, `purgeRateLimitHits`), `rateLimitGuard.ts` (`enforceRateLimit` → 429 + `Retry-After`, `clientIp`). Never hardcode a quota: add it to `constants/limits.ts` and read it with `getQuota`
-- Infra: `prisma.ts`, `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts`, `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
+- Infra: `prisma.ts`, `dbTls.ts` (`dbSsl`, `dbConnectionString`), `googleClient.ts` (googleapis with timeout), `validation.ts` (all Zod payloads, `parseJson`, `parseQuery`), `apiError.ts`, `paging.ts`, `serialize.ts` (`apiDate`, `serializeTask/Project/Issue/Plan`), `publicUser.ts`, `safeLink.ts`, `securityHeaders.ts`, `axios.ts`
 - LINE / mail / Google: `line.ts`, `lineCommands.ts`, `lineAccess.ts`, `lineOAuth.ts`, `lineQuota.ts`, `issueDigest.ts`, `issueNotifyJob.ts`, `issueRecipients.ts`, `systemMail.ts`, `googleMail.ts`, `googleCredential.ts`, `mailHeaders.ts`, `notifyFlags.ts`
 
 **Pure utils & constants**
@@ -108,6 +109,7 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Limits: `constants/limits.ts` (registry `RATE_LIMITS`, `QUOTAS`, `QUOTA_HARD_MAX` for Zod), `utils/limits.ts` (`effectiveLimit`, `limitInputProblem`, `windowStart`, `retryAfterSec`, `formatWindow`)
 - Dependencies: `utils/taskDependencies.ts` (`earliestStart`, `dependencyProblem`, `findConflicts`, `cascadeDates`), `utils/ganttDependencies.ts` (`withDependencyLinks`), `constants/taskDependencies.ts` (types, lag range, DTOs)
 - Baseline: `utils/baseline.ts` (`taskVariance`, `isBehindBaseline`, `formatVarianceDays`), `utils/ganttBaseline.ts` (Gantt baseline rows, `isBaselineRowId`), `constants/baseline.ts`
+- HTTP/TLS: `constants/http.ts` (`OUTBOUND_TIMEOUT_MS`), `constants/supabaseCa.ts` (`SUPABASE_ROOT_CA_2021`, expires 2031-04-26)
 - Other: `utils/projectCode.ts`, `utils/gantt.ts`, `utils/weeklyBoard.ts`, `utils/dashboardStats.ts`, `utils/calendarLayers.ts`, `utils/customerName.ts`, `utils/personName.ts`, `utils/recipients.ts`, `utils/mentions.ts`, `utils/sheetImport.ts`, `utils/apiErrorMessage.ts`, `utils/toast.ts`, `constants/{taskTypes,phaseTags,issues,issueTypes,audit}.ts`
 
 **Hooks & shared UI**

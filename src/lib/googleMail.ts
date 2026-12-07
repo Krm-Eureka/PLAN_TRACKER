@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import { google } from "@/lib/googleClient";
 
 /**
  * Creates an authenticated Gmail API client using the user's OAuth access token.

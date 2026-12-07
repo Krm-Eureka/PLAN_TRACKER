@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
-import { google } from "googleapis";
+import { google } from "@/lib/googleClient";
 
 export async function POST(req: NextRequest) {
   try {

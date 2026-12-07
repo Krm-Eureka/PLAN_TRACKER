@@ -94,3 +94,29 @@ export const updateUser = async (userId: string, payload: any) => {
   const res = await api.put(`/api/users/${encodeURIComponent(userId)}`, payload);
   return res.data;
 };
+
+// เฟส 6: ความสัมพันธ์ระหว่างงาน
+export const getProjectDependencies = async (projectKey: string) => {
+  const res = await api.get(`/api/projects/${encodeURIComponent(projectKey)}/dependencies`);
+  return res.data as { dependencies: import("@/constants/taskDependencies").TaskDependencyDto[]; conflicts: import("@/constants/taskDependencies").DependencyConflictDto[] };
+};
+export const createDependency = async (payload: { predecessor_id: string; successor_id: string; type: string; lag_days: number }) => {
+  const res = await api.post('/api/tasks/dependencies', payload);
+  return res.data;
+};
+export const updateDependency = async (id: string, payload: { type?: string; lag_days?: number; expected_updated_at?: string | null }) => {
+  const res = await api.patch(`/api/tasks/dependencies/${encodeURIComponent(id)}`, payload);
+  return res.data;
+};
+export const deleteDependency = async (id: string) => {
+  const res = await api.delete(`/api/tasks/dependencies/${encodeURIComponent(id)}`);
+  return res.data;
+};
+export const previewCascade = async (payload: { task_id: string; start_date: string; due_date: string }) => {
+  const res = await api.post('/api/tasks/dependencies/preview', payload);
+  return res.data as import("@/constants/taskDependencies").CascadePreviewDto & { signature: string };
+};
+export const applyCascade = async (payload: { task_id: string; signature: string; reason?: string | null }) => {
+  const res = await api.post('/api/tasks/dependencies/cascade', payload);
+  return res.data as { moved: number };
+};

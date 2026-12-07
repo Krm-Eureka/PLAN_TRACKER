@@ -21,6 +21,8 @@ import { TaskTypeSelect } from "@/components/tasks/TaskTypeSelect";
 import { DateInput } from "@/components/ui/DateInput";
 import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 import { isBlank } from "@/utils/required";
+import { DependencyEditor } from "@/components/dependencies/DependencyEditor";
+import { useCascadePrompt } from "@/components/dependencies/useCascadePrompt";
 interface EditTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,7 +44,9 @@ export function EditTaskModal({
   tasks = [],
   project
 }: EditTaskModalProps) {
-  useEscapeToClose(isOpen, onClose);
+  // เฟส 6: หลังบันทึกวันใหม่ ถามว่าจะเลื่อนงานที่รองานนี้ตามไหม
+  const cascade = useCascadePrompt();
+  useEscapeToClose(isOpen && !cascade.open, onClose);
   // ผู้รับงานที่ไม่ใช่ PM/หัวหน้า แก้ได้เฉพาะสถานะ ความคืบหน้า และรายละเอียด (server ตรวจซ้ำ)
   // can_manage มาจาก server; ถ้าไม่ได้ส่งมา (undefined) ถือว่าแก้ได้ตามเดิม
   const locked = task?.can_manage === false;
@@ -155,6 +159,8 @@ export function EditTaskModal({
 
       if (res.status === 'success') {
         showToast.success("Task Updated", "Task has been updated successfully.")
+        const datesChanged = formData.start_date !== (task.start_date || '') || formData.due_date !== (task.due_date || '')
+        if (!locked && datesChanged && formData.id) await cascade.offer(formData.id, formData.start_date, formData.due_date)
         onSaved()
         onClose()
       } else {
@@ -171,7 +177,9 @@ export function EditTaskModal({
 
   if (!mounted || !isOpen) return null;
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
 
@@ -360,6 +368,15 @@ export function EditTaskModal({
             </div>
           </div>
 
+          {formData.id && projectId && (
+            <DependencyEditor
+              projectKey={projectId}
+              taskId={formData.id}
+              tasks={tasks.filter((t) => !task.project_id || t.project_id === task.project_id)}
+              editable={!locked}
+            />
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
@@ -455,5 +472,8 @@ export function EditTaskModal({
       </div>
     </div>,
     document.body
+  )}
+    {cascade.node}
+    </>
   )
 }

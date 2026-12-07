@@ -72,6 +72,9 @@ jobs:
       - name: Check user supervisor guards (9g)
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_user_supervisor.sql
 
+      - name: Check task dependency guards (9h)
+        run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_task_dependency.sql
+
       - name: Seed E2E data
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/seed-e2e.sql
 

@@ -3,6 +3,7 @@ import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
 import { getSessionContext, getRolePermissions, getProjectAccess, canManageTask } from "@/lib/permissions"
+import { dependencyFlags } from "@/lib/taskDependencyService"
 import { AlertCircle, ListTodo } from "lucide-react"
 
 import { TasksWorkspace } from "@/components/tasks/TasksWorkspace"
@@ -156,6 +157,15 @@ export default async function TasksPage({
           can_manage: await canManageTask(ctx, t, projectById.get(t.project_id) ?? null),
         }))
       );
+    }
+
+    // ป้าย dependency (Phase 6): นับงานที่ต้องรอ + วันเริ่มขัด — query รวม 2 ครั้ง
+    const flags = await dependencyFlags(mappedTasks.map((t) => t.id));
+    if (flags.size) {
+      mappedTasks = mappedTasks.map((t) => {
+        const f = flags.get(t.id);
+        return f ? { ...t, waiting_on: f.waiting_on, date_conflict: f.date_conflict } : t;
+      });
     }
 
     allTasks = mappedTasks;

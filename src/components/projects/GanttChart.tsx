@@ -16,6 +16,9 @@ import { exportToExcel, exportToPDF } from '@/utils/export'
 import { calculateTaskProgress, getStatusColor, isTaskOverdue } from '@/utils/status'
 import { generateGanttTasks } from '@/utils/gantt'
 import { isBaselineRowId, withBaselineRows } from '@/utils/ganttBaseline'
+import { withDependencyLinks } from '@/utils/ganttDependencies'
+import { useTaskDependencies } from '@/hooks/useTaskDependencies'
+import { useCascadePrompt } from '@/components/dependencies/useCascadePrompt'
 import { useSession } from 'next-auth/react'
 import { useGanttScrollSync } from '@/hooks/useGanttScrollSync'
 import { GanttTooltip } from './GanttTooltip'
@@ -43,10 +46,14 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
   const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
   // เฟส 5: แสดงแท่ง baseline สีเทาใต้แต่ละงาน (ระหว่างเปิด ปิดการลากเรียงลำดับ)
   const [showBaseline, setShowBaseline] = useState(false);
+  // เฟส 6: ลูกศรความสัมพันธ์ระหว่างงาน + ถามเลื่อนงานที่รอหลังเปลี่ยนวัน
+  const [showLinks, setShowLinks] = useState(true);
+  const deps = useTaskDependencies(project?.id || project?.project_code);
+  const cascade = useCascadePrompt();
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   // Escape ปิดหน้าต่าง Task Details (ส่วน Edit Task มี hook ของตัวเอง)
-  useEscapeToClose(!!selectedTask && !isEditModalOpen, () => setSelectedTask(null));
+  useEscapeToClose(!!selectedTask && !isEditModalOpen && !cascade.open, () => setSelectedTask(null));
   const [taskToDelete, setTaskToDelete] = useState<{ id: string; name: string } | null>(null);
   const router = useRouter();
   const { data: session } = useSession();
@@ -80,9 +87,9 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
   const hasBaseline = (project?.baseline_version || 0) > 0;
   const baselineOn = showBaseline && hasBaseline;
   const ganttTasks: Task[] = useMemo(() => {
-    const items = generateGanttTasks(tasks, expandedParents, taskDataMap, false);
+    const items = withDependencyLinks(generateGanttTasks(tasks, expandedParents, taskDataMap, false), deps.dependencies, deps.conflicts, showLinks);
     return baselineOn ? withBaselineRows(items, taskDataMap) : items;
-  }, [tasks, expandedParents, taskDataMap, baselineOn]);
+  }, [tasks, expandedParents, taskDataMap, baselineOn, deps.dependencies, deps.conflicts, showLinks]);
 
   const fullGanttTasks: Task[] = useMemo(() => {
     return generateGanttTasks(tasks, expandedParents, taskDataMap, true);
@@ -190,6 +197,8 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
         due_date: endStr,
       });
       showToast.success('Dates updated');
+      await cascade.offer(task.id, startStr, endStr);
+      deps.reload();
       router.refresh();
     } catch (err) {
       console.error(err);
@@ -204,6 +213,11 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
         [field]: val || '',
       });
       showToast.success('Date updated');
+      const data = taskDataMap.get(id);
+      if (data && (field === 'start_date' || field === 'due_date')) {
+        await cascade.offer(id, field === 'start_date' ? val : (data.start_date || ''), field === 'due_date' ? val : (data.due_date || ''));
+        deps.reload();
+      }
 
       setSelectedTask(prev => {
         if (!prev) return prev;
@@ -361,6 +375,17 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           {/* Actions moved to top bar */}
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
+        {deps.dependencies.length > 0 && (
+          <label className="flex items-center gap-1.5 text-sm text-slate-600 whitespace-nowrap cursor-pointer select-none" title="Show arrows between linked tasks">
+            <input
+              type="checkbox"
+              checked={showLinks}
+              onChange={(e) => setShowLinks(e.target.checked)}
+              className="h-4 w-4 accent-emerald-600"
+            />
+            Links
+          </label>
+        )}
         {hasBaseline && (
           <label className="flex items-center gap-1.5 text-sm text-slate-600 whitespace-nowrap cursor-pointer select-none" title="Show the baseline under each task (reordering is paused)">
             <input
@@ -444,6 +469,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block"></span>Overdue</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block"></span>Cancelled</span>
           {baselineOn && <span className="flex items-center gap-1.5"><span className="w-3 h-1.5 rounded-sm bg-slate-300 inline-block"></span>Baseline</span>}
+          {deps.conflicts.length > 0 && <span className="flex items-center gap-1.5 text-rose-600" data-testid="gantt-conflicts"><span className="w-3 h-3 rounded-sm bg-rose-200 inline-block"></span>Starts before its linked task allows ({deps.conflicts.length})</span>}
           <span className="flex items-center gap-1.5 ml-auto text-slate-400 italic"><Lightbulb className="w-3.5 h-3.5" /> Drag a bar to move dates &bull; drag its right edge to extend</span>
         </div>
       </div>
@@ -573,6 +599,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           }}
           onSaved={() => {
             router.refresh();
+            deps.reload();
             setIsEditModalOpen(false);
             setSelectedTask(null);
           }}
@@ -595,7 +622,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
           }}
         />
       )}
+      {cascade.node}
     </div>
   )
 }
- 

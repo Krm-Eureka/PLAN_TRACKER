@@ -30,6 +30,7 @@ const CORE_FILES = [
   "src/lib/savedViewService.ts",
   "src/lib/projectTemplateService.ts",
   "src/lib/baselineService.ts",
+  "src/lib/taskDependencyService.ts",
 ];
 
 const TREE_ROOT = "src";

@@ -1,6 +1,7 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, canViewTask, sessionContextForUser } from "@/lib/permissions";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { commentPayload, parseJson } from "@/lib/validation";
@@ -59,6 +60,8 @@ export async function POST(
     if (!session || !(await canViewTask(session, task_id))) {
       return NextResponse.json({ status: "error", message: "Task not found" }, { status: 404 });
     }
+    const limited = await enforceRateLimit("task_comment", user_id);
+    if (limited) return limited;
 
     // mention ได้เฉพาะผู้ใช้ที่มีอยู่จริง ไม่เกิน 20 คน (zod ตัดซ้ำ/จำกัดจำนวนแล้ว)
     const requestedMentions: string[] = mentions ?? [];

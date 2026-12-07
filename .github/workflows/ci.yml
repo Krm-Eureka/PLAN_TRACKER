@@ -74,6 +74,8 @@ jobs:
 
       - name: Check task dependency guards (9h)
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_task_dependency.sql
+      - name: Check admin limits tables (9i)
+        run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/test_admin_limits.sql
 
       - name: Seed E2E data
         run: psql "$SUPABASE_POSTGRES_PRISMA_URL" -v ON_ERROR_STOP=1 -f scripts/db/seed-e2e.sql

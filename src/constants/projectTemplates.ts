@@ -2,8 +2,6 @@
  * Project Templates (เฟส 4): ขีดจำกัดและรูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
  * วันในเทมเพลตนับเป็นวันปฏิทิน: วันเริ่มงาน = วันตั้งต้น + start_offset_days, ยาว duration_days วัน
  */
-/** งานในเทมเพลตหนึ่งตัว (งานหลัก + งานย่อยรวมกัน) */
-export const TEMPLATE_TASK_LIMIT = 400;
 export const TEMPLATE_NAME_MAX = 100;
 export const TEMPLATE_DESCRIPTION_MAX = 1000;
 export const TEMPLATE_TASK_NAME_MAX = 300;
@@ -39,4 +37,5 @@ export type TemplateSummary = {
 
 export type TemplateDetail = TemplateSummary & { tasks: (TemplateTaskInput & { id: string })[] };
 
-export type TemplateList = { templates: TemplateSummary[]; can_manage: boolean };
+/** task_limit = งานสูงสุดต่อเทมเพลต (งานหลัก + งานย่อย) ที่แอดมินตั้งไว้ (quota.template_tasks) */
+export type TemplateList = { templates: TemplateSummary[]; can_manage: boolean; task_limit: number };

@@ -21,7 +21,7 @@ export async function getLineQuota(): Promise<LineQuota | null> {
   return { limit, used, remaining: limit === null ? null : Math.max(0, limit - used) };
 }
 
-/** สัดส่วนโควต้าที่สำรองไว้ให้เรื่องด่วน (เครื่องหยุด) */
+/** สัดส่วนโควต้าที่สำรองไว้ให้เรื่องด่วน (เครื่องหยุด) — ค่าเริ่มต้น; ค่าจริงแอดมินตั้งได้ (quota.line_urgent_reserve_pct) */
 export const URGENT_RESERVE_RATIO = 0.2;
 
 /**
@@ -29,9 +29,9 @@ export const URGENT_RESERVE_RATIO = 0.2;
  * - urgent (เครื่องหยุด) ใช้โควต้าสำรองได้
  * - สรุปรายวันใช้ได้เฉพาะส่วนที่เกินโควต้าสำรอง
  */
-export function canSpendQuota(quota: LineQuota | null, messages: number, urgent: boolean): boolean {
+export function canSpendQuota(quota: LineQuota | null, messages: number, urgent: boolean, reserveRatio = URGENT_RESERVE_RATIO): boolean {
   if (!quota) return false; // ตรวจโควต้าไม่ได้ → ไม่ส่ง (ใช้อีเมลแทน)
   if (quota.limit === null) return true;
-  const reserve = urgent ? 0 : Math.ceil(quota.limit * URGENT_RESERVE_RATIO);
+  const reserve = urgent ? 0 : Math.ceil(quota.limit * reserveRatio);
   return (quota.remaining ?? 0) - reserve >= messages;
 }

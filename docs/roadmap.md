@@ -14,7 +14,7 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 
 ## What was built vs. the original plan
 - **Phase 3:** private and organization-wide saved views on Projects, Tasks, Issue Log, Timeline, Calendar and Activity log. No system preset views.
-- **Phase 4:** templates use **calendar days** (user decision, no weekend skipping); one level of subtasks; up to 400 tasks per template; no seeded templates (people create them or save a project as a template); "Manage templates" is a per-role switch; templates can be turned off (`is_active`) or deleted.
+- **Phase 4:** templates use **calendar days** (user decision, no weekend skipping); one level of subtasks; up to 400 tasks per template by default (admins can change it in Settings › Limits); no seeded templates (people create them or save a project as a template); "Manage templates" is a per-role switch; templates can be turned off (`is_active`) or deleted.
 
 ## Phase 5 — Baseline (built)
 - `Project.baseline_start_date / baseline_end_date / baseline_version / baseline_set_at / baseline_set_by`, `Task.baseline_start_date / baseline_due_date` (`YYYY-MM-DD` text with CHECK), table `ProjectBaseline` (history per version: dates, task count, reason, who). Task-level baseline keeps the latest version only.
@@ -28,5 +28,8 @@ One phase = one `feat/*` branch = one PR. Each phase starts with a design the us
 - Gantt arrows (toggle "Links"), conflict bars in rose, tooltip "Waits on" / "Starts too early". Tasks page badges "Waiting on N" / "Date conflict".
 - Project reschedule shifts every task by the same number of days, so it cannot create new conflicts — no extra warning.
 
+## Admin-editable limits & rate limiting (built)
+- Admin / Super Admin edit every quota and rate limit in Settings › Administration › Limits (no code change; takes effect within ~60 s; audited `UPDATE LIMIT`). Details and defaults: `docs/testing/phases/admin-limits.md`.
+- Rate limits use a Postgres fixed-window counter (`RateLimitHit`) shared by all Vercel instances; fail-open; 429 + `Retry-After`.
+
 ## Known gaps (separate tasks)
-- Rate limiting on risky endpoints (needs a shared store on Vercel: DB table or Upstash).

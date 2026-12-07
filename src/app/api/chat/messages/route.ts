@@ -2,6 +2,7 @@
 import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { api as axios } from '@/lib/axios';
 
@@ -126,6 +127,8 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+    const limited = await enforceRateLimit("chat_send", session?.id);
+    if (limited) return limited;
 
     try {
       const res = await axios.post(

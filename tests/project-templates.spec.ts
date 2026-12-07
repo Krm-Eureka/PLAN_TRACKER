@@ -14,12 +14,15 @@ test.describe('Project Templates API', () => {
   test('lists templates and rejects bad input without writing', async ({ request }) => {
     const res = await request.get('/api/project-templates?include_inactive=1');
     expect(res.status()).toBe(200);
-    expect((await res.json()).can_manage).toBe(true);
+    const list = await res.json();
+    expect(list.can_manage).toBe(true);
+    expect(list.task_limit).toBe(400); // ค่าเริ่มต้น (แอดมินเปลี่ยนได้ใน Settings › Limits)
     expect((await request.post('/api/project-templates', { data: { name: '', tasks: [] } })).status()).toBe(400);
     const over = await request.post('/api/project-templates', {
       data: { name: 'too big', tasks: Array.from({ length: 401 }, (_, i) => ({ key: `k${i}`, task_name: 'x', start_offset_days: 0, duration_days: 1 })) },
     });
-    expect(over.status()).toBe(400);
+    // เกินเพดานที่ตั้งไว้ → 422 จาก service (Zod รับได้ถึงเพดานระบบ 1000)
+    expect(over.status()).toBe(422);
     expect((await over.json()).message).toContain('up to 400 tasks');
     expect((await request.get('/api/project-templates/does-not-exist')).status()).toBe(404);
   });

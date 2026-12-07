@@ -6,12 +6,13 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, getRolePermissions, invalidateProjectAccessCache } from "@/lib/permissions";
 import { safeErrorMessage } from "@/lib/apiError";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
+import { getQuota } from "@/lib/limitService";
 import { audit } from "@/lib/logger";
 import { normalizeNewProjectCode } from "@/utils/projectCode";
 import { classifyRows } from "@/utils/sheetImport";
 import { customerDisplayName, normalizeCustomerName } from "@/utils/customerName";
 
-const MAX_ROWS = 500;
 const isoDate = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 
 /**
@@ -31,7 +32,16 @@ export async function POST(req: NextRequest) {
     const parsed = await parseJson(req, importPayload);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
-    const input = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROWS) : [];
+    const maxRows = await getQuota("project_import_rows");
+    if (body.rows.length > maxRows) {
+      return NextResponse.json({ status: "error", message: `Up to ${maxRows} rows at a time` }, { status: 400 });
+    }
+    // นับเฉพาะการนำเข้าจริง (apply) — การตรวจตัวอย่างไม่นับ
+    if (body.apply === true) {
+      const limited = await enforceRateLimit("project_import", ctx.id);
+      if (limited) return limited;
+    }
+    const input = body.rows;
     const rows = input.map((r: Record<string, unknown>) => ({
       code: normalizeNewProjectCode(String(r.code || "")),
       name: String(r.name || "").replace(/\s+/g, " ").trim().slice(0, 300),

@@ -31,6 +31,7 @@ const CORE_FILES = [
   "src/lib/projectTemplateService.ts",
   "src/lib/baselineService.ts",
   "src/lib/taskDependencyService.ts",
+  "src/lib/limitService.ts",
 ];
 
 const TREE_ROOT = "src";

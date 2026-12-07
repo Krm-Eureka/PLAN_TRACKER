@@ -11,6 +11,7 @@ import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { pushLineMessage } from "@/lib/line";
 import { canSpendQuota, getLineQuota } from "@/lib/lineQuota";
+import { getQuota } from "@/lib/limitService";
 import { ADMIN_CONTACT_EMAIL } from "@/constants/admin";
 
 const API = "https://api.line.me/v2/bot";
@@ -71,15 +72,14 @@ export async function isUserLineSuspended(userId: string): Promise<boolean> {
 // Contact admin: press the button → type a message → it is forwarded to the admin's LINE
 // ---------------------------------------------------------------------------
 export const CONTACT_WAIT_MINUTES = 10;
-export const CONTACT_DAILY_LIMIT = 3;
 
-/** Start waiting for this LINE user's message. Returns false when the daily limit is used up. */
+/** Start waiting for this LINE user's message. Returns false when the 24-hour limit (quota.line_contact_daily) is used up. */
 export async function startAdminContact(lineUserId: string, displayName: string | null, userId: string | null) {
   const since = new Date(Date.now() - 24 * 3600 * 1000);
   const sentToday = await prisma.lineContact.count({
     where: { line_user_id: lineUserId, status: "sent", created_at: { gte: since } },
   });
-  if (sentToday >= CONTACT_DAILY_LIMIT) return { ok: false as const };
+  if (sentToday >= (await getQuota("line_contact_daily"))) return { ok: false as const };
   await prisma.lineContact.updateMany({ where: { line_user_id: lineUserId, status: "waiting" }, data: { status: "expired" } });
   await prisma.lineContact.create({
     data: { id: uuidv7(), line_user_id: lineUserId, display_name: displayName, user_id: userId, status: "waiting" },

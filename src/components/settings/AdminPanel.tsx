@@ -2,9 +2,10 @@
 import { isPendingRole } from "@/lib/roles";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Database, History, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Building2, Database, Gauge, History, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { ActivityLog } from "@/components/settings/ActivityLog";
+import { LimitsManager } from "@/components/settings/LimitsManager";
 import { ACTIVITY_FILTER_KEYS } from "@/components/settings/activity/types";
 import { SAVED_VIEW_PARAM } from "@/constants/savedViews";
 import { api as axios } from "@/lib/axios";
@@ -72,6 +73,7 @@ const TABS = [
   { key: "customers", label: "Customers", icon: Building2 },
   { key: "data", label: "Data health", icon: Database },
   { key: "activity", label: "Activity log", icon: History },
+  { key: "limits", label: "Limits", icon: Gauge },
 ] as const;
 
 export function AdminPanel({
@@ -79,15 +81,18 @@ export function AdminPanel({
   departments,
   myUserId,
   canViewAudit,
+  canManageLimits,
 }: {
   users: AdminUser[];
   departments: AdminDept[];
   myUserId: string;
   /** ดู Audit Trail ได้ (แอดมิน / view_scope GLOBAL) — ไม่ได้ก็ซ่อนแท็บ Activity log */
   canViewAudit: boolean;
+  /** แก้โควต้า/เพดาน (Admin, Super Admin เท่านั้น) — ไม่ได้ก็ซ่อนแท็บ Limits */
+  canManageLimits: boolean;
 }) {
   const sp = useSearchParams();
-  const tabs = TABS.filter((t) => t.key !== "activity" || canViewAudit);
+  const tabs = TABS.filter((t) => (t.key !== "activity" || canViewAudit) && (t.key !== "limits" || canManageLimits));
   // ลิงก์ที่มีตัวกรองของ Activity log → เปิดแท็บนั้นเลย
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(() =>
     canViewAudit && ([...ACTIVITY_FILTER_KEYS, SAVED_VIEW_PARAM] as string[]).some((k) => sp.get(k)) ? "activity" : "roles"
@@ -131,6 +136,7 @@ export function AdminPanel({
         {tab === "customers" && <CustomerManager />}
         {tab === "data" && <DataHealth />}
         {tab === "activity" && canViewAudit && <ActivityLog />}
+        {tab === "limits" && canManageLimits && <LimitsManager />}
       </div>
     </div>
   );

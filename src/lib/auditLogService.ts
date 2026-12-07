@@ -8,7 +8,7 @@ import {
   isActiveContext,
   type SessionContext,
 } from "@/lib/permissions";
-import { ADMIN_ONLY_ENTITIES, AUDIT_EXPORT_MAX_ROWS, type HistoryEntityType } from "@/constants/audit";
+import { ADMIN_ONLY_ENTITIES, type HistoryEntityType } from "@/constants/audit";
 import { bangkokDayBoundary } from "@/utils/date";
 import { decodeCursor, encodeCursor, newerThan, olderThan, type TimeCursor } from "@/utils/cursor";
 import { maskSensitive } from "@/utils/sensitive";
@@ -139,11 +139,11 @@ export async function tailAuditLogs(
   };
 }
 
-/** แถวสำหรับ export (สูงสุด AUDIT_EXPORT_MAX_ROWS) */
-export async function exportAuditLogs(filters: AuditFilters): Promise<{ rows: AuditRow[]; truncated: boolean }> {
-  const rows = await prisma.log.findMany({ where: buildAuditWhere(filters), orderBy: ORDER, take: AUDIT_EXPORT_MAX_ROWS + 1 });
-  const truncated = rows.length > AUDIT_EXPORT_MAX_ROWS;
-  return { rows: (truncated ? rows.slice(0, AUDIT_EXPORT_MAX_ROWS) : rows).map(toAuditRow), truncated };
+/** แถวสำหรับ export (สูงสุด maxRows — ค่าจาก quota.activity_export_rows) */
+export async function exportAuditLogs(filters: AuditFilters, maxRows: number): Promise<{ rows: AuditRow[]; truncated: boolean }> {
+  const rows = await prisma.log.findMany({ where: buildAuditWhere(filters), orderBy: ORDER, take: maxRows + 1 });
+  const truncated = rows.length > maxRows;
+  return { rows: (truncated ? rows.slice(0, maxRows) : rows).map(toAuditRow), truncated };
 }
 
 // ตัวเลือกในตัวกรอง (action / ผู้ทำ) — cache สั้น ๆ ต่อ instance เพื่อไม่ groupBy ทั้งตารางทุกครั้ง

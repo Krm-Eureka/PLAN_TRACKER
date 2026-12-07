@@ -7,6 +7,7 @@ import { canEditProject, canManageTemplates, isActiveContext, type SessionContex
 import { updateProjectAndParentTasks } from "@/lib/taskUpdater";
 import { isValidDateStr } from "@/utils/week";
 import type { TemplateDetail, TemplateList, TemplateSummary, TemplateTaskInput } from "@/constants/projectTemplates";
+import { getQuota } from "@/lib/limitService";
 import { templateNameKey, templateTaskIssues, tasksFromTemplate, type TemplateIssue, type TemplateTaskRow } from "@/utils/projectTemplates";
 
 /**
@@ -65,7 +66,7 @@ export async function listTemplates(ctx: SessionContext, includeInactive = false
     select: SUMMARY_SELECT,
     orderBy: [{ name: "asc" }],
   });
-  return { ok: true, data: { templates: rows.map(toSummary), can_manage: canManage } };
+  return { ok: true, data: { templates: rows.map(toSummary), can_manage: canManage, task_limit: await getQuota("template_tasks") } };
 }
 
 export async function getTemplate(ctx: SessionContext, id: string): Promise<TemplateResult<TemplateDetail>> {
@@ -118,7 +119,7 @@ function taskRows(templateId: string, tasks: readonly TemplateTaskInput[]): Pris
 }
 
 async function checkInput(input: TemplateInput, exceptId?: string): Promise<ReturnType<typeof fail> | null> {
-  const issues = templateTaskIssues(input.tasks);
+  const issues = templateTaskIssues(input.tasks, await getQuota("template_tasks"));
   if (issues.length) return fail(422, issues[0].message, issues);
   const dup = await prisma.projectTemplate.findFirst({
     where: { name_key: templateNameKey(input.name), ...(exceptId ? { id: { not: exceptId } } : {}) },

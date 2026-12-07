@@ -24,6 +24,7 @@ import { projectCodeKey } from "@/utils/projectCode";
 import { NextRequest, NextResponse } from "next/server";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/limitService";
 import { type SessionContext } from "@/lib/permissions";
 import { isActiveAccount } from "@/lib/roles";
 import { updateTaskStatusCore } from "@/lib/taskStatusService";
@@ -316,6 +317,17 @@ async function handleLineEvent(event: LineWebhookEvent) {
   if (!lineUserId) return;
   if (event.source?.type && event.source.type !== "user") {
     return;
+  }
+
+  // เพดานข้อความ/ปุ่มต่อบัญชี LINE — เกินแล้วเตือนครั้งเดียวต่อช่วง ที่เหลือเงียบ (ไม่เปลือง push/reply)
+  if (event.type === "message" || event.type === "postback") {
+    const rl = await checkRateLimit("line_webhook", lineUserId);
+    if (!rl.ok) {
+      if (rl.first_block) {
+        await replyLineMessage(event.replyToken, [{ type: "text", text: "ส่งถี่เกินไป กรุณารอสักครู่แล้วลองใหม่ครับ" }]);
+      }
+      return;
+    }
   }
 
   // ปุ่ม/ข้อความ "ติดต่อผู้ดูแลระบบ" ใช้ได้เสมอ (แม้ยังไม่เชื่อม หรือถูกระงับ)

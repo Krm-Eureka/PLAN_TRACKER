@@ -5,17 +5,18 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { sendCleanReply } from "@/lib/googleMail";
 import { parseRecipients } from "@/utils/recipients";
 import { validateHeaderFields } from "@/lib/mailHeaders";
+import { enforceRateLimit } from "@/lib/rateLimitGuard";
+import { getQuota } from "@/lib/limitService";
 
-const MAX_RECIPIENTS = 30;
 const MAX_HTML_CHARS = 500_000;
 const MAX_PDF_BASE64_CHARS = 14_000_000; // ~10 MB (Gmail จำกัด 25 MB ต่อฉบับ)
 const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 /**
- * ตรวจผู้รับ: รูปแบบอีเมลต้องถูกต้อง, ไม่เกิน MAX_RECIPIENTS
+ * ตรวจผู้รับ: รูปแบบอีเมลต้องถูกต้อง, ไม่เกิน maxRecipients (แอดมินตั้งได้: quota.mail_max_recipients)
  * ถ้าตั้ง MAIL_ALLOWED_DOMAINS (คั่นด้วย comma) จะส่งได้เฉพาะโดเมนเหล่านั้น
  */
-function validateRecipients(to: unknown, cc: unknown): string | null {
+function validateRecipients(to: unknown, cc: unknown, maxRecipients: number): string | null {
   // ใช้ parser เดียวกับหน้าเว็บ — รองรับชื่อที่มี comma ในเครื่องหมายคำพูด เช่น "Doe, John" <john@x.com>
   const raw = [to, cc].filter(Boolean).map(String).join(", ");
   const list = parseRecipients(raw).map((r) => r.email.toLowerCase());
@@ -27,7 +28,7 @@ function validateRecipients(to: unknown, cc: unknown): string | null {
   if (leftover) return `Invalid recipient: ${leftover.slice(0, 60)}`;
 
   if (list.length === 0) return "No recipients";
-  if (list.length > MAX_RECIPIENTS) return `Too many recipients (max ${MAX_RECIPIENTS})`;
+  if (list.length > maxRecipients) return `Too many recipients (max ${maxRecipients})`;
 
   const bad = list.find((e) => !EMAIL_RE.test(e));
   if (bad) return `Invalid email address: ${bad}`;
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "error", message: "Missing required fields (to, subject, htmlBody)" }, { status: 400 });
     }
 
-    const recipientError = validateRecipients(to, cc);
+    const recipientError = validateRecipients(to, cc, await getQuota("mail_max_recipients"));
     if (recipientError) {
       return NextResponse.json({ status: "error", message: recipientError }, { status: 400 });
     }
@@ -71,6 +72,8 @@ export async function POST(req: NextRequest) {
     if (headerError) {
       return NextResponse.json({ status: "error", message: headerError }, { status: 400 });
     }
+    const limited = await enforceRateLimit("mail_send", session?.id);
+    if (limited) return limited;
     if (String(htmlBody).length > MAX_HTML_CHARS) {
       return NextResponse.json({ status: "error", message: "Email body too large" }, { status: 413 });
     }

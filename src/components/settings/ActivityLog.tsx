@@ -6,7 +6,7 @@ import { Download, Radio } from "lucide-react";
 import { api } from "@/lib/axios";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { useLiveTail, type TailResponse } from "@/hooks/useLiveTail";
-import { LIVE_TAIL_INTERVAL_MS, AUDIT_EXPORT_MAX_ROWS } from "@/constants/audit";
+import { LIVE_TAIL_INTERVAL_MS } from "@/constants/audit";
 import { ActivityFilters } from "@/components/settings/activity/ActivityFilters";
 import { ActivityTable } from "@/components/settings/activity/ActivityTable";
 import { SavedViewsMenu } from "@/components/shared/SavedViewsMenu";
@@ -150,7 +150,7 @@ export function ActivityLog() {
 
       <div className="flex items-center justify-between text-xs text-slate-500">
         <span>
-          {rows.length} shown · kept for 1 year · export up to {AUDIT_EXPORT_MAX_ROWS.toLocaleString()} rows
+          {rows.length} shown · kept for 1 year · exports include the newest rows up to the row limit
         </span>
         {nextCursor && !loading && (
           <button

@@ -13,7 +13,6 @@ import {
   TEMPLATE_DAYS_MAX,
   TEMPLATE_NAME_MAX,
   TEMPLATE_PRIORITIES,
-  TEMPLATE_TASK_LIMIT,
   TEMPLATE_TASK_NAME_MAX,
   type TemplateTaskInput,
 } from "@/constants/projectTemplates";
@@ -37,8 +36,6 @@ export type TemplateDraft = {
   tasks: TemplateTaskInput[];
 };
 
-/** เตือนเมื่อใกล้เพดาน (90%) */
-const NEAR_LIMIT = Math.floor(TEMPLATE_TASK_LIMIT * 0.9);
 const newKey = () => `new-${Math.random().toString(36).slice(2, 10)}`;
 const blankTask = (): TemplateTaskInput => ({
   key: newKey(),
@@ -57,7 +54,20 @@ const clampInt = (v: string, min: number) => Math.min(TEMPLATE_DAYS_MAX, Math.ma
  * หน้าต่างแก้เทมเพลต (สร้างใหม่ / แก้ / บันทึกจากโปรเจกต์)
  * วันในตาราง: "Start day" 1 = วันเริ่มโปรเจกต์ (เก็บเป็น offset = day - 1), "Days" = ระยะเวลา
  */
-export function TemplateEditor({ initial, onClose, onSaved }: { initial: TemplateDraft; onClose: () => void; onSaved: () => void }) {
+export function TemplateEditor({
+  initial,
+  taskLimit,
+  onClose,
+  onSaved,
+}: {
+  initial: TemplateDraft;
+  /** งานสูงสุดต่อเทมเพลตที่แอดมินตั้งไว้ (TemplateList.task_limit) */
+  taskLimit: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  /** เตือนเมื่อใกล้เพดาน (90%) */
+  const nearLimit = Math.floor(taskLimit * 0.9);
   const [draft, setDraft] = useState<TemplateDraft>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -65,8 +75,8 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
 
   const tasks = draft.tasks;
   const count = tasks.length;
-  const atLimit = count >= TEMPLATE_TASK_LIMIT;
-  const issues = useMemo(() => templateTaskIssues(tasks), [tasks]);
+  const atLimit = count >= taskLimit;
+  const issues = useMemo(() => templateTaskIssues(tasks, taskLimit), [tasks, taskLimit]);
   const setTasks = (next: TemplateTaskInput[]) => setDraft((d) => ({ ...d, tasks: next }));
   const patchTask = (i: number, patch: Partial<TemplateTaskInput>) => setTasks(tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)));
 
@@ -149,18 +159,23 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
             <p className="text-xs text-slate-500">Start day 1 = the project&apos;s start date · Days = how long the task takes (calendar days)</p>
             <p
               data-testid="template-task-count"
-              className={`text-xs font-medium tabular-nums ${atLimit ? "text-rose-600" : count >= NEAR_LIMIT ? "text-amber-600" : "text-slate-500"}`}
+              className={`text-xs font-medium tabular-nums ${atLimit ? "text-rose-600" : count >= nearLimit ? "text-amber-600" : "text-slate-500"}`}
             >
-              {count} / {TEMPLATE_TASK_LIMIT} tasks
+              {count} / {taskLimit} tasks
             </p>
           </div>
-          {atLimit ? (
+          {count > taskLimit ? (
             <p role="status" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              Limit reached: a template can have up to {TEMPLATE_TASK_LIMIT} tasks (main tasks and subtasks together). Remove a task to add another.
+              Over the limit: a template can now have up to {taskLimit} tasks (main tasks and subtasks together). Remove{" "}
+              {count - taskLimit} task{count - taskLimit === 1 ? "" : "s"} before saving. The saved template can still be used as it is.
             </p>
-          ) : count >= NEAR_LIMIT ? (
+          ) : atLimit ? (
+            <p role="status" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              Limit reached: a template can have up to {taskLimit} tasks (main tasks and subtasks together). Remove a task to add another.
+            </p>
+          ) : count >= nearLimit ? (
             <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Close to the limit: {TEMPLATE_TASK_LIMIT - count} more task{TEMPLATE_TASK_LIMIT - count === 1 ? "" : "s"} can be added (up to {TEMPLATE_TASK_LIMIT} per template).
+              Close to the limit: {taskLimit - count} more task{taskLimit - count === 1 ? "" : "s"} can be added (up to {taskLimit} per template).
             </p>
           ) : null}
 
@@ -260,7 +275,7 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
                               <button
                                 type="button"
                                 className={iconBtn}
-                                title={atLimit ? `Up to ${TEMPLATE_TASK_LIMIT} tasks per template` : "Add a subtask"}
+                                title={atLimit ? `Up to ${taskLimit} tasks per template` : "Add a subtask"}
                                 aria-label={`Add a subtask to task ${i + 1}`}
                                 disabled={atLimit}
                                 onClick={() => setTasks(insertSubtask(tasks, i, { ...blankTask(), start_offset_days: t.start_offset_days }))}
@@ -289,7 +304,7 @@ export function TemplateEditor({ initial, onClose, onSaved }: { initial: Templat
           <button
             type="button"
             disabled={atLimit}
-            title={atLimit ? `Up to ${TEMPLATE_TASK_LIMIT} tasks per template` : undefined}
+            title={atLimit ? `Up to ${taskLimit} tasks per template` : undefined}
             onClick={() => {
               const last = tasks[tasks.length - 1];
               setTasks([...tasks, { ...blankTask(), start_offset_days: last ? last.start_offset_days + last.duration_days : 0 }]);

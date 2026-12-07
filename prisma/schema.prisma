@@ -52,6 +52,7 @@ model User {
   baselines_set        ProjectBaseline[]  @relation("BaselineSetter")
   projects_baselined   Project[]          @relation("ProjectBaselineSetter")
   dependencies_created TaskDependency[]   @relation("DependencyCreator")
+  limits_updated       AppLimit[]         @relation("LimitUpdater")
 
   @@index([supervisor_id])
 }
@@ -538,4 +539,31 @@ model TaskDependency {
   @@index([successor_id])
   @@index([project_id])
   @@index([created_by])
+}
+
+/// ค่าโควต้า/เพดานที่แอดมินแก้ได้ (เก็บเฉพาะค่าที่ต่างจากค่าเริ่มต้นใน src/constants/limits.ts)
+model AppLimit {
+  id         String   @id // UUIDv7 generated in app
+  key        String   @unique // เช่น rate.mail_send, quota.template_tasks
+  value      Int
+  window_sec Int? // เฉพาะ rate limit: ช่วงเวลาเป็นวินาที
+  updated_by String?
+  updater    User?    @relation("LimitUpdater", fields: [updated_by], references: [id], onDelete: SetNull)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([updated_by])
+}
+
+/// ตัวนับ rate limit แบบ fixed window (bucket = กฎ + sha256 ของผู้ใช้/IP/LINE) — cron ลบแถวที่เก่ากว่า 1 วัน
+model RateLimitHit {
+  id           String   @id // UUIDv7 generated in app
+  bucket       String
+  window_start DateTime
+  count        Int      @default(1)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@unique([bucket, window_start])
+  @@index([window_start])
 }

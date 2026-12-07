@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
     if (!result.ok) {
       return NextResponse.json(
         { status: "error", message: result.message },
-        { status: result.status }
+        { status: result.status, headers: result.status === 429 ? { "Retry-After": String(result.retry_after_sec) } : undefined }
       );
     }
 

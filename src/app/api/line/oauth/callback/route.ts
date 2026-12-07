@@ -5,6 +5,8 @@ import axios from "axios";
 import { v7 as uuidv7 } from "uuid";
 import { prisma } from "@/lib/prisma";
 import { getSessionContext, isActiveContext } from "@/lib/permissions";
+import { checkRateLimit } from "@/lib/limitService";
+import { clientIp } from "@/lib/rateLimitGuard";
 import {
   LINE_OAUTH_COOKIE_NAME,
   isLineLoginConfigured,
@@ -24,6 +26,10 @@ function redirectWithClear(url: URL, req: NextRequest): NextResponse {
 }
 
 export async function GET(req: NextRequest) {
+  // นับต่อ IP ก่อนทำอะไร (ปลายทางที่ LINE redirect กลับมา — ยิงตรงได้โดยไม่ต้องผ่าน start)
+  if (!(await checkRateLimit("line_oauth_callback", clientIp(req.headers))).ok) {
+    return redirectWithClear(new URL("/settings?lineError=rate_limited", req.url), req);
+  }
   const ctx = await getSessionContext();
   if (!ctx?.id) {
     return redirectWithClear(new URL("/auth/signin", req.url), req);

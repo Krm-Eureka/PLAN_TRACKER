@@ -35,7 +35,7 @@ npm run docs:core    # regenerate docs/it-tracker-core-files.md (never edit that
 E2E that writes data runs **only in CI** (`test.skip(!process.env.CI, …)`) and must clean up after itself. Test session = Super Admin `test-admin-id` (`src/lib/testMode.ts`). **In E2E mode `src/lib/prisma.ts` mocks `project.findMany` and `task.findMany/findUnique/findFirst/update/updateMany`** — E2E cannot read tasks back; assert through API responses/UI and cover data details in Vitest. Transactions (`tx.*`) are not mocked.
 
 ## 5. Database & production safety
-- `.env` points to **production**. Never run `prisma migrate dev`, `db push`, `migrate reset` or `migrate deploy` from this machine (`9b_drop_legacy_org_columns` is intentionally pending).
+- `.env` points to **production**. Never run `prisma migrate dev`, `db push`, `migrate reset` or `migrate deploy` from this machine.
 - Production migrations are applied by hand, only with the user's explicit approval: snapshot first (`../db-backups/`), run the migration SQL in one transaction, then `prisma migrate resolve --applied <name>`. Runbook: `scripts/db/README.md`.
 - Read-only checks on production print **aggregates only** — no personal data, no connection strings.
 - New tables: app-generated **UUIDv7** (`uuid` v7) `id`, `created_at`, `updated_at`, and `ENABLE ROW LEVEL SECURITY` in the migration. Exception: `TaskComment` keeps `@default(uuid())`.

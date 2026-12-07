@@ -7,9 +7,10 @@ import { parseRecipients } from "@/utils/recipients";
 import { validateHeaderFields } from "@/lib/mailHeaders";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { getQuota } from "@/lib/limitService";
+import { denyInactive } from "@/lib/adminGuard";
+import { mailSendPayload, parseJson } from "@/lib/validation";
+import { normalizePdfBase64, sanitizePdfFilename } from "@/utils/mime";
 
-const MAX_HTML_CHARS = 500_000;
-const MAX_PDF_BASE64_CHARS = 14_000_000; // ~10 MB (Gmail จำกัด 25 MB ต่อฉบับ)
 const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 /**
@@ -47,48 +48,47 @@ function validateRecipients(to: unknown, cc: unknown, maxRecipients: number): st
 export async function POST(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     
     if (!token) {
       return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { to, cc, subject, htmlBody, threadId, inReplyTo, references, pdfBase64, pdfFilename } = body;
-
-    if (!to || !subject || !htmlBody) {
-      return NextResponse.json({ status: "error", message: "Missing required fields (to, subject, htmlBody)" }, { status: 400 });
-    }
+    const parsed = await parseJson(req, mailSendPayload);
+    if (!parsed.ok) return parsed.response;
+    const { to, cc, subject, htmlBody, threadId, inReplyTo, references } = parsed.data;
 
     const recipientError = validateRecipients(to, cc, await getQuota("mail_max_recipients"));
     if (recipientError) {
       return NextResponse.json({ status: "error", message: recipientError }, { status: 400 });
     }
-    if (/[\r\n]/.test(String(subject)) || String(subject).length > 300) {
-      return NextResponse.json({ status: "error", message: "Invalid subject" }, { status: 400 });
-    }
     // ค่าที่ถูกใส่ลง header ของอีเมลตรง ๆ: ห้ามมีขึ้นบรรทัดใหม่ (กันแทรก header เช่น Bcc ข้าม MAIL_ALLOWED_DOMAINS)
-    const headerError = validateHeaderFields({ to, cc, threadId, inReplyTo, references, pdfFilename });
+    const headerError = validateHeaderFields({ to, cc, threadId, inReplyTo, references });
     if (headerError) {
       return NextResponse.json({ status: "error", message: headerError }, { status: 400 });
     }
+    // ไฟล์แนบ: ส่งมาแล้วต้องเป็น PDF base64 ที่ถูกต้อง · ชื่อไฟล์ถูกทำความสะอาด (ไม่ปฏิเสธ)
+    let pdfBase64: string | undefined;
+    let pdfFilename: string | undefined;
+    if (parsed.data.pdfBase64) {
+      const pdf = normalizePdfBase64(parsed.data.pdfBase64);
+      if (!pdf) return NextResponse.json({ status: "error", message: "Invalid PDF attachment" }, { status: 400 });
+      pdfBase64 = pdf;
+      pdfFilename = sanitizePdfFilename(parsed.data.pdfFilename);
+    }
     const limited = await enforceRateLimit("mail_send", session?.id);
     if (limited) return limited;
-    if (String(htmlBody).length > MAX_HTML_CHARS) {
-      return NextResponse.json({ status: "error", message: "Email body too large" }, { status: 413 });
-    }
-    if (pdfBase64 && String(pdfBase64).length > MAX_PDF_BASE64_CHARS) {
-      return NextResponse.json({ status: "error", message: "Attachment too large" }, { status: 413 });
-    }
 
     const result = await sendCleanReply(token, {
       to,
-      cc,
+      cc: cc ?? undefined,
       subject,
       htmlBody,
-      threadId,
-      inReplyTo,
-      references,
+      threadId: threadId ?? undefined,
+      inReplyTo: inReplyTo ?? undefined,
+      references: references ?? undefined,
       pdfBase64,
       pdfFilename
     });

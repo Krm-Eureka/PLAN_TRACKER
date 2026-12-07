@@ -5,12 +5,15 @@ import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { api as axios } from '@/lib/axios';
 import fs from "fs";
+import { denyInactive } from "@/lib/adminGuard";
 
 const CHAT_API = "https://chat.googleapis.com/v1";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     if (!token) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
@@ -117,7 +120,8 @@ export async function GET(req: NextRequest) {
 
     } catch (apiError: any) {
       return NextResponse.json(
-        { status: "error", message: apiError.response?.data?.error?.message || "Failed to fetch spaces" },
+        // ไม่ส่งข้อความจาก Google กลับไปตรง ๆ
+        { status: "error", message: safeErrorMessage(apiError, "Failed to fetch spaces") },
         { status: apiError.response?.status || 500 }
       );
     }

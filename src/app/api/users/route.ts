@@ -3,11 +3,14 @@ import { NextResponse } from 'next/server';
 import { getRolePermissions, getSessionContext } from "@/lib/permissions";
 import { prisma } from '@/lib/prisma';
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
+import { denyInactive } from "@/lib/adminGuard";
 
 
 export async function GET() {
   try {
     const ctx = await getSessionContext();
+    const denied = denyInactive(ctx);
+    if (denied) return denied;
     if (!ctx) {
       return NextResponse.json({ status: 'error', message: 'Unauthorized' }, { status: 401 });
     }

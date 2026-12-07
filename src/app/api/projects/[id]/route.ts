@@ -257,6 +257,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     await prisma.project.delete({
       where: { id: existingProject.id }
     });
+    // ผู้จัดการ/แผนกของโปรเจกต์นี้หายไป — ล้าง cache สิทธิ์
+    invalidateProjectAccessCache();
 
     await audit(ctx, {
       action: "DELETE PROJECT",

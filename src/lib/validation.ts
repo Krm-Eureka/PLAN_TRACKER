@@ -277,7 +277,8 @@ export const planPayload = z
   .object({
     start_date: zDate.optional(),
     location: zText(300).optional(),
-    duration_days: z.union([z.string(), z.number()]).transform(String).optional(),
+    // จำนวนวันเต็มบวก 1–365 (เก็บเป็นข้อความตามคอลัมน์เดิม)
+    duration_days: z.coerce.number().int("Duration must be a whole number of days").min(1, "Duration must be at least 1 day").max(365, "Duration must be at most 365 days").transform(String).optional(),
     project_id: z.string().max(100).nullable().optional(),
     plan_detail: zText(5000).optional(),
     task_id: z.string().max(100).nullable().optional(),
@@ -543,4 +544,42 @@ export const limitUpdatePayload = z.object({
 });
 export const limitResetPayload = z.object({
   reason: z.string().trim().max(LIMIT_REASON_MAX, `Keep the reason under ${LIMIT_REASON_MAX} characters`).nullish(),
+});
+
+// ---------------------------------------------------------------------------
+// อีเมลจากแอป (Gmail ของผู้ใช้) — /api/mail/send
+// ---------------------------------------------------------------------------
+const zHeaderText = (max: number) =>
+  z.string().max(max).refine((v) => !/[\r\n\0]/.test(v), "Must not contain line breaks").optional().nullable();
+
+export const mailSendPayload = z.object({
+  to: z.string().trim().min(1, "Missing recipients").max(2000),
+  cc: zHeaderText(2000),
+  subject: z.string().trim().min(1, "Missing subject").max(300).refine((v) => !/[\r\n\0]/.test(v), "Invalid subject"),
+  htmlBody: z.string().min(1, "Missing email body").max(500_000, "Email body too large"),
+  threadId: zHeaderText(200),
+  inReplyTo: zHeaderText(2000),
+  references: zHeaderText(2000),
+  // ~10 MB (Gmail จำกัด 25 MB ต่อฉบับ) — ตรวจรูปแบบ base64/PDF ใน route
+  pdfBase64: z.string().max(14_000_000, "Attachment too large").optional().nullable(),
+  pdfFilename: z.string().max(200).optional().nullable(),
+});
+
+/** PUT /api/notifications — อ่านทีละรายการ หรือทั้งหมด */
+export const notificationReadPayload = z
+  .object({
+    notification_id: z.string().trim().min(1).max(100).optional(),
+    mark_all: z.boolean().optional(),
+  })
+  .refine((v) => v.mark_all === true || Boolean(v.notification_id), "Send notification_id or mark_all");
+
+/** POST /api/chat/spaces/create — ผู้รับจาก People API (people/…) หรือ Chat (users/…) */
+export const chatSpaceCreatePayload = z.object({
+  targetUser: z.string().trim().max(200).regex(/^(people|users)\/[A-Za-z0-9._-]+$/, "Invalid targetUser"),
+});
+
+/** GET /api/calendar/events?year=&month= */
+export const calendarEventsQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional(),
 });

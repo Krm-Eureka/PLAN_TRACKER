@@ -47,6 +47,7 @@ vi.mock("@/lib/permissions", async (orig) => {
   const real = await orig<typeof import("@/lib/permissions")>();
   return {
     getSessionContext: vi.fn(async () => h.ctx.current),
+    isActiveContext: real.isActiveContext,
     getRolePermissions: vi.fn(async () => h.perms),
     canEditTask: vi.fn(async () => true),
     canManageTask: h.canManage,

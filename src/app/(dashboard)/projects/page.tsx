@@ -4,7 +4,7 @@ import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 import { prisma } from "@/lib/prisma"
-import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds } from "@/lib/permissions"
+import { getSessionContext, getProjectAccess, getRolePermissions, projectDepartmentCodes, projectManagerIds, isActiveContext } from "@/lib/permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { isProjectOverdue } from '@/utils/status';
 import { isBehindBaseline } from '@/utils/baseline';
@@ -37,6 +37,8 @@ export default async function ProjectsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const ctx = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
 
   const params = await searchParams;
 

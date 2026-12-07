@@ -1,8 +1,9 @@
+import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { PUBLIC_USER_SELECT } from "@/lib/publicUser";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes } from "@/lib/permissions";
+import { getSessionContext, filterProjectsByDepartment, getRolePermissions, projectDepartmentCodes, isActiveContext, canViewReports } from "@/lib/permissions";
 import { ReportDeptSelect } from "@/components/reports/ReportDeptSelect";
 import Link from "next/link";
 import { ExportDepartmentPDFButton } from "@/components/projects/ExportDepartmentPDFButton";
@@ -38,6 +39,8 @@ export default async function ReportsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const ctx = await getSessionContext();
+  // บัญชีที่ยังไม่ active (pending / ไม่มีในระบบ) ห้ามดึงข้อมูล — layout แสดง popup แต่ page ยังรันและส่งข้อมูลออกไปได้
+  if (ctx && !isActiveContext(ctx)) redirect("/");
   const sp = await searchParams;
 
   if (!ctx?.email) {
@@ -48,11 +51,8 @@ export default async function ReportsPage({
     );
   }
 
-  const isManagerOrHigher = ctx.isAdmin ||
-    (ctx.role_system || "").toLowerCase().includes("manager") ||
-    (ctx.role_system || "").toLowerCase().includes("md") ||
-    (ctx.role_system || "").toLowerCase().includes("director") ||
-    (ctx.role_system || "").toLowerCase().includes("supervisor");
+  // สิทธิ์จากตาราง Role (ไม่เดาจากชื่อ role)
+  const isManagerOrHigher = await canViewReports(ctx);
 
   if (!isManagerOrHigher) {
     return (
@@ -61,7 +61,7 @@ export default async function ReportsPage({
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
             <h2 className="text-xl font-bold text-slate-800 mb-2">Access Denied</h2>
-            <p className="text-slate-600">The Reports dashboard is restricted to Managers, Supervisors, and Directors.</p>
+            <p className="text-slate-600">The Reports dashboard is for roles that can see the whole organization or edit department projects.</p>
           </CardContent>
         </Card>
       </div>

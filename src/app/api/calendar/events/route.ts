@@ -2,6 +2,8 @@ import { safeErrorMessage } from "@/lib/apiError";
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
 import { getSessionContext } from "@/lib/permissions";
+import { denyInactive } from "@/lib/adminGuard";
+import { calendarEventsQuery, parseQuery } from "@/lib/validation";
 
 const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 const GROUP_CALENDAR_ID = process.env.GOOGLE_GROUP_CALENDAR_ID || "";
@@ -53,12 +55,15 @@ async function fetchCalendarEvents(
 export async function GET(req: NextRequest) {
   try {
     const session = await getSessionContext();
+    const denied = denyInactive(session);
+    if (denied) return denied;
     const token = session?.token;
     if (!token) return NextResponse.json({ status: "error", message: "Unauthorized" }, { status: 401 });
 
-    const { searchParams } = new URL(req.url);
-    const year = parseInt(searchParams.get("year") || String(new Date().getFullYear()));
-    const month = parseInt(searchParams.get("month") || String(new Date().getMonth() + 1));
+    const q = parseQuery(new URL(req.url).searchParams, calendarEventsQuery);
+    if (!q.ok) return q.response;
+    const year = q.data.year ?? new Date().getFullYear();
+    const month = q.data.month ?? new Date().getMonth() + 1;
 
     const timeMin = new Date(year, month - 1, 1);
     timeMin.setDate(timeMin.getDate() - 7);

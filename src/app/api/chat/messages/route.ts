@@ -1,5 +1,6 @@
 // Trigger rebuild
 import { safeErrorMessage } from "@/lib/apiError";
+import { OUTBOUND_TIMEOUT_MS } from "@/constants/http";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
     try {
       const res = await axios.get(`${CHAT_API}/${spaceName}/messages`, {
         params: { pageSize: 50, orderBy: "createTime desc" },
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS,
       });
       const data = res.data;
 
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
       const userMap: Record<string, string> = {};
       try {
         const memRes = await axios.get(`${CHAT_API}/${spaceName}/members`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS,
         });
         const memData = memRes.data;
         const memberships = memData.memberships || [];
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
               const accountId = m.member.name.replace('users/', '');
               try {
                 const peopleRes = await axios.get(`https://people.googleapis.com/v1/people/${accountId}?personFields=names`, {
-                  headers: { Authorization: `Bearer ${token}` }
+                  headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS
                 });
                 dName = peopleRes.data.names?.[0]?.displayName;
               } catch (e) {}
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
         `${CHAT_API}/${spaceName}/messages`,
         { text },
         {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS,
         },
       );
       const sent = res.data;

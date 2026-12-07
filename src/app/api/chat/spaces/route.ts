@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/apiError";
+import { OUTBOUND_TIMEOUT_MS } from "@/constants/http";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/permissions";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
     try {
       const res = await axios.get(`${CHAT_API}/spaces`, {
         params: { pageSize: 50 },
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS
       });
       const data = res.data;
       const sessionEmail = (session?.email || "").toLowerCase();
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
             if (s.spaceType === "DIRECT_MESSAGE" || s.type === "DIRECT_MESSAGE") {
               try {
                 const memRes = await axios.get(`${CHAT_API}/${s.name}/members`, {
-                  headers: { Authorization: `Bearer ${token}` }
+                  headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS
                 });
                 const memData = memRes.data;
                 const memberships = memData.memberships || [];
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest) {
                       try {
                         const peopleRes = await axios.get(
                           `https://people.googleapis.com/v1/people/${accountId}?personFields=names,emailAddresses`,
-                          { headers: { Authorization: `Bearer ${token}` } }
+                          { headers: { Authorization: `Bearer ${token}` }, timeout: OUTBOUND_TIMEOUT_MS }
                         );
                         resolvedPeople[m.member.name] = {
                           name: peopleRes.data.names?.[0]?.displayName || "Unknown",

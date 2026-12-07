@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { google } from "@/lib/googleClient";
 
 /**
  * ส่งอีเมลจากบัญชีระบบ (ใช้ตอนไม่มีผู้ใช้ login อยู่ เช่น สรุปรายวัน 19:00)

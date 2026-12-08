@@ -69,7 +69,8 @@
   "overrides": {
     "dompurify": "^3.4.17",
     "exceljs": {
-      "uuid": "^14.0.1"
+      "uuid": "^14.0.1",
+      "unzipper": "^0.12.5"
     },
     "@prisma/config": {
       "effect": "3.22.1"

@@ -2,17 +2,23 @@ import { isCancelStatus, isDoneStatus, isHoldStatus, isProgressStatus, isReviewS
 import { isTaskOverdue } from "@/utils/status";
 import { addDays, isValidDateStr, weekDays } from "@/utils/week";
 import type { TaskTypeKey } from "@/constants/taskTypes";
+import { STATUS_TOKENS, type StatusKey } from "@/constants/statusTokens";
 
 export type BoardCategory = "overdue" | "progress" | "review" | "todo" | "hold" | "done";
 
-export const BOARD_CATEGORIES: { key: BoardCategory; label: string }[] = [
-  { key: "overdue", label: "Overdue" },
-  { key: "progress", label: "In progress" },
-  { key: "review", label: "In review" },
-  { key: "todo", label: "Not started" },
-  { key: "hold", label: "On hold" },
-  { key: "done", label: "Done" },
-];
+/** หมวดบนบอร์ด → สถานะมาตรฐาน (ชื่อ/สีจาก constants/statusTokens) */
+export const BOARD_STATUS_KEY: Record<BoardCategory, StatusKey> = {
+  overdue: "overdue",
+  progress: "in_progress",
+  review: "review",
+  todo: "todo",
+  hold: "on_hold",
+  done: "done",
+};
+
+export const BOARD_CATEGORIES: { key: BoardCategory; label: string }[] = (
+  ["overdue", "progress", "review", "todo", "hold", "done"] as const
+).map((key) => ({ key, label: STATUS_TOKENS[BOARD_STATUS_KEY[key]].label }));
 
 export interface BoardTask {
   id: string;

@@ -12,8 +12,10 @@ import { FileText, PieChart, Activity, CheckCircle2, AlertTriangle, AlertCircle,
 import { TaskStatusPieChart } from "@/components/reports/TaskStatusPieChart";
 import { ProjectBarChart } from "@/components/reports/ProjectBarChart";
 import { isTaskOverdue, getTaskReportCategory } from '@/utils/status';
-import { isDoneStatus, isProgressStatus, isReviewStatus, isHoldStatus, isCancelStatus } from '@/constants/status';
+import { isDoneStatus, isProgressStatus, isCancelStatus } from '@/constants/status';
 import { listAllDepartments } from "@/lib/departmentService"
+import { departmentScopeCodes, resolveDepartmentCodes, type DeptNode } from "@/lib/projectAccessCore"
+import { STATUS_TOKENS, TASK_CHART_ORDER, taskStatusKey, type StatusKey } from "@/constants/statusTokens"
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +76,7 @@ export default async function ReportsPage({
   let departments: any[] = [];
   let allTasks: any[] = [];
   let accessible: any[] = [];
+  let deptTree: DeptNode[] = [];
 
   // Scope: own department by default; organization-wide viewers can pick a department or all
   const canSeeAll = (await getRolePermissions(ctx)).viewScope === "GLOBAL";
@@ -81,7 +84,7 @@ export default async function ReportsPage({
   let selected = myDept;
 
   try {
-    const [rawProjects, rawTasks, fetchedUsers, fetchedDepts] = await Promise.all([
+    const [rawProjects, rawTasks, fetchedUsers, fetchedDepts, fetchedTree] = await Promise.all([
       prisma.project.findMany({
         orderBy: { created_at: 'desc' },
         include: { departments: { select: { department_id: true } } },
@@ -94,8 +97,11 @@ export default async function ReportsPage({
         },
       }),
       prisma.user.findMany({ select: PUBLIC_USER_SELECT }),
-      listAllDepartments()
+      listAllDepartments(),
+      // ต้นไม้แผนก: นับหน่วยย่อยใต้แผนกด้วย (กติกาเดียวกับ myDepartmentScope)
+      prisma.department.findMany({ select: { id: true, department_id: true, parent_department_id: true } }),
     ]);
+    deptTree = fetchedTree;
 
     rawUsers = fetchedUsers;
     departments = fetchedDepts;
@@ -104,10 +110,15 @@ export default async function ReportsPage({
       const me = rawUsers.find(u => (u.email || '').toLowerCase() === ctx.email.toLowerCase());
       myDept = String(me?.department_id || '').toLowerCase();
     }
-    const wanted = String(sp.dept || '').toLowerCase();
+    // ?dept= รับได้ทั้งรหัสแผนกและ Department.id (uuid) → แปลงเป็นรหัสแผนกก่อน
+    const wantedRaw = String(sp.dept || '').trim();
+    const wanted = wantedRaw.toLowerCase() === 'all'
+      ? 'all'
+      : (resolveDepartmentCodes(wantedRaw, fetchedDepts).codes[0] || wantedRaw).toLowerCase();
     selected = canSeeAll && wanted ? wanted : myDept;
 
-    const formattedProjects = rawProjects.map((proj: any) => ({
+    // โปรเจกต์ระบบ "NONE" (งานที่ไม่ผูกโปรเจกต์) ไม่นับ — ตรงกับ Dashboard / Projects
+    const formattedProjects = rawProjects.filter((proj: any) => proj.project_code !== 'NONE').map((proj: any) => ({
       ...proj,
       start_date: proj.start_date || "",
       end_date: proj.end_date || "",
@@ -129,8 +140,8 @@ export default async function ReportsPage({
       const ids = new Set(accessible.map((p: any) => String(p.id)));
       tasks = allTasks.filter((t: any) => t.project_id && ids.has(t.project_id));
     } else {
-      // แผนกของตัวเอง = แผนก + หน่วยย่อยใต้แผนก (myDepartmentScope) · แผนกที่เลือกดู = แผนกนั้น
-      const codes = selected === myDept ? await myDepartmentScope(ctx) : new Set([selected]);
+      // แผนก + หน่วยย่อยใต้แผนก ทั้งแผนกของตัวเอง (myDepartmentScope) และแผนกที่เลือกดู → ตัวเลขตรงกันทุกมุมมอง
+      const codes = selected === myDept ? await myDepartmentScope(ctx) : departmentScopeCodes(selected, deptTree);
       if (codes.size === 0 && selected) codes.add(selected);
       const scoped = scopeForDept(codes, accessible, allTasks, rawUsers);
       filteredProjects = scoped.projects;
@@ -150,7 +161,7 @@ export default async function ReportsPage({
     ? departments
         .map(d => {
           const code = String(d.department_id).toLowerCase();
-          const { projects: ps, tasks: ts } = scopeForDept(new Set([code]), accessible, allTasks, rawUsers);
+          const { projects: ps, tasks: ts } = scopeForDept(departmentScopeCodes(code, deptTree), accessible, allTasks, rawUsers);
           let open = 0, overdue = 0;
           for (const t of ts) {
             const cat = getTaskReportCategory(t as any);
@@ -172,7 +183,8 @@ export default async function ReportsPage({
   const totalTasks = tasks.length;
   let completedTasks = 0, inProgressTasks = 0, holdTasks = 0, overdueTasks = 0;
 
-  const taskStatusCounts = { todo: 0, inProgress: 0, review: 0, done: 0, hold: 0, cancel: 0 };
+  // กราฟวงกลม: แต่ละงานอยู่ชิ้นเดียว (งานเลยกำหนดไม่ถูกนับซ้ำในชิ้นสถานะ) ผลรวมทุกชิ้น = จำนวนงานทั้งหมด
+  const statusCounts: Partial<Record<StatusKey, number>> = {};
 
   tasks.forEach(t => {
     // 1. Calculate for Top Summary Cards
@@ -183,22 +195,13 @@ export default async function ReportsPage({
     else if (cat === 'OVERDUE') overdueTasks++;
 
     // 2. Calculate for Pie Chart
-    if (isProgressStatus(t.status)) taskStatusCounts.inProgress++;
-    else if (isReviewStatus(t.status)) taskStatusCounts.review++;
-    else if (isDoneStatus(t.status)) taskStatusCounts.done++;
-    else if (isHoldStatus(t.status)) taskStatusCounts.hold++;
-    else if (isCancelStatus(t.status)) taskStatusCounts.cancel++;
-    else taskStatusCounts.todo++;
+    const key = taskStatusKey(t.status, isTaskOverdue(t.status || '', t.due_date));
+    statusCounts[key] = (statusCounts[key] ?? 0) + 1;
   });
 
-  const pieData = [
-    { name: 'Done', value: taskStatusCounts.done, color: '#10b981' },
-    { name: 'In Progress', value: taskStatusCounts.inProgress, color: '#3b82f6' },
-    { name: 'Review', value: taskStatusCounts.review, color: '#8b5cf6' },
-    { name: 'To Do', value: taskStatusCounts.todo, color: '#94a3b8' },
-    { name: 'On Hold', value: taskStatusCounts.hold, color: '#f59e0b' },
-    { name: 'Overdue', value: overdueTasks, color: '#ef4444' }
-  ].filter(d => d.value > 0);
+  const pieData = TASK_CHART_ORDER
+    .map((k) => ({ name: STATUS_TOKENS[k].label, value: statusCounts[k] ?? 0, color: STATUS_TOKENS[k].hex }))
+    .filter(d => d.value > 0);
 
   const projectStats = filteredProjects.map(p => {
     const pTasks = tasks.filter(t => t.project_id === p.id);
@@ -291,7 +294,7 @@ export default async function ReportsPage({
                 <p className="text-xs font-medium text-slate-500 mb-1">In Progress Tasks</p>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl font-bold text-blue-600">{inProgressTasks}</span>
-                  <span className="text-[11px] text-slate-400">/ {totalTasks} tasks ({inProgressProjects} proj)</span>
+                  <span className="text-[11px] text-slate-400">/ {totalTasks} tasks · incl. Review ({inProgressProjects} proj)</span>
                 </div>
               </div>
               <div className="p-2.5 bg-blue-50 rounded-full text-blue-600 hidden xl:block">

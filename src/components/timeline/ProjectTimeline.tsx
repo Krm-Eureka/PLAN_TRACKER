@@ -3,7 +3,9 @@
 import { useCallback } from "react";
 import Link from "next/link";
 import { Printer, Search } from "lucide-react";
-import { isCancelStatus, isDoneStatus, isHoldStatus } from "@/constants/status";
+import { STATUS_TOKENS, projectStatusKey, type StatusKey } from "@/constants/statusTokens";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { isCancelStatus, isDoneStatus } from "@/constants/status";
 import { todayStr } from "@/utils/week";
 import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { useDebouncedText } from "@/hooks/useDebouncedText";
@@ -37,13 +39,14 @@ const DAY_MS = 86_400_000;
 const toMs = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
 const fmt = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]} ${String(d.slice(2, 4))}`;
 
+/** สีแท่งตามมาตรฐานกลาง — Planning แยกจาก In Progress (เดิมตกไปเป็น "In progress") */
 function barStyle(p: TimelineProject) {
-  if (isCancelStatus(p.status)) return { bar: "bg-slate-200 border-slate-300", fill: "bg-slate-300", label: "Cancelled" };
-  if (isDoneStatus(p.status)) return { bar: "bg-emerald-100 border-emerald-300", fill: "bg-emerald-500", label: "Done" };
-  if (p.overdue) return { bar: "bg-rose-100 border-rose-300", fill: "bg-rose-500", label: "Overdue" };
-  if (isHoldStatus(p.status)) return { bar: "bg-amber-100 border-amber-300", fill: "bg-amber-500", label: "On hold" };
-  return { bar: "bg-sky-100 border-sky-300", fill: "bg-sky-500", label: "In progress" };
+  const key = projectStatusKey(p.status, p.overdue);
+  const t = STATUS_TOKENS[key];
+  return { bar: t.track, fill: t.dot, label: t.label };
 }
+
+const TIMELINE_LEGEND: StatusKey[] = ["planning", "in_progress", "overdue", "on_hold", "done", "cancelled"];
 
 /** ต้นเดือนของทุกเดือนในช่วง [startMs, endMs] */
 function monthTicks(startMs: number, endMs: number) {
@@ -145,9 +148,7 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
         </div>
         <SavedViewsMenu page="timeline" applyDefault="when-empty" />
         {counts.overdue > 0 && (
-          <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700">
-            Overdue {counts.overdue}
-          </span>
+          <StatusBadge statusKey="overdue" label={`Overdue ${counts.overdue}`} />
         )}
         <button
           type="button"
@@ -232,14 +233,9 @@ export function ProjectTimeline({ projects }: { projects: TimelineProject[] }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        {[
-          ["bg-sky-500", "In progress"],
-          ["bg-rose-500", "Overdue"],
-          ["bg-amber-500", "On hold"],
-          ["bg-emerald-500", "Done"],
-        ].map(([c, l]) => (
-          <span key={l} className="inline-flex items-center gap-1">
-            <span className={`inline-block h-3 w-3 rounded-sm ${c}`} /> {l}
+        {TIMELINE_LEGEND.map((k) => (
+          <span key={k} className="inline-flex items-center gap-1">
+            <span className={`inline-block h-3 w-3 rounded-sm ${STATUS_TOKENS[k].dot}`} /> {STATUS_TOKENS[k].label}
           </span>
         ))}
         <span className="inline-flex items-center gap-1">

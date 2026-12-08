@@ -2,6 +2,8 @@ import { Task } from 'gantt-task-react';
 import { TaskData } from '@/interfaces';
 import { normalizeGanttDates } from '@/utils/date';
 import { calculateTaskProgress, isTaskOverdue } from '@/utils/status';
+import { STATUS_TOKENS, taskStatusKey } from '@/constants/statusTokens';
+import { isCancelStatus, isDoneStatus } from '@/constants/status';
 
 export const generateGanttTasks = (
   tasks: TaskData[],
@@ -32,30 +34,23 @@ export const generateGanttTasks = (
 
     let { startDate, endDate } = normalizeGanttDates(t);
 
-    const status = (t.status || '').toLowerCase();
-    const isCancelled = status.includes('cancel');
-    const isDone = status.includes('done') || status.includes('complete');
-    const isInProgress = status.includes('progress') || status.includes('doing');
-    const isOnHold = status.includes('hold');
+    const isCancelled = isCancelStatus(t.status);
+    const isDone = isDoneStatus(t.status);
 
     // percent_complete: use utility function to calculate recursively
     const progress = calculateTaskProgress(t, tasks);
 
     const isOverdue = isTaskOverdue(t.status || '', t.due_date);
 
-    // Determine bar color based on status
-    let barColor = '#6366f1'; // emerald default / To Do
-    let barSelectedColor = '#4f46e5';
+    // สีแท่งจากมาตรฐานกลาง (constants/statusTokens): To Do เทา, In Progress น้ำเงิน, Review ม่วง,
+    // On Hold เหลือง, Done เขียว, Cancel เทาอ่อน, Overdue แดง (Done/Cancel/On Hold ไม่เป็น Overdue)
+    const token = STATUS_TOKENS[taskStatusKey(t.status, isOverdue)];
+    const barColor = token.hex;
+    const barSelectedColor = token.hexStrong;
     let bgColor = '';
     let bgSelectedColor = '';
 
     let displayProgress = progress;
-
-    if (isCancelled) { barColor = '#94a3b8'; barSelectedColor = '#64748b'; }
-    else if (isDone) { barColor = '#10b981'; barSelectedColor = '#059669'; }
-    else if (isOverdue) { barColor = '#ef4444'; barSelectedColor = '#dc2626'; }
-    else if (isOnHold) { barColor = '#f59e0b'; barSelectedColor = '#d97706'; }
-    else if (isInProgress) { barColor = '#3b82f6'; barSelectedColor = '#2563eb'; }
 
     // Check for delay (update_date > due_date) to show the delay "tail"
     if (t.update_date && t.due_date) {
@@ -74,8 +69,8 @@ export const generateGanttTasks = (
           displayProgress = Math.max(0, Math.min(100, displayProgress));
 
           // Background becomes red (delay tail)
-          bgColor = '#ef4444'; // solid red
-          bgSelectedColor = '#dc2626';
+          bgColor = STATUS_TOKENS.overdue.hex;
+          bgSelectedColor = STATUS_TOKENS.overdue.hexStrong;
         }
       }
     }

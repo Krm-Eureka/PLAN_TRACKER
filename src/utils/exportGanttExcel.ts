@@ -3,6 +3,9 @@ import { saveAs } from 'file-saver';
 import { ProjectData, TaskData } from '@/interfaces';
 import { getEffectiveStartDate, getEffectiveEndDate } from '@/utils/date';
 import { spreadsheetText } from '@/utils/csvSafe';
+import { STATUS_TOKENS, taskStatusKey } from '@/constants/statusTokens';
+import { isTaskOverdue } from '@/utils/status';
+import { isDoneStatus } from '@/constants/status';
 
 export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]) => {
   const workbook = new ExcelJS.Workbook();
@@ -226,7 +229,7 @@ export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]
     row.getCell(6).alignment = { horizontal: 'center' };
 
     let pct = 0;
-    if (t.status?.toLowerCase() === 'done' || t.status?.toLowerCase() === 'complete') pct = 100;
+    if (isDoneStatus(t.status)) pct = 100;
     else if (t.percent_complete) pct = Number(t.percent_complete);
     row.getCell(7).value = `${pct}%`;
     row.getCell(7).alignment = { horizontal: 'center' };
@@ -278,15 +281,8 @@ export const exportGanttToExcel = async (project: ProjectData, tasks: TaskData[]
         }
 
         if (currentDay >= s && currentDay <= d) {
-          let barColor = 'FF5B9BD5'; // default blue
-          const stat = (t.status || '').toLowerCase();
-          if (stat === 'done' || stat === 'complete') {
-            barColor = 'FF548235'; // green
-          } else if (stat === 'on hold') {
-            barColor = 'FFFFC000'; // amber
-          } else if (dueDate && new Date(dueDate).getTime() < new Date().setHours(0, 0, 0, 0) && pct < 100) {
-            barColor = 'FFFF0000'; // red
-          }
+          // สีแท่งจากมาตรฐานกลาง (รองรับค่าเก่า เช่น Hold / Completed) — เลยกำหนดตามกติกาเดียวกับเว็บ
+          const barColor = STATUS_TOKENS[taskStatusKey(t.status, isTaskOverdue(t.status || '', t.due_date))].argb;
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: barColor } };
         }
       }

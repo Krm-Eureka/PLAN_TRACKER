@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import axios from "axios";
 import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
 import { Lock } from "lucide-react";
-import { getStatusColor } from "@/utils";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { formatDateDDMMYYYY } from "@/utils/date";
 import { EditProjectButton } from "@/components/projects/EditProjectButton";
 import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton";
@@ -128,21 +128,21 @@ export function ProjectListTable({
       {/* มือถือ */}
       <ul className="divide-y divide-slate-100 md:hidden">
         {projects.map((p) => {
-          const overdue = p.status === "OVER DUE";
+          const overdue = Boolean(p._overdue);
           return (
             <li key={p.id}>
               <Link href={href(p)} className="block px-3 py-2.5 active:bg-slate-50">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.color || "#10b981" }} />
                   <span className="font-mono text-xs font-semibold text-emerald-700">{p.project_code}</span>
-                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${getStatusColor(p.status)}`}>{p.status}</span>
+                  <StatusBadge status={p.status} kind="project" size="sm" />
+                  {overdue && <StatusBadge statusKey="overdue" size="sm" />}
                   {p._locked && <Lock className="ml-auto h-3 w-3 text-slate-400" aria-label="Other department" />}
                 </div>
                 <p className="mt-0.5 truncate text-sm font-medium text-slate-800">{p.project_name}</p>
                 <p className="truncate text-[11px] text-slate-500">
                   {[p.client_name, p.end_date ? `Due ${formatDateDDMMYYYY(p.end_date)}` : null, managerNames(p)].filter(Boolean).join(" · ")}
                 </p>
-                {overdue && <p className="text-[11px] font-medium text-rose-600">Overdue</p>}
               </Link>
             </li>
           );
@@ -175,7 +175,7 @@ export function ProjectListTable({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {projects.map((p) => {
-            const overdue = p.status === "OVER DUE";
+            const overdue = Boolean(p._overdue);
             return (
               <tr key={p.id} className={`group hover:bg-emerald-50/40 ${selected.includes(String(p.id)) ? "bg-emerald-50/60" : ""}`}>
                 {checks && (
@@ -205,7 +205,10 @@ export function ProjectListTable({
                   {p.client_name && <span className="block truncate text-xs text-slate-500">{p.client_name}</span>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${getStatusColor(p.status)}`}>{p.status}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <StatusBadge status={p.status} kind="project" />
+                    {overdue && <StatusBadge statusKey="overdue" />}
+                  </span>
                 </td>
                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-slate-600 lg:table-cell">
                   {formatDateDDMMYYYY(p.start_date) || "-"}

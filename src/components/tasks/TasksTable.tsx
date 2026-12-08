@@ -6,7 +6,9 @@ import React, { useState } from "react"
 import Link from "next/link"
 import { TaskData } from "@/interfaces"
 import { Badge } from "@/components/ui/badge"
-import { getStatusColor, getStatusTextColor, calculateProjectProgress, standardizeStatus, isTaskOverdue } from "@/utils/status"
+import { calculateProjectProgress, standardizeStatus, isTaskOverdue } from "@/utils/status"
+import { STATUS_TOKENS, TASK_STATUS_ORDER, TASK_STATUS_VALUES } from "@/constants/statusTokens"
+import { StatusBadge, STATUS_ICONS } from "@/components/shared/StatusBadge"
 import { formatDateDDMMYYYY } from "@/utils/date"
 import { Search, Calendar, ChevronLeft, ChevronRight, ChevronDown, FolderKanban, User, Users, ListFilter } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -28,14 +30,14 @@ interface TasksTableProps {
 }
 
 const TASK_FILTER_KEYS = ["q", "status", "mine"] as const
-const TASK_STATUS_FILTERS = ["open", "overdue", "all", "To Do", "In Progress", "Review", "Done", "Hold", "Cancel"] as const
+// ค่าใน URL = ชื่อสถานะมาตรฐาน; "Hold" เป็นค่าเก่าใน Saved View / ลิงก์ที่แชร์ไว้ → อ่านเป็น On Hold
+const TASK_STATUS_FILTERS = ["open", "overdue", "all", ...TASK_STATUS_VALUES, "Hold"] as const
 
 const STATUS_FILTER_LABEL: Record<string, string> = {
   all: "All",
   open: "Not done",
   overdue: "Overdue",
   Hold: "On Hold",
-  Cancel: "Cancelled",
 }
 
 export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
@@ -88,7 +90,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
         if (std === "Done" || std === "Cancel") return false
       } else if (statusFilter === "overdue") {
         if (!isTaskOverdue(t.status || "", t.due_date ? String(t.due_date) : undefined)) return false
-      } else if (std !== statusFilter) {
+      } else if (std !== (statusFilter === "Hold" ? "On Hold" : statusFilter)) {
         return false
       }
     }
@@ -188,14 +190,17 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[160px]">
               <DropdownMenuItem onClick={() => setStatusFilter("open")} className="cursor-pointer font-medium">Not done</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("overdue")} className="cursor-pointer font-medium text-rose-600">Overdue</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setStatusFilter("overdue")} className={`cursor-pointer font-medium ${STATUS_TOKENS.overdue.text}`}>Overdue</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setStatusFilter("all")} className="cursor-pointer">All</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("To Do")} className={`cursor-pointer ${getStatusTextColor("To Do")} font-medium`}>To Do</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("In Progress")} className={`cursor-pointer ${getStatusTextColor("In Progress")} font-medium`}>In Progress</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("Review")} className={`cursor-pointer ${getStatusTextColor("Review")} font-medium`}>Review</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("Done")} className={`cursor-pointer ${getStatusTextColor("Done")} font-medium`}>Done</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("Hold")} className={`cursor-pointer ${getStatusTextColor("Hold")} font-medium`}>On Hold</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setStatusFilter("Cancel")} className={`cursor-pointer ${getStatusTextColor("Cancel")} font-medium`}>Cancelled</DropdownMenuItem>
+              {TASK_STATUS_ORDER.map((k) => {
+                const Icon = STATUS_ICONS[k]
+                return (
+                  <DropdownMenuItem key={k} onClick={() => setStatusFilter(STATUS_TOKENS[k].label)} className={`cursor-pointer font-medium ${STATUS_TOKENS[k].text}`}>
+                    <Icon className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                    {STATUS_TOKENS[k].label}
+                  </DropdownMenuItem>
+                )
+              })}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -369,9 +374,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                             </td>
                             <td className="px-6 py-4 text-center whitespace-nowrap w-[1%]">
                               <div className="flex flex-col items-center justify-center gap-1.5 whitespace-nowrap">
-                                <Badge className={`px-2 py-0.5 text-xs font-medium border ${getStatusColor(task.status || "")}`}>
-                                  {task.status || "To Do"}
-                                </Badge>
+                                <StatusBadge status={task.status} kind="task" />
                                 {task.percent_complete !== undefined && task.percent_complete !== "" && task.percent_complete !== null && (
                                   <div className="text-[10px] text-slate-500 font-medium text-center bg-white rounded-full border border-slate-100 shadow-sm px-2">
                                     {task.percent_complete}%
@@ -464,9 +467,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                       </td>
                       <td className="px-6 py-4 text-center whitespace-nowrap w-[1%]">
                         <div className="flex flex-col items-center justify-center gap-1.5 whitespace-nowrap">
-                          <Badge className={`px-2 py-0.5 text-xs font-medium border ${getStatusColor(task.status || "")}`}>
-                            {task.status || "To Do"}
-                          </Badge>
+                          <StatusBadge status={task.status} kind="task" />
                           {task.percent_complete !== undefined && task.percent_complete !== "" && task.percent_complete !== null && (
                             <div className="text-[10px] text-slate-500 font-medium text-center bg-white rounded-full border border-slate-100 shadow-sm px-2">
                               {task.percent_complete}%
@@ -549,9 +550,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                                 {task.task_order && <span className="text-[10px] text-slate-400 font-mono mt-0.5">#{task.task_order}</span>}
                               </div>
                               <div className="flex flex-col items-end gap-1 shrink-0">
-                                <Badge className={`px-2 py-0.5 text-[10px] font-medium border ${getStatusColor(task.status || "")}`}>
-                                  {task.status || "To Do"}
-                                </Badge>
+                                <StatusBadge status={task.status} kind="task" size="sm" />
                                 {task.percent_complete !== undefined && task.percent_complete !== "" && task.percent_complete !== null && (
                                   <span className="text-[9px] text-slate-500 font-bold">{task.percent_complete}%</span>
                                 )}
@@ -599,9 +598,7 @@ export function TasksTable({ tasks, users = [], department }: TasksTableProps) {
                       {task.task_order && <span className="text-[10px] text-slate-400 font-mono mt-0.5">#{task.task_order}</span>}
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <Badge className={`px-2 py-0.5 text-[10px] font-medium border ${getStatusColor(task.status || "")}`}>
-                        {task.status || "To Do"}
-                      </Badge>
+                      <StatusBadge status={task.status} kind="task" size="sm" />
                       {task.percent_complete !== undefined && task.percent_complete !== "" && task.percent_complete !== null && (
                         <span className="text-[9px] text-slate-500 font-bold">{task.percent_complete}%</span>
                       )}

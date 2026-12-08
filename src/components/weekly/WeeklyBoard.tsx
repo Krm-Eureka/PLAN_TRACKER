@@ -11,6 +11,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, MapPin, Plus, Printer, Search, Users, Video, X } from "lucide-react";
 import {
   BOARD_CATEGORIES,
+  BOARD_STATUS_KEY,
   UNASSIGNED,
   buildRangeBoard,
   buildWorkload,
@@ -23,6 +24,7 @@ import {
 } from "@/utils/weeklyBoard";
 import { addDays, formatWeekKey, getIsoWeek, mondayOfIsoWeek, parseWeekKey, startOfIsoWeek, todayStr, weekDays } from "@/utils/week";
 import { TASK_TYPES, getTaskType, type TaskTypeKey } from "@/constants/taskTypes";
+import { STATUS_TOKENS } from "@/constants/statusTokens";
 import { api as axios } from "@/lib/axios";
 import { PlanModal } from "@/components/calendar/PlanModal";
 import { MeetingCard, PlanCard } from "@/components/weekly/CalendarItems";
@@ -58,14 +60,14 @@ const NO_EXTRAS: DayExtras = { plans: [], meetings: [] };
 
 type View = "week" | "month" | "workload";
 
-const CATEGORY_STYLE: Record<BoardCategory, { chip: string; card: string; dot: string }> = {
-  overdue: { chip: "border-rose-200 bg-rose-50 text-rose-700", card: "border-l-rose-500 bg-rose-50/60", dot: "bg-rose-500" },
-  progress: { chip: "border-sky-200 bg-sky-50 text-sky-700", card: "border-l-sky-500 bg-white", dot: "bg-sky-500" },
-  review: { chip: "border-violet-200 bg-violet-50 text-violet-700", card: "border-l-violet-500 bg-white", dot: "bg-violet-500" },
-  todo: { chip: "border-slate-200 bg-slate-50 text-slate-700", card: "border-l-slate-400 bg-white", dot: "bg-slate-400" },
-  hold: { chip: "border-amber-200 bg-amber-50 text-amber-700", card: "border-l-amber-500 bg-amber-50/40", dot: "bg-amber-500" },
-  done: { chip: "border-emerald-200 bg-emerald-50 text-emerald-700", card: "border-l-emerald-500 bg-emerald-50/40", dot: "bg-emerald-500" },
-};
+// สีจากมาตรฐานกลาง; หมวดที่ต้องสะดุดตา (เลยกำหนด / พัก / เสร็จ) ใช้พื้นอ่อนของโทนนั้น
+const TINTED: ReadonlySet<BoardCategory> = new Set(["overdue", "hold", "done"]);
+const CATEGORY_STYLE = Object.fromEntries(
+  BOARD_CATEGORIES.map(({ key }) => {
+    const t = STATUS_TOKENS[BOARD_STATUS_KEY[key]];
+    return [key, { chip: t.badge, card: `${t.accent} ${TINTED.has(key) ? t.soft : "bg-white"}`, dot: t.dot }];
+  })
+) as Record<BoardCategory, { chip: string; card: string; dot: string }>;
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

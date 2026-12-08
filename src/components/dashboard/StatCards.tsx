@@ -1,5 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { CheckCircle2, Clock, ListTodo, AlertCircle } from "lucide-react"
+import { FolderKanban } from "lucide-react"
+import { StatusIcon } from "@/components/shared/StatusBadge"
+import { STATUS_TOKENS } from "@/constants/statusTokens"
 import { StatCardsProps } from "@/interfaces"
 
 export function StatCards({ taskStats, projects }: StatCardsProps) {
@@ -7,10 +9,10 @@ export function StatCards({ taskStats, projects }: StatCardsProps) {
   const { inProgressTasks, completedTasks, overdueTasks } = taskStats;
 
   const stats = [
-    { name: 'Total Projects', stat: totalProjects.toString(), icon: ListTodo, color: 'text-blue-600', bg: 'bg-blue-100' },
-    { name: 'Tasks In Progress', stat: inProgressTasks.toString(), icon: Clock, color: 'text-amber-600', bg: 'bg-amber-100' },
-    { name: 'Overdue Tasks', stat: overdueTasks.toString(), icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-100' },
-    { name: 'Completed Tasks', stat: completedTasks.toString(), icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-100' },
+    { name: 'Total Projects', stat: totalProjects.toString(), icon: <FolderKanban className="h-4 w-4 text-slate-600" aria-hidden="true" />, bg: 'bg-slate-100' },
+    { name: 'Tasks In Progress', stat: inProgressTasks.toString(), icon: <StatusIcon statusKey="in_progress" className={`h-4 w-4 ${STATUS_TOKENS.in_progress.text}`} />, bg: STATUS_TOKENS.in_progress.soft },
+    { name: 'Overdue Tasks', stat: overdueTasks.toString(), icon: <StatusIcon statusKey="overdue" className={`h-4 w-4 ${STATUS_TOKENS.overdue.text}`} />, bg: STATUS_TOKENS.overdue.soft },
+    { name: 'Completed Tasks', stat: completedTasks.toString(), icon: <StatusIcon statusKey="done" className={`h-4 w-4 ${STATUS_TOKENS.done.text}`} />, bg: STATUS_TOKENS.done.soft },
   ];
 
   return (
@@ -22,7 +24,7 @@ export function StatCards({ taskStats, projects }: StatCardsProps) {
               {item.name}
             </CardTitle>
             <div className={`p-2 rounded-lg ${item.bg}`}>
-              <item.icon className={`h-4 w-4 ${item.color}`} />
+              {item.icon}
             </div>
           </CardHeader>
           <CardContent>

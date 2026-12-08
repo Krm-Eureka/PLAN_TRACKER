@@ -101,8 +101,8 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - LINE / mail / Google: `line.ts`, `lineCommands.ts`, `lineAccess.ts`, `lineOAuth.ts`, `lineQuota.ts`, `issueDigest.ts`, `issueNotifyJob.ts`, `issueRecipients.ts`, `systemMail.ts`, `googleMail.ts`, `googleCredential.ts`, `mailHeaders.ts`, `notifyFlags.ts`
 
 **Pure utils & constants**
-- Dates: `utils/date.ts`, `utils/week.ts` (`isValidDateStr`, `todayStr`, ISO weeks)
-- Status/progress: `constants/status.ts`, `utils/status.ts` (progress, overdue, `deriveProjectStatus`)
+- Dates: `utils/date.ts`, `utils/week.ts` (`isValidDateStr`, `todayStr`, ISO weeks, `bangkokWeekRange`)
+- Status/progress: `constants/status.ts`, `utils/status.ts` (progress, overdue, `deriveProjectStatus`), `constants/statusTokens.ts` (**the only source of status names, order and colors** — Tailwind classes, hex, PDF RGB, Excel ARGB; `taskStatusKey`, `projectStatusKey`, `issueStatusKey`, `anyStatusKey`, `statusRgb`). Never hardcode a status color or label in a component
 - Audit/export: `utils/auditDiff.ts`, `utils/auditExport.ts`, `utils/csvSafe.ts`, `utils/sensitive.ts`, `utils/cursor.ts`, `utils/export.ts` (`excelTaskRows`), `utils/exportGanttExcel.ts`, `utils/exportGanttPDF.ts`
 - Graph/tree: `utils/graph.ts` (`wouldCreateCycle`, `findCycle`, `findCycleInEdges`, `descendantsOf`), `utils/taskTree.ts`, `utils/taskOrder.ts`, `utils/reorder.ts`
 - Org: `utils/orgChanges.ts` (incl. `set_rank`/`set_supervisor` ops), `utils/orgLayout.ts`, `utils/orgPeople.ts` (department scope, supervisor rules, people tree, rank counts), `utils/orgPeopleLayout.ts` (people layout + bus line), `constants/org.ts` (ranks, `ORG_RANK_STYLE`). `org_rank`/`supervisor_id` are display-only — never use them for access
@@ -121,7 +121,8 @@ Full source of core files: `docs/it-tracker-core-files.md` (generated).
 - Org people UI: `components/org/people/{PeopleCanvas,PersonCapsule,PersonAvatar,BusEdge,PersonDrawer,PeopleList,UnassignedPanel}.tsx`; initials via `personInitials` (`utils/personName.ts`)
 - Dependencies UI: `components/dependencies/{DependencyEditor,DependencyBadges}.tsx`, `useCascadePrompt.tsx` (shift-following-tasks modal after a date save)
 - Settings: `components/settings/LimitsManager.tsx` (Limits tab, Admin / Super Admin only)
-- Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu}.tsx`, `components/baseline/ProjectBaselineControl.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
+- Layout: `components/layout/Sidebar.tsx` (menu sections) + `navSections.ts` (`visibleNavSections`, `activeNavHref`)
+- Shared: `components/shared/{AuditHistory,DiffViewer,SavedViewsMenu,StatusBadge}.tsx` (`StatusBadge` / `StatusIcon` = status badge with lucide icon, no emoji), `components/baseline/ProjectBaselineControl.tsx`; UI: `components/ui/{DateInput,Pagination,RecipientInput,button,card,badge,avatar,dropdown-menu,sheet}.tsx`
 - Modals inside the `MoreActions` menu must use `createPortal(…, document.body)`.
 
 **Test utilities** — none shared yet. Create `src/test/factories/`, `src/test/helpers/` (role sessions, Prisma mock, Bangkok time) and `tests/fixtures/`, `tests/pages/` when a second test needs the same setup, then list them here.

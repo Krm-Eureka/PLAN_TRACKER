@@ -1,10 +1,4 @@
-import {
-  isDoneStatus,
-  isProgressStatus,
-  isReviewStatus,
-  isHoldStatus,
-  isCancelStatus
-} from '@/constants/status';
+import { STATUS_TOKENS, anyStatusKey } from '@/constants/statusTokens';
 
 export interface RGB {
   r: number;
@@ -18,7 +12,7 @@ export const PDF_COLORS = {
   info: { r: 59, g: 130, b: 246 }, // blue-500
   warning: { r: 245, g: 158, b: 11 }, // amber-500
   danger: { r: 239, g: 68, b: 68 }, // red-500
-  review: { r: 124, g: 58, b: 237 }, // violet-600
+  review: { r: 168, g: 85, b: 247 }, // purple-500
   neutral: { r: 148, g: 163, b: 184 }, // slate-400
   textMain: { r: 30, g: 41, b: 59 }, // slate-800
   textMuted: { r: 100, g: 116, b: 139 }, // slate-500
@@ -26,18 +20,10 @@ export const PDF_COLORS = {
   borderLight: { r: 226, g: 232, b: 240 }, // slate-200
 };
 
+/** สีสถานะใน PDF: สีตัวอักษรโทนเข้มจากมาตรฐานกลาง (constants/statusTokens) */
 export const getStatusPdfColor = (statusStr: string, isOverdue: boolean = false): RGB => {
-  if (isOverdue && !isHoldStatus(statusStr) && !isDoneStatus(statusStr) && !isCancelStatus(statusStr)) {
-    return PDF_COLORS.danger;
-  }
-  if (isDoneStatus(statusStr)) return PDF_COLORS.success;
-  if (isProgressStatus(statusStr)) return PDF_COLORS.info;
-  if (isReviewStatus(statusStr)) return PDF_COLORS.review;
-  if (isHoldStatus(statusStr)) return PDF_COLORS.warning;
-  if (isCancelStatus(statusStr)) return PDF_COLORS.neutral;
-
-  // Fallback for "To Do" or empty
-  return PDF_COLORS.primary;
+  const [r, g, b] = STATUS_TOKENS[anyStatusKey(statusStr, isOverdue)].textRgb;
+  return { r, g, b };
 };
 
 export const getStatusPdfTextColorArray = (statusStr: string, isOverdue: boolean = false): [number, number, number] => {

@@ -8,6 +8,7 @@ import { TaskData } from '@/interfaces';
 import { formatDateDDMMYYYY } from '@/utils/date';
 import { formatVarianceDays } from '@/utils/baseline';
 import type { BaselineRow } from '@/utils/ganttBaseline';
+import { TASK_STATUS_VALUES } from '@/constants/statusTokens'
 
 type ExtendedTask = Task & {
   originalStatus?: string;
@@ -190,12 +191,7 @@ export const GanttTaskListTable: React.FC<GanttTaskListTableProps> = ({
                 value={t.originalStatus}
                 onChange={(e) => onStatusChange(t.id, e.target.value, t.name)}
               >
-                <option value="To Do">To Do</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Review">Review</option>
-                <option value="Done">Done</option>
-                <option value="On Hold">On Hold</option>
-                <option value="Cancel">Cancel</option>
+                {TASK_STATUS_VALUES.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
             </div>
           </div>

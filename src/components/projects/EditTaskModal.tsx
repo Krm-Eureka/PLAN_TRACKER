@@ -23,6 +23,7 @@ import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 import { isBlank } from "@/utils/required";
 import { DependencyEditor } from "@/components/dependencies/DependencyEditor";
 import { useCascadePrompt } from "@/components/dependencies/useCascadePrompt";
+import { TASK_STATUS_VALUES } from '@/constants/statusTokens'
 interface EditTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -386,12 +387,7 @@ export function EditTaskModal({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
               >
-                <option value="To Do">To Do</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Review">Review</option>
-                <option value="Done">Done</option>
-                <option value="On Hold">On Hold</option>
-                <option value="Cancel">Cancel</option>
+                {TASK_STATUS_VALUES.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
             </div>
             <div>

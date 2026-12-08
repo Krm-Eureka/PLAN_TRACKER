@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  bangkokWeekRange,
   formatWeekKey,
   getIsoWeek,
   mondayOfIsoWeek,
@@ -60,5 +61,15 @@ describe("week keys", () => {
     expect(parseWeekKey("2026-W00")).toBeNull();
     expect(parseWeekKey("garbage")).toBeNull();
     expect(parseWeekKey(undefined)).toBeNull();
+  });
+});
+
+describe("bangkokWeekRange", () => {
+  it("Monday 00:30 Bangkok (Sunday 17:30 UTC) is already the new week", () => {
+    // 2026-12-07 is a Monday
+    expect(bangkokWeekRange(new Date("2026-12-06T17:30:00Z"))).toEqual({ monday: "2026-12-07", sunday: "2026-12-13" });
+  });
+  it("Sunday 23:59 Bangkok is still the same week", () => {
+    expect(bangkokWeekRange(new Date("2026-12-13T16:59:00Z"))).toEqual({ monday: "2026-12-07", sunday: "2026-12-13" });
   });
 });

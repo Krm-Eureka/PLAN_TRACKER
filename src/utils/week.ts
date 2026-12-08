@@ -1,3 +1,5 @@
+import { todayBangkok } from "@/utils/date";
+
 /**
  * ISO-8601 week utilities ทำงานกับวันที่แบบ "YYYY-MM-DD" (ไม่มีเวลา/โซนเวลา)
  * ใช้ UTC ภายในเพื่อไม่ให้ค่าเพี้ยนตาม timezone ของเครื่อง
@@ -85,4 +87,13 @@ export function parseWeekKey(key: string | null | undefined): IsoWeek | null {
 /** วันจันทร์–อาทิตย์ของสัปดาห์ */
 export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+/**
+ * สัปดาห์ปัจจุบัน (จันทร์–อาทิตย์) ตามเวลาไทย — ใช้ฝั่ง server (Vercel = UTC)
+ * เดิมใช้ date-fns startOfWeek(new Date()) ซึ่งเป็นเวลา UTC: วันจันทร์ 00:00–06:59 น. ได้สัปดาห์ก่อน
+ */
+export function bangkokWeekRange(now: Date = new Date()): { monday: string; sunday: string } {
+  const monday = startOfIsoWeek(todayBangkok(now));
+  return { monday, sunday: addDays(monday, 6) };
 }

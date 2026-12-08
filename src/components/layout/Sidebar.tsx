@@ -1,21 +1,22 @@
 'use client';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
-  CheckSquare,
   ListTodo,
-  Calendar,
   Settings,
-  ShieldAlert,
-  ChevronRight,
   X,
   PieChart,
-  Kanban,
-  FolderKanban, CalendarRange, GanttChartSquare, AlertTriangle, Network } from 'lucide-react';
+  FolderKanban,
+  CalendarRange,
+  GanttChartSquare,
+  AlertTriangle,
+  Network,
+  type LucideIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { activeNavHref, visibleNavSections, type NavSection } from '@/components/layout/navSections';
 
 interface SidebarProps {
   isCollapsed?: boolean;
@@ -24,21 +25,70 @@ interface SidebarProps {
   canViewReports?: boolean;
 }
 
-const navigation = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Tasks & Workspace', href: '/tasks', icon: ListTodo },
-  { name: 'Projects', href: '/projects', icon: FolderKanban },
-  { name: 'Issue Log', href: '/issues', icon: AlertTriangle },
-  { name: 'Team Calendar', href: '/weekly', icon: CalendarRange },
-  { name: 'Timeline', href: '/timeline', icon: GanttChartSquare },
-  { name: 'Org Chart', href: '/org', icon: Network },
-  { name: 'Reports', href: '/reports', icon: PieChart, managerOnly: true },
+/** หมวดเมนู (หัวข้อแสดงตลอด พับไม่ได้) — เมนูที่ต้องมีสิทธิ์ใส่ `requires` */
+const NAV_SECTIONS: NavSection<LucideIcon>[] = [
+  {
+    title: 'Overview',
+    items: [
+      { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+      { name: 'Tasks & Workspace', href: '/tasks', icon: ListTodo },
+    ],
+  },
+  {
+    title: 'Planning & Tracking',
+    items: [
+      { name: 'Projects', href: '/projects', icon: FolderKanban },
+      { name: 'Timeline', href: '/timeline', icon: GanttChartSquare },
+      { name: 'Team Calendar', href: '/weekly', icon: CalendarRange },
+      { name: 'Issue Log', href: '/issues', icon: AlertTriangle },
+    ],
+  },
+  {
+    title: 'Organization & Insights',
+    items: [
+      { name: 'Org Chart', href: '/org', icon: Network },
+      { name: 'Reports', href: '/reports', icon: PieChart, requires: 'reports' },
+    ],
+  },
 ];
 
+const FOOTER_ITEM = { name: 'Settings', href: '/settings', icon: Settings };
+
 export function Sidebar({ isCollapsed = false, toggleCollapse, canViewReports = false }: SidebarProps) {
-  const pathname = usePathname();
-  
-  const isManagerOrHigher = canViewReports;
+  const pathname = usePathname() || '/';
+  const sections = visibleNavSections(NAV_SECTIONS, { reports: canViewReports });
+  // เทียบกับทุกเมนู (รวม Settings) เพื่อเลือกเมนูที่ตรงที่สุดเพียงเมนูเดียว
+  const activeHref = activeNavHref(pathname, [...NAV_SECTIONS.flatMap((sec) => sec.items), FOOTER_ITEM].map((i) => i.href));
+
+  const renderLink = (item: { name: string; href: string; icon: LucideIcon }) => {
+    const isActive = item.href === activeHref;
+    const Icon = item.icon;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={isCollapsed ? item.name : undefined}
+        aria-current={isActive ? 'page' : undefined}
+        className={cn(
+          isActive
+            ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25'
+            : 'hover:bg-slate-800/60 text-slate-400 hover:text-white',
+          'group flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors duration-200 ease-out',
+          isCollapsed ? 'justify-center px-0' : 'px-3 mx-2'
+        )}
+      >
+        <Icon
+          className={cn(
+            isActive ? 'text-white drop-shadow-sm' : 'text-slate-400 group-hover:text-white',
+            'h-5 w-5 flex-shrink-0 transition-colors',
+            !isCollapsed && 'mr-3'
+          )}
+          aria-hidden="true"
+        />
+        {!isCollapsed && <span>{item.name}</span>}
+      </Link>
+    );
+  };
 
   return (
     <div className={cn(
@@ -60,78 +110,30 @@ export function Sidebar({ isCollapsed = false, toggleCollapse, canViewReports = 
           )}
         </div>
         {toggleCollapse && !isCollapsed && (
-          <Button variant="ghost" size="icon" onClick={toggleCollapse} className="lg:hidden text-slate-400 hover:text-white hover:bg-slate-800 h-8 w-8">
+          <Button variant="ghost" size="icon" onClick={toggleCollapse} className="lg:hidden text-slate-400 hover:text-white hover:bg-slate-800 h-8 w-8" aria-label="Close menu">
             <X className="h-5 w-5" />
           </Button>
         )}
       </div>
 
-      <nav className="flex-1 space-y-1 px-3 py-4">
-        {!isCollapsed && (
-          <div className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Menu
+      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main">
+        {sections.map((section, idx) => (
+          <div key={section.title} role="group" aria-label={section.title} className={cn(idx > 0 && (isCollapsed ? 'mt-2' : 'mt-5'))}>
+            {isCollapsed ? (
+              // ย่อแล้ว: ซ่อนชื่อหมวด ใช้เส้นคั่นแทน (หมวดแรกไม่ต้องมีเส้น)
+              idx > 0 && <div role="separator" className="mx-3 mb-2 h-px bg-slate-700/70" />
+            ) : (
+              <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {section.title}
+              </div>
+            )}
+            <div className="space-y-1">{section.items.map(renderLink)}</div>
           </div>
-        )}
-
-
-
-        {navigation.map((item) => {
-          if (item.managerOnly && !isManagerOrHigher) return null;
-
-          // Find the most specific match for the current pathname
-          const activeHref = navigation.reduce((bestMatch, navItem) => {
-            if (pathname === navItem.href || pathname.startsWith(`${navItem.href}/`)) {
-              if (navItem.href.length > bestMatch.length) {
-                return navItem.href;
-              }
-            }
-            return bestMatch;
-          }, '');
-
-          const isActive = item.href === activeHref;
-
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              title={isCollapsed ? item.name : undefined}
-              className={cn(
-                isActive
-                  ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25'
-                  : 'hover:bg-slate-800/60 text-slate-400 hover:text-white',
-                'group flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors duration-200 ease-out',
-                isCollapsed ? 'justify-center px-0' : 'px-3 mx-2'
-              )}
-            >
-              <item.icon
-                className={cn(
-                  isActive ? 'text-white drop-shadow-sm' : 'text-slate-400 group-hover:text-white',
-                  'h-5 w-5 flex-shrink-0 transition-colors',
-                  !isCollapsed && 'mr-3'
-                )}
-                aria-hidden="true"
-              />
-              {!isCollapsed && <span>{item.name}</span>}
-            </Link>
-          );
-        })}
+        ))}
       </nav>
 
       <div className="p-4 border-t border-slate-800">
-        <Link
-          href="/settings"
-          title={isCollapsed ? "Settings" : undefined}
-          className={cn(
-            pathname === '/settings'
-              ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25'
-              : 'hover:bg-slate-800/60 text-slate-400 hover:text-white',
-            "group flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors duration-200 ease-out",
-            isCollapsed ? "justify-center px-0" : "px-3 mx-2"
-          )}
-        >
-          <Settings className={cn(pathname === '/settings' ? 'text-white drop-shadow-sm' : 'text-slate-400 group-hover:text-white', "h-5 w-5", !isCollapsed && "mr-3")} />
-          {!isCollapsed && <span>Settings</span>}
-        </Link>
+        {renderLink(FOOTER_ITEM)}
       </div>
     </div>
   );

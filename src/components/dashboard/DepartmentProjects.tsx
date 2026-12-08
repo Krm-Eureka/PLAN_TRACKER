@@ -3,6 +3,8 @@ import { Briefcase, ArrowRight } from "lucide-react"
 import { ProjectData } from "@/interfaces"
 import Link from "next/link"
 import { isProjectOverdue } from '@/utils/status'
+import { isDoneStatus, isCancelStatus } from '@/constants/status'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ProjectTaskSummary } from '@/utils/dashboardStats'
 
 interface DepartmentProjectsProps {
@@ -15,7 +17,8 @@ export function DepartmentProjects({ projects, taskSummary }: DepartmentProjects
   // Filter active projects and score them for sorting
   // Score: Overdue = +1000, Newest start date = higher score
   const activeProjects = projects
-    .filter(p => p.status !== 'Closed' && p.status !== 'Completed' && p.status !== 'Done')
+    // ยังไม่จบ = ไม่ใช่ Done / Cancelled (รวมค่าเก่า เช่น Completed, Closed, cancel ตัวเล็ก)
+    .filter(p => !isDoneStatus(p.status) && !isCancelStatus(p.status) && !/clos/i.test(p.status || ''))
     .map(p => {
       const overdue = isProjectOverdue(p.status || '', p.end_date);
       let score = overdue ? 1000000000000 : 0;
@@ -69,9 +72,7 @@ export function DepartmentProjects({ projects, taskSummary }: DepartmentProjects
                           {project.project_code}
                         </Link>
                         {project.isOverdue && progressPercentage < 100 && (
-                          <span className="text-[10px] font-bold bg-red-100 text-red-600 px-1.5 py-0.5 rounded-sm">
-                            Urgent
-                          </span>
+                          <StatusBadge statusKey="overdue" size="sm" />
                         )}
                       </div>
                       <p className="text-sm text-slate-600 line-clamp-2 leading-snug">

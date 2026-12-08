@@ -8,16 +8,17 @@ import { showToast } from '@/utils/toast';
 import { Loader2, GripVertical, Clock, AlertCircle, ChevronRight, X } from 'lucide-react';
 import { getDueLabel, formatDateDDMMYYYY as formatDisplayDate } from '@/utils/date';
 import { STATUS_COLUMN_META, standardizeStatus } from '@/utils/status';
+import { TASK_STATUS_VALUES, taskStatusKey } from '@/constants/statusTokens';
+import { STATUS_ICONS } from '@/components/shared/StatusBadge';
 import { api as axios } from '@/lib/axios';
 import Link from 'next/link';
 
-const COLUMNS = ['To Do', 'In Progress', 'Review', 'Hold', 'Done', 'Cancel'];
-
-// ค่าสถานะที่บันทึกลง DB ต้องตรงกับที่ส่วนอื่นใช้ (ตัวเลือกใน Gantt คือ "On Hold")
-// เดิมบันทึก "Hold" ทำให้ dropdown สถานะในหน้าโปรเจกต์แสดงค่าผิด
-const COLUMN_STATUS: Record<string, string> = { Hold: 'On Hold' };
-const COLUMN_LABEL: Record<string, string> = { Hold: 'On Hold' };
-const statusForColumn = (column: string) => COLUMN_STATUS[column] ?? column;
+// คอลัมน์ = ชื่อสถานะมาตรฐาน (constants/statusTokens) = ค่าที่บันทึกลง DB
+const COLUMNS: readonly string[] = TASK_STATUS_VALUES;
+const ColumnIcon = ({ column, className }: { column: string; className?: string }) => {
+  const Icon = STATUS_ICONS[taskStatusKey(column)];
+  return <Icon className={className} aria-hidden="true" />;
+};
 
 // Status Picker Modal for mobile/tablet
 function StatusPickerModal({
@@ -88,10 +89,13 @@ function StatusPickerModal({
                 className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all text-sm font-medium
                   ${isCurrent
                     ? `${meta.bg} ${meta.border} ${meta.text} cursor-default opacity-80`
-                    : `bg-white border-slate-200 text-slate-700 hover:${meta.bg} hover:${meta.border} hover:${meta.text} active:scale-[0.98]`
+                    : `bg-white border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-[0.98]`
                   }`}
               >
-                <span>{COLUMN_LABEL[col] ?? col}</span>
+                <span className="flex items-center gap-2">
+                  <ColumnIcon column={col} className={`h-4 w-4 ${meta.text}`} />
+                  {col}
+                </span>
                 {isCurrent ? (
                   <span className="text-[10px] font-semibold bg-white/60 px-2 py-0.5 rounded-full border border-current opacity-70">
                     Current status
@@ -174,7 +178,7 @@ export function KanbanBoard() {
     const movedTask = tasks.find(t => String(t.task_id || t.id || '') === taskId);
     if (!movedTask) return;
     if (standardizeStatus(movedTask.status) === destStatus) return;
-    const newStatus = statusForColumn(destStatus);
+    const newStatus = destStatus;
     const previousStatus = movedTask.status;
 
     // Optimistic UI update
@@ -245,7 +249,10 @@ export function KanbanBoard() {
             return (
               <div key={column} className="flex flex-col flex-1 min-w-[200px] max-w-[350px] bg-slate-50/50 rounded-xl border border-slate-200 overflow-hidden">
                 <div className={`px-4 py-3 border-b ${meta.bg} ${meta.border} flex items-center justify-between`}>
-                  <h3 className={`font-semibold ${meta.text}`}>{COLUMN_LABEL[column] ?? column}</h3>
+                  <h3 className={`flex items-center gap-1.5 font-semibold ${meta.text}`}>
+                    <ColumnIcon column={column} className="h-4 w-4" />
+                    {column}
+                  </h3>
                   <span className="text-xs font-medium bg-white px-2 py-0.5 rounded-full shadow-sm text-slate-600">
                     {columnTasks.length}
                   </span>

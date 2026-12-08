@@ -24,6 +24,9 @@ import { useGanttScrollSync } from '@/hooks/useGanttScrollSync'
 import { GanttTooltip } from './GanttTooltip'
 import { GanttTaskListHeader } from './GanttTaskListHeader'
 import { GanttTaskListTable } from './GanttTaskListTable'
+import { STATUS_TOKENS, type StatusKey, TASK_STATUS_VALUES } from '@/constants/statusTokens'
+
+const GANTT_LEGEND: StatusKey[] = ['todo', 'in_progress', 'review', 'on_hold', 'done', 'overdue', 'cancel']
 import { EmailUpdateModal } from './EmailUpdateModal'
 import { EditTaskModal } from './EditTaskModal'
 import { useEscapeToClose } from '@/hooks/useEscapeToClose'
@@ -462,12 +465,12 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
 
         {/* Legend */}
         <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 px-2 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-indigo-500 inline-block"></span>To Do</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-blue-500 inline-block"></span>In Progress</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span>Done</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>On Hold</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block"></span>Overdue</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block"></span>Cancelled</span>
+          {GANTT_LEGEND.map((k) => (
+            <span key={k} className="flex items-center gap-1.5">
+              <span className={`inline-block h-3 w-3 rounded-sm ${STATUS_TOKENS[k].dot}`} />
+              {STATUS_TOKENS[k].label}
+            </span>
+          ))}
           {baselineOn && <span className="flex items-center gap-1.5"><span className="w-3 h-1.5 rounded-sm bg-slate-300 inline-block"></span>Baseline</span>}
           {deps.conflicts.length > 0 && <span className="flex items-center gap-1.5 text-rose-600" data-testid="gantt-conflicts"><span className="w-3 h-3 rounded-sm bg-rose-200 inline-block"></span>Starts before its linked task allows ({deps.conflicts.length})</span>}
           <span className="flex items-center gap-1.5 ml-auto text-slate-400 italic"><Lightbulb className="w-3.5 h-3.5" /> Drag a bar to move dates &bull; drag its right edge to extend</span>
@@ -544,12 +547,7 @@ export function GanttChart({ tasks, project, users = [] }: GanttChartProps) {
                     title={selectedTask.type === 'project' ? 'A parent task\'s status comes from its subtasks' : undefined}
                     onChange={(e) => handleStatusChange(selectedTask.id, e.target.value, selectedTask.name)}
                   >
-                    <option value="To Do">To Do</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Review">Review</option>
-                    <option value="Done">Done</option>
-                    <option value="On Hold">On Hold</option>
-                    <option value="Cancel">Cancel</option>
+                    {TASK_STATUS_VALUES.map((v) => <option key={v} value={v}>{v}</option>)}
                   </select>
                 </div>
                 <div>

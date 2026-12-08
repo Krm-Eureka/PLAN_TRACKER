@@ -15,7 +15,8 @@ import { fetchProjects, fetchTeamWorkload, fetchPlans, fetchDepartments } from "
 import { recentActivityFor } from "@/lib/auditLogService"
 import { fetchDashboardTaskRows, buildDashboardTaskData } from "@/lib/dashboardService"
 import { ProjectData, TaskData, UserData } from "@/interfaces"
-import { startOfWeek, endOfWeek, parseISO, isWithinInterval } from "date-fns"
+import { bangkokWeekRange } from "@/utils/week"
+import { toYMD } from "@/utils/date"
 import { buildDashboardTaskStats, workloadKey, DashboardTaskStats } from "@/utils/dashboardStats"
 
 export default async function Dashboard() {
@@ -126,19 +127,13 @@ export default async function Dashboard() {
 
       // Filter Plans for current week and same department
       const validUserIds = new Set(users.map(u => u.id));
-      const today = new Date();
-      // Monday = 1, Sunday = 0, date-fns startOfWeek with weekStartsOn: 1 (Monday)
-      const weekStart = startOfWeek(today, { weekStartsOn: 1 });
-      const weekEnd = endOfWeek(today, { weekStartsOn: 1 });
+      // สัปดาห์นี้ตามเวลาไทย (จันทร์–อาทิตย์)
+      const { monday, sunday } = bangkokWeekRange();
 
       plans = plans.filter((plan: any) => {
         if (!validUserIds.has(plan.user_id)) return false;
-        try {
-          const planDate = parseISO(plan.start_date);
-          return isWithinInterval(planDate, { start: weekStart, end: weekEnd });
-        } catch {
-          return false;
-        }
+        const planDate = toYMD(plan.start_date);
+        return Boolean(planDate) && planDate >= monday && planDate <= sunday;
       }).map((plan: any) => ({
         ...plan,
         name: idToName[plan.user_id] || plan.user_id,

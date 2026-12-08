@@ -15,6 +15,7 @@ import { CustomerPicker } from "@/components/projects/CustomerPicker";
 import { ManagerMultiSelect } from "@/components/projects/ManagerMultiSelect";
 import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 import { hasBlank } from "@/utils/required";
+import { PROJECT_STATUS_VALUES } from '@/constants/statusTokens'
 
 interface EditProjectModalProps {
   isOpen: boolean;
@@ -272,11 +273,7 @@ export function EditProjectModal({ isOpen, onClose, onSaved, users, project, dep
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white"
               >
-                <option value="Planning">Planning</option>
-                <option value="In Progress">In Progress</option>
-                <option value="On Hold">On Hold</option>
-                <option value="Done">Done</option>
-                <option value="Cancelled">Cancelled</option>
+                {PROJECT_STATUS_VALUES.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
               <p className="mt-1 text-xs text-slate-400">
                 With tasks, status follows task progress automatically (you can only set On Hold / Cancelled yourself)

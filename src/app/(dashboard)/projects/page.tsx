@@ -16,7 +16,7 @@ import Link from "next/link"
 import { AddProjectButton } from "@/components/projects/AddProjectButton"
 import { EditProjectButton } from "@/components/projects/EditProjectButton"
 import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton"
-import { getStatusColor } from "@/utils"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { formatDateDDMMYYYY, parseSafeDate } from "@/utils/date"
 import { Pagination } from "@/components/ui/Pagination"
 import { ProjectListTable } from "@/components/projects/ProjectListTable"
@@ -111,7 +111,9 @@ export default async function ProjectsPage({
       id: p.id,
       code: p.project_code || "",
       name: p.project_name || "",
-      status: isProjectOverdue(p.status, p.end_date) ? "OVER DUE" : String(p.status || ""),
+      // สถานะจริงเสมอ + ธงเลยกำหนดแยก (เดิมแทนสถานะด้วย "OVER DUE" → ไม่เห็นสถานะจริง)
+      status: String(p.status || ""),
+      overdue: isProjectOverdue(p.status, p.end_date),
       end: p.end_date || "",
       behind: isBehindBaseline(p),
       updated: p.updated_at ? p.updated_at.toISOString() : "",
@@ -131,7 +133,7 @@ export default async function ProjectsPage({
     if (statusFilter) {
       rows = rows.filter((r) => {
         const st = r.status;
-        if (statusFilter === "overdue") return st === "OVER DUE";
+        if (statusFilter === "overdue") return r.overdue;
         if (statusFilter === "done") return isDoneStatus(st);
         if (statusFilter === "hold") return isHoldStatus(st);
         if (statusFilter === "cancel") return isCancelStatus(st);
@@ -170,11 +172,12 @@ export default async function ProjectsPage({
         // โปรเจกต์ที่เห็นรายละเอียดไม่ได้ (แผนกอื่น): ส่งเฉพาะฟิลด์สรุปที่ตาราง/การ์ดแสดง
         // ไม่ส่ง custom_columns / progress / priority / project_email_update / customer ฯลฯ ไปเบราว์เซอร์
         if (!canSee(String(proj.id))) {
-          return lockedProjectSummary(proj, r.status, fetchedDepts as any[]);
+          return { ...lockedProjectSummary(proj, r.status, fetchedDepts as any[]), _overdue: r.overdue };
         }
         return {
           ...proj,
           status: r.status,
+          _overdue: r.overdue,
           start_date: proj.start_date || "",
           end_date: proj.end_date || "",
           created_at: proj.created_at ? proj.created_at.toISOString() : "",
@@ -284,7 +287,7 @@ export default async function ProjectsPage({
           {savedView && <input type="hidden" name={SAVED_VIEW_PARAM} value={savedView} />}
         </form>
         <div className="flex flex-wrap items-center gap-1">
-          {([["", "All"], ["active", "Active"], ["overdue", "Overdue"], ["hold", "On hold"], ["done", "Done"]] as const).map(([k, label]) => (
+          {([["", "All"], ["active", "Active"], ["overdue", "Overdue"], ["hold", "On Hold"], ["done", "Done"]] as const).map(([k, label]) => (
             <Link
               key={k || "all"}
               href={qs({ status: k || undefined, page: undefined })}
@@ -382,7 +385,7 @@ export default async function ProjectsPage({
             <div className="grid gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))]">
               {groupedProjects[year].map((project: any, index: number) => {
                 const projectId = project.project_code || `project-${index}`;
-                const isOverdue = project.status === 'OVER DUE';
+                const isOverdue = Boolean(project._overdue);
                 return (
                   <Link href={`/projects/${encodeURIComponent(project.id)}`} key={project.id}>
                     <Card
@@ -416,9 +419,8 @@ export default async function ProjectsPage({
                             <Badge variant="outline" className="font-mono text-xs text-emerald-600 bg-emerald-50 border-emerald-100">
                               {project.project_code || 'N/A'}
                             </Badge>
-                            <Badge className={`px-2.5 py-0.5 font-medium transition-colors ${getStatusColor(project.status)}`}>
-                              {project.status || 'Unknown'}
-                            </Badge>
+                            <StatusBadge status={project.status} kind="project" />
+                            {isOverdue && <StatusBadge statusKey="overdue" />}
                           </div>
                           {project._locked ? (
                             <span title="Other department: summary view and issue reporting only" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">

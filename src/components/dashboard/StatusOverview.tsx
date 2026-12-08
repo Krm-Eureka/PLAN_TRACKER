@@ -1,6 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PieChart } from "lucide-react"
 import { TaskStatusBreakdown } from "@/utils/dashboardStats"
+import { STATUS_TOKENS, TASK_CHART_ORDER, type StatusKey } from "@/constants/statusTokens"
+import { StatusIcon } from "@/components/shared/StatusBadge"
 
 interface StatusOverviewProps {
   /** ตัวเลขแยกสถานะ นับจาก task ทั้งหมดในขอบเขต (ไม่รวม Cancel) */
@@ -15,48 +17,21 @@ export function StatusOverview({ breakdown, title = "Team Tasks Status" }: Statu
     return null;
   }
 
-  const pDone = (done / total) * 100;
-  const pInProgress = (inProgress / total) * 100;
-  const pReview = (review / total) * 100;
-  const pTodo = (todo / total) * 100;
-  const pHold = (hold / total) * 100;
-  const pOverdue = (overdue / total) * 100;
-
-  const colors = {
-    done: '#10b981',       // emerald-500
-    inProgress: '#3b82f6', // blue-500
-    review: '#a855f7',     // purple-500
-    todo: '#94a3b8',       // slate-400
-    hold: '#f59e0b',       // amber-500
-    overdue: '#ef4444'     // red-500
+  // ลำดับ / ชื่อ / สี จากมาตรฐานกลาง (constants/statusTokens)
+  const counts: Partial<Record<StatusKey, number>> = {
+    done, in_progress: inProgress, review, todo, on_hold: hold, overdue,
   };
+  const slices = TASK_CHART_ORDER
+    .filter((k) => counts[k] !== undefined)
+    .map((k) => ({ key: k, value: counts[k] ?? 0, token: STATUS_TOKENS[k] }));
 
   let currentPct = 0;
-  const gradientParts = [];
-
-  if (pDone > 0) {
-    gradientParts.push(`${colors.done} ${currentPct}% ${currentPct + pDone}%`);
-    currentPct += pDone;
-  }
-  if (pInProgress > 0) {
-    gradientParts.push(`${colors.inProgress} ${currentPct}% ${currentPct + pInProgress}%`);
-    currentPct += pInProgress;
-  }
-  if (pReview > 0) {
-    gradientParts.push(`${colors.review} ${currentPct}% ${currentPct + pReview}%`);
-    currentPct += pReview;
-  }
-  if (pTodo > 0) {
-    gradientParts.push(`${colors.todo} ${currentPct}% ${currentPct + pTodo}%`);
-    currentPct += pTodo;
-  }
-  if (pHold > 0) {
-    gradientParts.push(`${colors.hold} ${currentPct}% ${currentPct + pHold}%`);
-    currentPct += pHold;
-  }
-  if (pOverdue > 0) {
-    gradientParts.push(`${colors.overdue} ${currentPct}% ${currentPct + pOverdue}%`);
-    currentPct += pOverdue;
+  const gradientParts: string[] = [];
+  for (const sl of slices) {
+    const pct = (sl.value / total) * 100;
+    if (pct <= 0) continue;
+    gradientParts.push(`${sl.token.hex} ${currentPct}% ${currentPct + pct}%`);
+    currentPct += pct;
   }
 
   const conicGradient = gradientParts.length > 0
@@ -84,48 +59,15 @@ export function StatusOverview({ breakdown, title = "Team Tasks Status" }: Statu
 
         {/* Legend */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-3 gap-x-3 text-xs w-full">
-          <div className="flex flex-col gap-1 items-center bg-emerald-50 px-2 py-1.5 rounded border border-emerald-100">
-            <div className="flex items-center gap-1.5 font-medium text-emerald-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-emerald-500"></div>
-              Done
+          {slices.map((sl) => (
+            <div key={sl.key} className={`flex flex-col gap-1 items-center px-2 py-1.5 rounded border ${sl.token.soft} ${sl.token.border}`}>
+              <div className={`flex items-center gap-1.5 font-medium ${sl.token.text}`}>
+                <StatusIcon statusKey={sl.key} className="h-3 w-3" />
+                {sl.token.label}
+              </div>
+              <span className={`font-bold text-sm ${sl.token.text}`}>{sl.value}</span>
             </div>
-            <span className="font-bold text-emerald-700 text-sm">{done}</span>
-          </div>
-          <div className="flex flex-col gap-1 items-center bg-blue-50 px-2 py-1.5 rounded border border-blue-100">
-            <div className="flex items-center gap-1.5 font-medium text-blue-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-blue-500"></div>
-              In Progress
-            </div>
-            <span className="font-bold text-blue-700 text-sm">{inProgress}</span>
-          </div>
-          <div className="flex flex-col gap-1 items-center bg-slate-50 px-2 py-1.5 rounded border border-slate-200">
-            <div className="flex items-center gap-1.5 font-medium text-slate-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-slate-400"></div>
-              To Do
-            </div>
-            <span className="font-bold text-slate-700 text-sm">{todo}</span>
-          </div>
-          <div className="flex flex-col gap-1 items-center bg-purple-50 px-2 py-1.5 rounded border border-purple-200">
-            <div className="flex items-center gap-1.5 font-medium text-purple-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-purple-500"></div>
-              Review
-            </div>
-            <span className="font-bold text-purple-700 text-sm">{review}</span>
-          </div>
-          <div className="flex flex-col gap-1 items-center bg-amber-50 px-2 py-1.5 rounded border border-amber-100">
-            <div className="flex items-center gap-1.5 font-medium text-amber-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-amber-500"></div>
-              On Hold
-            </div>
-            <span className="font-bold text-amber-700 text-sm">{hold}</span>
-          </div>
-          <div className="flex flex-col gap-1 items-center bg-red-50 px-2 py-1.5 rounded border border-red-200 sm:col-span-2 md:col-span-1 mx-auto sm:mx-0 w-full">
-            <div className="flex items-center gap-1.5 font-medium text-red-700">
-              <div className="w-2.5 h-2.5 rounded-sm bg-red-500"></div>
-              Overdue
-            </div>
-            <span className="font-bold text-red-700 text-sm">{overdue}</span>
-          </div>
+          ))}
         </div>
 
       </CardContent>

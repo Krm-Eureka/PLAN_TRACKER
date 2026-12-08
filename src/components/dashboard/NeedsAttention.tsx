@@ -3,6 +3,7 @@ import { ProjectData, TaskData } from "@/interfaces"
 import { AlertCircle, AlertTriangle, Clock } from "lucide-react"
 import Link from "next/link"
 import { selectOverdueTasks } from "@/utils/dashboardStats"
+import { isProjectOverdue } from "@/utils/status"
 
 interface NeedsAttentionProps {
   projects: ProjectData[]
@@ -11,7 +12,8 @@ interface NeedsAttentionProps {
 }
 
 export function NeedsAttention({ projects, tasks }: NeedsAttentionProps) {
-  const overdueProjects = projects.filter(p => p.status === 'OVER DUE')
+  // เช็กจากสถานะจริง + วันสิ้นสุด (เดิมเทียบ 'OVER DUE' ที่มีแค่ในหน้า Projects → Dashboard ไม่เคยเห็นโปรเจกต์เลยกำหนด)
+  const overdueProjects = projects.filter(p => isProjectOverdue(p.status || '', p.end_date))
 
   const overdueTasks = selectOverdueTasks(tasks)
 
@@ -74,7 +76,7 @@ export function NeedsAttention({ projects, tasks }: NeedsAttentionProps) {
 
         {overdueTasks.length > 0 && (
           <div className="space-y-2">
-            <h4 className="text-xs font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-red-700 uppercase tracking-wider flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
               Overdue Tasks ({overdueTasks.length})
             </h4>
@@ -83,15 +85,15 @@ export function NeedsAttention({ projects, tasks }: NeedsAttentionProps) {
                 const projectId = t.project_id || t.project_code || ""
                 return (
                   <Link href={`/projects/${encodeURIComponent(projectId)}`} key={t.task_id || t.id}>
-                    <div className="bg-white border border-amber-200 rounded-md p-2.5 hover:border-amber-300 hover:shadow-sm transition group">
-                      <div className="font-medium text-sm text-slate-800 group-hover:text-amber-600 transition-colors truncate">
+                    <div className="bg-white border border-red-200 rounded-md p-2.5 hover:border-red-300 hover:shadow-sm transition group">
+                      <div className="font-medium text-sm text-slate-800 group-hover:text-red-600 transition-colors truncate">
                         {t.task_name}
                       </div>
                       <div className="flex justify-between items-center mt-1">
-                        <span className="text-[10px] text-amber-600 truncate max-w-[120px]">
+                        <span className="text-[10px] text-red-600 truncate max-w-[120px]">
                           Assignee: {t.assignee || t.owner_email || 'Unassigned'}
                         </span>
-                        <span className="text-[10px] text-amber-600 flex items-center gap-1 font-medium">
+                        <span className="text-[10px] text-red-600 flex items-center gap-1 font-medium">
                           Due: {t.due_date}
                         </span>
                       </div>
@@ -100,7 +102,7 @@ export function NeedsAttention({ projects, tasks }: NeedsAttentionProps) {
                 )
               })}
               {overdueTasks.length > 5 && (
-                <div className="text-xs text-center text-amber-600 font-medium pt-1">
+                <div className="text-xs text-center text-red-600 font-medium pt-1">
                   + {overdueTasks.length - 5} more tasks
                 </div>
               )}

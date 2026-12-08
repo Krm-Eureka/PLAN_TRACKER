@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { getStatusColor, getStatusPriority } from "@/utils/status"
+import { StatusBadge } from "@/components/shared/StatusBadge"
+import { getStatusPriority } from "@/utils/status"
 import { isDoneStatus, isCancelStatus } from "@/constants/status"
 import Link from "next/link"
 import { RecentTasksProps } from "@/interfaces"
@@ -44,9 +44,7 @@ export function RecentTasks({ tasks, userEmail }: RecentTasksProps) {
                 <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 w-fit px-2 py-0.5 rounded-full border border-emerald-100">{task.project_code || task.project_id || 'No Project'}</span>
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
-                <Badge className={`px-2 py-0.5 text-[10px] font-medium shadow-sm ${getStatusColor(task.status)}`}>
-                  {task.status || 'To Do'}
-                </Badge>
+                <StatusBadge status={task.status} kind="task" size="sm" />
               </div>
             </Link>
           ))}

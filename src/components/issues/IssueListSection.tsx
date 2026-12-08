@@ -28,6 +28,8 @@ import {
 } from "@/constants/issues";
 import { RequiredMark, RequiredHint } from "@/components/ui/RequiredMark";
 import { hasBlank } from "@/utils/required";
+import { STATUS_TOKENS, issueStatusKey } from "@/constants/statusTokens";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export interface IssueItem {
   id: string;
@@ -79,12 +81,8 @@ export interface IssueProjectOption {
 
 const ISSUE_FILTER_KEYS = ["status", "q"] as const;
 
-const STATUS_BADGE_CLASS: Record<string, string> = {
-  Open: "bg-rose-50 text-rose-700 border-rose-200",
-  "In Progress": "bg-amber-50 text-amber-700 border-amber-200",
-  Resolved: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Closed: "bg-slate-100 text-slate-600 border-slate-200",
-};
+// สีสถานะ issue จากมาตรฐานกลาง (In Progress = น้ำเงิน เหมือนทุกหน้า)
+const issueBadgeClass = (status: string) => STATUS_TOKENS[issueStatusKey(status)].badge;
 
 export function IssueListSection({
   initialIssues,
@@ -338,13 +336,7 @@ export function IssueListSection({
           <span className="text-xs font-mono font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
             {item.issue_code}
           </span>
-          <span
-            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
-              STATUS_BADGE_CLASS[item.status] || STATUS_BADGE_CLASS.Open
-            }`}
-          >
-            {item.status}
-          </span>
+          <StatusBadge status={item.status} kind="issue" />
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600">
             {item.source === "LINE" ? (
               <MessageSquare className="w-3 h-3 text-emerald-600" />
@@ -456,7 +448,7 @@ export function IssueListSection({
           if (options.length <= 1) {
             return (
               <span
-                className={`inline-flex h-9 items-center rounded-md border px-2.5 text-xs font-medium ${STATUS_BADGE_CLASS[item.status] || "border-slate-200 text-slate-600"}`}
+                className={`inline-flex h-9 items-center rounded-md border px-2.5 text-xs font-medium ${issueBadgeClass(item.status)}`}
                 title="Only the project team can change this status"
               >
                 {item.status}
@@ -472,7 +464,7 @@ export function IssueListSection({
                 if (e.target.value === "Closed" && !item.can_edit && !window.confirm(`Cancel ${item.issue_code}? (reported by mistake)`)) return;
                 handleStatusChange(item.id, e.target.value);
               }}
-              className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              className={`h-9 rounded-md border px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${issueBadgeClass(item.status)}`}
             >
               {options.map((opt) => (
                 <option key={opt} value={opt}>

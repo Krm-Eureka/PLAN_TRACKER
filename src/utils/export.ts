@@ -8,7 +8,8 @@ import { isTaskOverdue, isProjectOverdue } from '@/utils/status';
 import { getStatusPdfTextColorArray } from '@/utils/pdf/pdfColors';
 import { PDF_LAYOUT, getProjectDurationStrings, drawHeaderFooter } from '@/utils/pdf/pdfLayout';
 import { spreadsheetText } from '@/utils/csvSafe';
-import { isDoneStatus, isCancelStatus, isProgressStatus, isReviewStatus, isHoldStatus, isTodoStatus } from '@/constants/status';
+import { isDoneStatus, isCancelStatus } from '@/constants/status';
+import { STATUS_TOKENS, TASK_STATUS_ORDER, projectStatusKey, statusRgb, taskStatusKey, type StatusKey } from '@/constants/statusTokens';
 
 /** แถวของไฟล์ Excel (pure, ทดสอบได้) — ทุกเซลล์ผ่าน spreadsheetText กันสูตร (=, +, -, @) จากชื่องาน/ผู้รับผิดชอบ */
 export const excelTaskRows = (tasks: Task[]): Record<string, string>[] =>
@@ -309,13 +310,8 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
     // Legend
     const legendY = curY;
     const legends = [
-      { label: 'To Do / Plan', r: 236, g: 72, b: 153 },
-      { label: 'Done', r: 16, g: 185, b: 129 },
-      { label: 'In Progress', r: 59, g: 130, b: 246 },
-      { label: 'Overdue', r: 239, g: 68, b: 68 },
-      { label: 'Review', r: 124, g: 58, b: 237 },
-      { label: 'Hold', r: 245, g: 158, b: 11 },
-      { label: 'Cancelled', r: 148, g: 163, b: 184 },
+      ...TASK_STATUS_ORDER.map((k) => ({ label: STATUS_TOKENS[k].label, ...statusRgb(k) })),
+      { label: STATUS_TOKENS.overdue.label, ...statusRgb('overdue') },
     ];
     let lx = chartStartX;
     legends.forEach(leg => {
@@ -325,7 +321,7 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
       pdf.setTextColor(71, 85, 105);
       pdf.text(leg.label, lx + 4, legendY, { baseline: 'middle' });
       // Fixed spacing to prevent overlap
-      const spacing = leg.label === 'In Progress' ? 22 : leg.label === 'To Do / Plan' ? 24 : leg.label === 'Cancelled' ? 20 : 16;
+      const spacing = leg.label === 'In Progress' ? 22 : 16;
       lx += spacing;
     });
     curY += 6; // generous gap before tasks
@@ -394,31 +390,17 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
 
       const s = ((t as any).originalStatus || '').toLowerCase();
       const tActualDue = (t as any).actualDueDate;
-      let r = 99, g = 102, b = 241;
-      if (isCancelStatus(s)) { r = 148; g = 163; b = 184; }
-      else if (isDoneStatus(s)) { r = 16; g = 185; b = 129; }
-      else if (isProgressStatus(s)) { r = 59; g = 130; b = 246; }
-      else if (isReviewStatus(s)) { r = 124; g = 58; b = 237; }
-      else if (isHoldStatus(s)) { r = 245; g = 158; b = 11; }
-      
+      // สีแท่งจากมาตรฐานกลาง (constants/statusTokens) — เหมือน Gantt บนเว็บ
       const isOverdue = isTaskOverdue(s, tActualDue);
-      if (isOverdue) { r = 239; g = 68; b = 68; }
-      
-      const isToDo = isTodoStatus(s);
+      const { r, g, b } = statusRgb(taskStatusKey(s, isOverdue));
 
       const barY = curY + (rowH - barH) / 2;
 
-      // Calculate track color (lightened version of the status color)
-      let trackR = 251, trackG = 218, trackB = 234; // Default To Do track (Light Pink)
-
+      // พื้นแท่ง = สีสถานะผสมขาว ~20%
       const isCancelled = isCancelStatus(s);
-
-      if (!isToDo && !isCancelled) {
-        // Blend status color with white (approx 20% opacity)
-        trackR = Math.round(255 - 0.2 * (255 - r));
-        trackG = Math.round(255 - 0.2 * (255 - g));
-        trackB = Math.round(255 - 0.2 * (255 - b));
-      }
+      const trackR = Math.round(255 - 0.2 * (255 - r));
+      const trackG = Math.round(255 - 0.2 * (255 - g));
+      const trackB = Math.round(255 - 0.2 * (255 - b));
 
       // Background track
       pdf.setFillColor(trackR, trackG, trackB);
@@ -429,7 +411,7 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
 
       if (isCancelled) {
         // If cancelled, fill the whole bar with cancelled color
-        pdf.setFillColor(148, 163, 184);
+        pdf.setFillColor(r, g, b);
         pdf.roundedRect(barX, barY, barW, barH, 0.8, 0.8, 'F');
       } else if (progress > 0) {
         pdf.setFillColor(r, g, b);
@@ -472,13 +454,20 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
   const summaryPageNum = (pdf.internal as any).getCurrentPageInfo().pageNumber;
 
   const totalTasks = validTasks.length;
-  const doneTasks = validTasks.filter(t => isDoneStatus((t as any).originalStatus)).length;
-  const cancelledTasks = validTasks.filter(t => isCancelStatus((t as any).originalStatus)).length;
-  const overdueTasks = validTasks.filter(t => isTaskOverdue((t as any).originalStatus, (t as any).actualDueDate)).length;
-  const inProgressTasks = validTasks.filter(t => isProgressStatus((t as any).originalStatus)).length;
-  const reviewTasks = validTasks.filter(t => isReviewStatus((t as any).originalStatus)).length;
-  const holdTasks = validTasks.filter(t => isHoldStatus((t as any).originalStatus)).length;
-  const todoTasks = validTasks.filter(t => isTodoStatus((t as any).originalStatus)).length;
+  // นับแบบไม่ซ้ำ: แต่ละงานอยู่หมวดเดียว (งานเลยกำหนดไม่ถูกนับซ้ำใน In Progress / To Do) ผลรวม = totalTasks
+  const taskCounts: Partial<Record<StatusKey, number>> = {};
+  validTasks.forEach(t => {
+    const st = (t as any).originalStatus;
+    const key = taskStatusKey(st, isTaskOverdue(st || '', (t as any).actualDueDate));
+    taskCounts[key] = (taskCounts[key] ?? 0) + 1;
+  });
+  const doneTasks = taskCounts.done ?? 0;
+  const cancelledTasks = taskCounts.cancel ?? 0;
+  const overdueTasks = taskCounts.overdue ?? 0;
+  const inProgressTasks = taskCounts.in_progress ?? 0;
+  const reviewTasks = taskCounts.review ?? 0;
+  const holdTasks = taskCounts.on_hold ?? 0;
+  const todoTasks = taskCounts.todo ?? 0;
 
   let projectHealth = 'On Track';
   let healthR = 5, healthG = 150, healthB = 105;
@@ -549,13 +538,13 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
   // â”€â”€ KPI TILES (7 tiles in one row) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const kpiItems = [
     { label: 'Total', value: totalTasks, r: 99, g: 102, b: 241 },
-    { label: 'Done', value: doneTasks, r: 16, g: 185, b: 129 },
-    { label: 'In Progress', value: inProgressTasks, r: 59, g: 130, b: 246 },
-    { label: 'To Do', value: todoTasks, r: 236, g: 72, b: 153 },
-    { label: 'Review', value: reviewTasks, r: 124, g: 58, b: 237 },
-    { label: 'Hold', value: holdTasks, r: 245, g: 158, b: 11 },
-    { label: 'Overdue', value: overdueTasks, r: 239, g: 68, b: 68 },
-    { label: 'Cancelled', value: cancelledTasks, r: 100, g: 116, b: 139 },
+    { label: 'Done', value: doneTasks, ...statusRgb('done') },
+    { label: 'In Progress', value: inProgressTasks, ...statusRgb('in_progress') },
+    { label: 'To Do', value: todoTasks, ...statusRgb('todo') },
+    { label: 'Review', value: reviewTasks, ...statusRgb('review') },
+    { label: 'On Hold', value: holdTasks, ...statusRgb('on_hold') },
+    { label: 'Overdue', value: overdueTasks, ...statusRgb('overdue') },
+    { label: 'Cancel', value: cancelledTasks, ...statusRgb('cancel') },
   ];
   const tileGap = 3;
   const tileW = (contentW - tileGap * (kpiItems.length - 1)) / kpiItems.length;
@@ -635,13 +624,13 @@ export const exportToPDF = async (tasks: Task[], rawTasks: TaskData[], project: 
   };
 
   const bars = [
-    { label: 'Done / Complete', count: doneTasks, r: 16, g: 185, b: 129 },
-    { label: 'In Progress', count: inProgressTasks, r: 59, g: 130, b: 246 },
-    { label: 'To Do / Plan', count: todoTasks, r: 236, g: 72, b: 153 },
-    { label: 'In Review', count: reviewTasks, r: 124, g: 58, b: 237 },
-    { label: 'On Hold', count: holdTasks, r: 245, g: 158, b: 11 },
-    { label: 'Overdue', count: overdueTasks, r: 239, g: 68, b: 68 },
-    { label: 'Cancelled', count: cancelledTasks, r: 100, g: 116, b: 139 },
+    { label: 'Done', count: doneTasks, ...statusRgb('done') },
+    { label: 'In Progress', count: inProgressTasks, ...statusRgb('in_progress') },
+    { label: 'Review', count: reviewTasks, ...statusRgb('review') },
+    { label: 'To Do', count: todoTasks, ...statusRgb('todo') },
+    { label: 'On Hold', count: holdTasks, ...statusRgb('on_hold') },
+    { label: 'Overdue', count: overdueTasks, ...statusRgb('overdue') },
+    { label: 'Cancel', count: cancelledTasks, ...statusRgb('cancel') },
   ];
 
   const barSectionW = contentW * 0.65;
@@ -771,9 +760,10 @@ export const exportDepartmentPDF = async (projects: ProjectData[], users: UserDa
   const doneProjects = projects.filter(p => isDoneStatus(p.status)).length;
   const cancelledProjects = projects.filter(p => isCancelStatus(p.status)).length;
   const overdueProjects = projects.filter(p => isProjectOverdue(p.status, p.end_date)).length;
-  const inProgressProjects = projects.filter(p => isProgressStatus(p.status)).length;
-  const planningProjects = projects.filter(p => isReviewStatus(p.status)).length;
-  const holdProjects = projects.filter(p => isHoldStatus(p.status)).length;
+  const inProgressProjects = projects.filter(p => projectStatusKey(p.status) === 'in_progress').length;
+  // เดิมนับด้วย isReviewStatus → Planning เป็น 0 เสมอ
+  const planningProjects = projects.filter(p => projectStatusKey(p.status) === 'planning').length;
+  const holdProjects = projects.filter(p => projectStatusKey(p.status) === 'on_hold').length;
 
   let sy = contentStartY + 5;
 
@@ -804,12 +794,12 @@ export const exportDepartmentPDF = async (projects: ProjectData[], users: UserDa
   // KPI TILES
   const kpiItems = [
     { label: 'Total Projects', value: totalProjects, r: 99, g: 102, b: 241 },
-    { label: 'Done', value: doneProjects, r: 16, g: 185, b: 129 },
-    { label: 'In Progress', value: inProgressProjects, r: 59, g: 130, b: 246 },
-    { label: 'Planning', value: planningProjects, r: 124, g: 58, b: 237 },
-    { label: 'Hold', value: holdProjects, r: 245, g: 158, b: 11 },
-    { label: 'Overdue', value: overdueProjects, r: 239, g: 68, b: 68 },
-    { label: 'Cancelled', value: cancelledProjects, r: 148, g: 163, b: 184 },
+    { label: 'Done', value: doneProjects, ...statusRgb('done') },
+    { label: 'In Progress', value: inProgressProjects, ...statusRgb('in_progress') },
+    { label: 'Planning', value: planningProjects, ...statusRgb('planning') },
+    { label: 'On Hold', value: holdProjects, ...statusRgb('on_hold') },
+    { label: 'Overdue', value: overdueProjects, ...statusRgb('overdue') },
+    { label: 'Cancelled', value: cancelledProjects, ...statusRgb('cancelled') },
   ];
   const tileGap = 3;
   const tileW = (contentW - tileGap * (kpiItems.length - 1)) / kpiItems.length;

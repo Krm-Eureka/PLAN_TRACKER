@@ -3,6 +3,10 @@ import { startNavProgress } from "@/components/layout/NavigationProgress";
 
 import { useRouter } from 'next/navigation';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { STATUS_TOKENS } from '@/constants/statusTokens';
+
+/** เสร็จแต่ช้า: แดงอ่อน (หมวดรายงาน ไม่ใช่สถานะ — แยกจาก Overdue ที่แดงเข้ม) */
+const COMPLETED_LATE_HEX = '#f87171';
 
 interface ChartProps {
   data: { id?: string; name: string; completed: number; completedLate: number; overdue: number; inProgress: number; hold: number; todo: number }[];
@@ -52,12 +56,12 @@ export function ProjectBarChart({ data }: ChartProps) {
           contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
         />
         <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle" />
-        <Bar dataKey="completed" name="Completed (On Time)" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
-        <Bar dataKey="completedLate" name="Completed (Late)" stackId="a" fill="#f87171" onClick={handleBarClick} style={{ cursor: 'pointer' }} />
-        <Bar dataKey="inProgress" name="In Progress" stackId="a" fill="#3b82f6" onClick={handleBarClick} style={{ cursor: 'pointer' }} />
-        <Bar dataKey="hold" name="On Hold" stackId="a" fill="#f59e0b" onClick={handleBarClick} style={{ cursor: 'pointer' }} />
-        <Bar dataKey="todo" name="To Do" stackId="a" fill="#94a3b8" onClick={handleBarClick} style={{ cursor: 'pointer' }} />
-        <Bar dataKey="overdue" name="Overdue" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="completed" name="Completed (On Time)" stackId="a" fill={STATUS_TOKENS.done.hex} radius={[0, 0, 0, 0]} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="completedLate" name="Completed (Late)" stackId="a" fill={COMPLETED_LATE_HEX} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="inProgress" name="In Progress" stackId="a" fill={STATUS_TOKENS.in_progress.hex} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="hold" name="On Hold" stackId="a" fill={STATUS_TOKENS.on_hold.hex} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="todo" name="To Do" stackId="a" fill={STATUS_TOKENS.todo.hex} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
+        <Bar dataKey="overdue" name="Overdue" stackId="a" fill={STATUS_TOKENS.overdue.hex} radius={[4, 4, 0, 0]} onClick={handleBarClick} style={{ cursor: 'pointer' }} />
       </BarChart>
     </ResponsiveContainer>
   );

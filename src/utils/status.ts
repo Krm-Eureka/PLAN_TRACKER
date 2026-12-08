@@ -10,6 +10,7 @@ import {
   isReviewStatus, 
   isTodoStatus 
 } from '@/constants/status';
+import { STATUS_TOKENS, TASK_STATUS_ORDER, anyStatusKey, taskStatusKey } from '@/constants/statusTokens';
 
 /**
  * Returns true if a status string matches any exempt keyword.
@@ -90,42 +91,24 @@ export function isProjectOverdue(status: string, endDateStr?: string | null): bo
   return isTaskOverdue(status, endDateStr);
 }
 
-export const getStatusColor = (status: string, isOverdue?: boolean) => {
-  // On Hold is never shown as overdue — always amber
-  if (isOverdue && !isHoldStatus(status) && !isDoneStatus(status) && !isCancelStatus(status)) return 'bg-red-50 text-red-700 border-red-200';
-  if (isDoneStatus(status)) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (isProgressStatus(status)) return 'bg-blue-50 text-blue-700 border-blue-200';
-  if (isReviewStatus(status)) return 'bg-purple-50 text-purple-700 border-purple-200';
-  if (isHoldStatus(status)) return 'bg-amber-50 text-amber-700 border-amber-200';
-  if (isCancelStatus(status)) return 'bg-slate-50 text-slate-500 border-slate-200';
-  
-  const s = (status || '').toLowerCase();
-  if (s.includes('over') || s.includes('late')) return 'bg-red-50 text-red-700 border-red-200';
-  return 'bg-white text-slate-600 border-slate-200';
-};
+/** class ของ Badge สถานะ — ดึงจากมาตรฐานกลาง constants/statusTokens.ts (On Hold / Done / Cancel ไม่เป็น Overdue) */
+export const getStatusColor = (status: string | null | undefined, isOverdue?: boolean) =>
+  STATUS_TOKENS[anyStatusKey(status, !!isOverdue)].badge;
 
-export const getStatusTextColor = (status: string, isOverdue?: boolean) => {
-  const colorClasses = getStatusColor(status, isOverdue);
-  const textClassMatch = colorClasses.match(/text-[a-z]+-\d+/);
-  return textClassMatch ? textClassMatch[0] : 'text-slate-600';
-};
+export const getStatusTextColor = (status: string | null | undefined, isOverdue?: boolean) =>
+  STATUS_TOKENS[anyStatusKey(status, !!isOverdue)].text;
 
-export const STATUS_COLUMN_META: Record<string, { bg: string, border: string, text: string }> = {
-  'To Do': { bg: 'bg-slate-100', border: 'border-slate-200', text: 'text-slate-700' },
-  'In Progress': { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700' },
-  'Review': { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700' },
-  'Hold': { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700' },
-  'Done': { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700' },
-  'Cancel': { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700' },
-};
+/** สีหัวคอลัมน์ Kanban ตามชื่อสถานะ task มาตรฐาน */
+export const STATUS_COLUMN_META: Record<string, { bg: string, border: string, text: string }> = Object.fromEntries(
+  TASK_STATUS_ORDER.map((k) => {
+    const t = STATUS_TOKENS[k];
+    return [t.label, { bg: t.soft, border: t.border, text: t.text }];
+  })
+);
 
-export function standardizeStatus(status?: string) {
-  if (isProgressStatus(status)) return 'In Progress';
-  if (isReviewStatus(status)) return 'Review';
-  if (isHoldStatus(status)) return 'Hold';
-  if (isDoneStatus(status)) return 'Done';
-  if (isCancelStatus(status)) return 'Cancel';
-  return 'To Do';
+/** ชื่อสถานะ task มาตรฐาน (To Do / In Progress / Review / On Hold / Done / Cancel) */
+export function standardizeStatus(status?: string | null) {
+  return STATUS_TOKENS[taskStatusKey(status)].label;
 }
 
 export const getActionColor = (action?: string) => {
